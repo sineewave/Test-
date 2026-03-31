@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>深海水族馆 · AquaWorld</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ============================================ -->
+<!-- TITLE / LOAD SCREEN                          -->
+<!-- ============================================ -->
+<div id="app">
+
+  <div id="title-screen">
+    <!-- Canvas used for animated background on title screen too -->
+    <canvas id="game-canvas"></canvas>
+
+    <div id="title-overlay">
+      <div id="title-content">
+        <div id="title-logo">
+          <div id="title-name">深海水族馆</div>
+          <div id="title-sub">AquaWorld · 繁育 · 捕捞 · 观赏</div>
+        </div>
+
+        <div id="title-save-panel">
+          <div id="title-save-label">选择档位</div>
+          <div id="title-save-slots">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================ -->
+  <!-- GAME SHELL (console frame)                   -->
+  <!-- ============================================ -->
+  <div id="game-shell" class="hidden">
+
+    <!-- Console frame decoration top -->
+    <div id="console-top">
+      <div id="console-brand">AquaWorld</div>
+      <div id="scene-tabs">
+        <button class="scene-tab active" data-scene="tank">
+          <span class="tab-icon">🐠</span> 鱼缸
+        </button>
+        <button class="scene-tab" data-scene="fishing">
+          <span class="tab-icon">🫧</span> 捕捞
+        </button>
+      </div>
+      <div id="hud-resources">
+        <div class="hud-item" title="鱼缸中的鱼">
+          <span class="hud-icon">🐟</span>
+          <span id="hud-fish-count">0</span>
+        </div>
+        <div class="hud-item" title="鱼篮">
+          <span class="hud-icon">🧺</span>
+          <span id="hud-basket-count">0</span>
+        </div>
+        <div class="hud-item" title="图鉴收集">
+          <span class="hud-icon">📖</span>
+          <span id="hud-collection">0/8</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main viewport -->
+    <div id="viewport">
+      <canvas id="game-canvas-hidden" style="display:none"></canvas>
+      <!-- game-canvas is used here -->
+    </div>
+
+    <!-- Console buttons bar (bottom) -->
+    <div id="menu-bar">
+      <button class="menu-btn" data-panel="basket" title="鱼篮">
+        <span class="mbtn-icon">🧺</span>
+        <span class="mbtn-label">鱼篮</span>
+      </button>
+      <button class="menu-btn" data-panel="breed" title="繁育">
+        <span class="mbtn-icon">🧬</span>
+        <span class="mbtn-label">繁育</span>
+      </button>
+      <button class="menu-btn" data-panel="codex" title="图鉴">
+        <span class="mbtn-icon">📖</span>
+        <span class="mbtn-label">图鉴</span>
+      </button>
+      <button class="menu-btn" data-panel="save" title="存档">
+        <span class="mbtn-icon">💾</span>
+        <span class="mbtn-label">存档</span>
+      </button>
+      <button class="menu-btn" data-panel="settings" title="设置">
+        <span class="mbtn-icon">⚙️</span>
+        <span class="mbtn-label">设置</span>
+      </button>
+    </div>
+
+    <!-- Panel backdrop -->
+    <div id="panel-backdrop" class="hidden"></div>
+
+    <!-- =================== PANEL: BASKET =================== -->
+    <div id="panel-basket" class="panel hidden">
+      <div class="panel-header">
+        <span class="panel-title">🧺 鱼篮</span>
+        <button class="panel-close" onclick="UIManager.closePanel()">✕</button>
+      </div>
+      <div class="panel-content"></div>
+    </div>
+
+    <!-- =================== PANEL: BREED =================== -->
+    <div id="panel-breed" class="panel hidden">
+      <div class="panel-header">
+        <span class="panel-title">🧬 繁育实验室</span>
+        <button class="panel-close" onclick="UIManager.closePanel()">✕</button>
+      </div>
+      <div class="panel-content"></div>
+    </div>
+
+    <!-- =================== PANEL: CODEX =================== -->
+    <div id="panel-codex" class="panel hidden">
+      <div class="panel-header">
+        <span class="panel-title">📖 鱼类图鉴</span>
+        <button class="panel-close" onclick="UIManager.closePanel()">✕</button>
+      </div>
+      <div class="panel-content"></div>
+    </div>
+
+    <!-- =================== PANEL: SAVE =================== -->
+    <div id="panel-save" class="panel hidden">
+      <div class="panel-header">
+        <span class="panel-title">💾 存档管理</span>
+        <button class="panel-close" onclick="UIManager.closePanel()">✕</button>
+      </div>
+      <div class="panel-content"></div>
+    </div>
+
+    <!-- =================== PANEL: SETTINGS =================== -->
+    <div id="panel-settings" class="panel hidden">
+      <div class="panel-header">
+        <span class="panel-title">⚙️ 设置</span>
+        <button class="panel-close" onclick="UIManager.closePanel()">✕</button>
+      </div>
+      <div class="panel-content"></div>
+    </div>
+
+    <!-- Notification area -->
+    <div id="notification-area"></div>
+
+    <!-- Hint overlay for fishing scene -->
+    <div id="fishing-hint" class="hint-overlay hidden">
+      按住画面蓄力，松开发射泡泡捕捉游鱼
+    </div>
+  </div>
+
+</div>
+
+<script src="main.js"></script>
+</body>
+</html>
