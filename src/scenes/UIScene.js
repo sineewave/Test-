@@ -1,430 +1,389 @@
 // ============================================================
-//  UIScene — 常驻HUD + 面板系统
+//  UIScene — 常驻HUD + 面板  (横版 1280×720)
+//  顶部窄条 + 底部菜单栏 + 居中面板
 // ============================================================
 class UIScene extends Phaser.Scene {
   constructor() { super('UIScene'); }
 
   create() {
-    const { width: W, height: H } = this.scale;
-    this._buildHUD(W, H);
-    this._buildMenuBar(W, H);
+    const { width:W, height:H } = this.scale;
+    this.W = W; this.H = H;
     this._currentPanel = null;
-    // Update HUD every second
-    this.time.addEvent({ delay: 1000, loop: true, callback: this._updateHUD, callbackScope: this });
+    this._buildTopBar(W, H);
+    this._buildBottomBar(W, H);
+    // refresh every second
+    this.time.addEvent({ delay:1000, loop:true, callback:this._updateHUD, callbackScope:this });
     this._updateHUD();
   }
 
-  // ── Top HUD ───────────────────────────────────────────
-  _buildHUD(W, H) {
-    // Background panel
-    this.hudBg = this.add.image(104, 60, 'hud_bg').setScrollFactor(0).setDepth(50).setDisplaySize(200, 110);
+  // ── Top HUD bar ───────────────────────────────────────
+  _buildTopBar(W, H) {
+    const BAR = 50;
+    // Background
+    const bg = this.add.graphics().setScrollFactor(0).setDepth(40);
+    bg.fillStyle(0x0d0500, 0.9);
+    bg.fillRect(0, 0, W, BAR);
+    bg.lineStyle(1, 0x885500, 0.8);
+    bg.lineBetween(0, BAR, W, BAR);
+    bg.lineStyle(1, 0xffcc44, 0.2);
+    bg.lineBetween(0, BAR - 1, W, BAR - 1);
 
-    // Player name
-    this.hudName = this.add.text(14, 14, '', { fontFamily:'serif', fontSize:'15px', fill:'#ffd066' }).setScrollFactor(0).setDepth(51);
+    // Left: name + stage
+    this.hudName  = this.add.text(12, 8,  '', { fontFamily:'serif', fontSize:'16px', fill:'#ffd066' }).setScrollFactor(0).setDepth(41);
+    this.hudStage = this.add.text(12, 28, '', { fontFamily:'serif', fontSize:'12px', fill:'#ffcc88' }).setScrollFactor(0).setDepth(41);
 
-    // Cultivation stage badge
-    this.hudStage = this.add.text(14, 34, '', { fontFamily:'serif', fontSize:'13px', fill:'#ffcc88' }).setScrollFactor(0).setDepth(51);
+    // Center: HP / MP bars
+    const CX = W / 2;
+    // HP
+    this.add.text(CX - 120, 8, 'HP', { fontFamily:'serif', fontSize:'13px', fill:'#ee4444' }).setScrollFactor(0).setDepth(41);
+    this.add.rectangle(CX - 100, 15, 210, 12, 0x440000).setScrollFactor(0).setDepth(41).setOrigin(0, 0);
+    this.hudHpBar = this.add.rectangle(CX - 100, 15, 1, 12, 0xee3333).setScrollFactor(0).setDepth(42).setOrigin(0, 0);
+    this.hudHpTxt = this.add.text(CX + 116, 15, '', { fontFamily:'monospace', fontSize:'11px', fill:'#ffaaaa' }).setScrollFactor(0).setDepth(42).setOrigin(0, 0);
 
-    // HP bar
-    this.add.text(14, 54, 'HP', { fontFamily:'serif', fontSize:'12px', fill:'#ee4444' }).setScrollFactor(0).setDepth(51);
-    this.add.rectangle(33, 60, 156, 12, 0x440000).setScrollFactor(0).setDepth(51).setOrigin(0, 0.5);
-    this.hudHpBar = this.add.rectangle(33, 60, 156, 12, 0xee3333).setScrollFactor(0).setDepth(52).setOrigin(0, 0.5);
-    this.hudHpTxt = this.add.text(190, 60, '', { fontFamily:'monospace', fontSize:'10px', fill:'#ffaaaa' }).setScrollFactor(0).setDepth(52).setOrigin(1, 0.5);
+    // MP
+    this.add.text(CX - 120, 29, 'MP', { fontFamily:'serif', fontSize:'13px', fill:'#4488ee' }).setScrollFactor(0).setDepth(41);
+    this.add.rectangle(CX - 100, 33, 210, 10, 0x000044).setScrollFactor(0).setDepth(41).setOrigin(0, 0);
+    this.hudMpBar = this.add.rectangle(CX - 100, 33, 1, 10, 0x2255ee).setScrollFactor(0).setDepth(42).setOrigin(0, 0);
+    this.hudMpTxt = this.add.text(CX + 116, 33, '', { fontFamily:'monospace', fontSize:'11px', fill:'#aaccff' }).setScrollFactor(0).setDepth(42).setOrigin(0, 0);
 
-    // MP bar
-    this.add.text(14, 74, 'MP', { fontFamily:'serif', fontSize:'12px', fill:'#4488ee' }).setScrollFactor(0).setDepth(51);
-    this.add.rectangle(33, 80, 156, 12, 0x000044).setScrollFactor(0).setDepth(51).setOrigin(0, 0.5);
-    this.hudMpBar = this.add.rectangle(33, 80, 156, 12, 0x2255ee).setScrollFactor(0).setDepth(52).setOrigin(0, 0.5);
-    this.hudMpTxt = this.add.text(190, 80, '', { fontFamily:'monospace', fontSize:'10px', fill:'#aaccff' }).setScrollFactor(0).setDepth(52).setOrigin(1, 0.5);
+    // EXP bar (thin, below MP)
+    this.add.rectangle(CX - 100, 44, 210, 4, 0x333300).setScrollFactor(0).setDepth(41).setOrigin(0, 0);
+    this.hudExpBar = this.add.rectangle(CX - 100, 44, 1, 4, 0xddcc00).setScrollFactor(0).setDepth(42).setOrigin(0, 0);
 
-    // EXP bar
-    this.add.text(14, 94, 'EX', { fontFamily:'serif', fontSize:'11px', fill:'#ddcc00' }).setScrollFactor(0).setDepth(51);
-    this.add.rectangle(33, 100, 156, 8, 0x333300).setScrollFactor(0).setDepth(51).setOrigin(0, 0.5);
-    this.hudExpBar = this.add.rectangle(33, 100, 1, 8, 0xddcc00).setScrollFactor(0).setDepth(52).setOrigin(0, 0.5);
-
-    // Gold
-    this.hudGold = this.add.text(210, 14, '', { fontFamily:'serif', fontSize:'14px', fill:'#ffdd44' }).setScrollFactor(0).setDepth(51);
-    // Spirit stones
-    this.hudSS = this.add.text(210, 34, '', { fontFamily:'serif', fontSize:'14px', fill:'#88ddff' }).setScrollFactor(0).setDepth(51);
+    // Right: gold + spirit stones + save hint
+    this.hudGold = this.add.text(W - 14, 10, '', { fontFamily:'serif', fontSize:'15px', fill:'#ffdd44' }).setScrollFactor(0).setDepth(41).setOrigin(1, 0);
+    this.hudSS   = this.add.text(W - 14, 30, '', { fontFamily:'serif', fontSize:'13px', fill:'#88ddff' }).setScrollFactor(0).setDepth(41).setOrigin(1, 0);
   }
 
   _updateHUD() {
-    const p     = GameState.player;
-    const stage = GameData.CULTIVATION_STAGES[p.cultivationStage];
-    const next  = GameData.CULTIVATION_STAGES[p.cultivationStage];
+    const p  = GameState.player;
+    const st = GameData.CULTIVATION_STAGES[p.cultivationStage];
     this.hudName.setText(p.name);
-    this.hudStage.setText(`[${stage?.name || '炼气期'}]`);
-    this.hudHpBar.setDisplaySize(Math.max(1, 156 * (p.hp / p.maxHp)), 12);
-    this.hudMpBar.setDisplaySize(Math.max(1, 156 * (p.mp / p.maxMp)), 12);
+    this.hudStage.setText(`[${st?.name || '炼气期'}]`);
+    this.hudHpBar.setDisplaySize(Math.max(1, 210 * (p.hp/p.maxHp)), 12);
+    this.hudMpBar.setDisplaySize(Math.max(1, 210 * (p.mp/p.maxMp)), 10);
     this.hudHpTxt.setText(`${p.hp}/${p.maxHp}`);
     this.hudMpTxt.setText(`${p.mp}/${p.maxMp}`);
-    const expRatio = stage ? Math.min(1, p.cultivationExp / stage.expReq) : 0;
-    this.hudExpBar.setDisplaySize(Math.max(1, 156 * expRatio), 8);
-    this.hudGold.setText(`💰 ${p.gold}`);
-    this.hudSS.setText(`💎 ${p.spiritStones}`);
+    const er = st ? Math.min(1, p.cultivationExp/st.expReq) : 0;
+    this.hudExpBar.setDisplaySize(Math.max(1, 210 * er), 4);
+    this.hudGold.setText(`💰 ${p.gold} 金`);
+    this.hudSS.setText(`💎 ${p.spiritStones} 灵石`);
   }
 
-  // ── Bottom Menu Bar ────────────────────────────────────
-  _buildMenuBar(W, H) {
-    const buttons = [
-      { label:'角色', icon:'👤', action:() => this.openPanel('character') },
-      { label:'后宫', icon:'💞', action:() => this.openPanel('harem')     },
-      { label:'灵宠', icon:'🐾', action:() => this.openPanel('pets')      },
-      { label:'修仙', icon:'✨', action:() => this.openPanel('culti')     },
-      { label:'背包', icon:'🎒', action:() => this.openPanel('bag')       },
-      { label:'存档', icon:'💾', action:() => this.openPanel('save')      },
+  // ── Bottom menu bar ───────────────────────────────────
+  _buildBottomBar(W, H) {
+    const BAR = 52;
+    const by  = H - BAR;
+    const bg  = this.add.graphics().setScrollFactor(0).setDepth(40);
+    bg.fillStyle(0x0d0500, 0.92);
+    bg.fillRect(0, by, W, BAR);
+    bg.lineStyle(1, 0x885500, 0.8);
+    bg.lineBetween(0, by, W, by);
+
+    const btns = [
+      { label:'角色', icon:'👤', panel:'character' },
+      { label:'后宫', icon:'💞', panel:'harem'     },
+      { label:'灵宠', icon:'🐾', panel:'pets'      },
+      { label:'修仙', icon:'✨', panel:'culti'     },
+      { label:'背包', icon:'🎒', panel:'bag'       },
+      { label:'存档', icon:'💾', panel:'save'      },
     ];
 
-    const n   = buttons.length;
-    const bW  = W / n;
-    const BAR_H = 56;
-
-    // Bar background
-    const barBg = this.add.graphics().setScrollFactor(0).setDepth(50);
-    barBg.fillStyle(0x0d0500, 0.92);
-    barBg.fillRect(0, H - BAR_H, W, BAR_H);
-    barBg.lineStyle(1, 0x885500);
-    barBg.lineBetween(0, H - BAR_H, W, H - BAR_H);
-
-    buttons.forEach((btn, i) => {
-      const cx = i * bW + bW/2;
-      const cy = H - BAR_H/2;
-
-      const icon = this.add.text(cx, cy - 8, btn.icon, { fontSize:'20px' }).setOrigin(0.5).setScrollFactor(0).setDepth(51);
-      const lbl  = this.add.text(cx, cy + 10, btn.label, { fontFamily:'serif', fontSize:'12px', fill:'#cc9944' }).setOrigin(0.5).setScrollFactor(0).setDepth(51);
-      const hit  = this.add.rectangle(cx, cy, bW, BAR_H, 0,0).setScrollFactor(0).setDepth(52).setInteractive({ cursor:'pointer' });
-      hit.on('pointerover', () => { icon.setAlpha(1); lbl.setStyle({ fill:'#ffdd66' }); });
-      hit.on('pointerout',  () => { lbl.setStyle({ fill:'#cc9944' }); });
-      hit.on('pointerdown', btn.action);
+    const bw = W / btns.length;
+    btns.forEach((btn, i) => {
+      const cx = i * bw + bw/2;
+      const cy = by + BAR/2;
+      this.add.text(cx, cy - 9,  btn.icon,  { fontSize:'18px' }).setOrigin(0.5).setScrollFactor(0).setDepth(41);
+      this.add.text(cx, cy + 10, btn.label, { fontFamily:'serif', fontSize:'12px', fill:'#cc9944' }).setOrigin(0.5).setScrollFactor(0).setDepth(41);
+      const hit = this.add.rectangle(cx, cy, bw, BAR, 0, 0).setScrollFactor(0).setDepth(42).setInteractive({ cursor:'pointer' });
+      hit.on('pointerover',  () => hit.setFillStyle(0xffffff, 0.06));
+      hit.on('pointerout',   () => hit.setFillStyle(0, 0));
+      hit.on('pointerdown',  () => this.openPanel(btn.panel));
     });
   }
 
   // ── Panel system ──────────────────────────────────────
   openPanel(type) {
     this.closePanel();
-    const { width: W, height: H } = this.scale;
-    const panH = H * 0.75;
-    const panY = H - panH - 56 - 10;
+    const { width:W, height:H } = this.scale;
+    const PW = 700, PH = 560;
+    const PX = W/2, PY = H/2;
 
-    this._panelOverlay = this.add.rectangle(W/2, (panY + H - 56) / 2, W, H - 56, 0x000000, 0.5)
+    // Overlay
+    this._panelOverlay = this.add.rectangle(PX, PY, W, H, 0x000000, 0.55)
       .setScrollFactor(0).setDepth(60).setInteractive();
     this._panelOverlay.on('pointerdown', () => this.closePanel());
 
-    this._panelContainer = this.add.container(W/2, panY + panH/2).setDepth(61);
+    // Panel container
+    this._panelContainer = this.add.container(PX, PY).setDepth(61).setScrollFactor(0);
 
     const bg = this.add.graphics();
-    bg.fillStyle(0x0d0500, 0.96);
-    bg.fillRoundedRect(-W/2+10, -panH/2, W-20, panH, 14);
+    bg.fillStyle(0x0d0500, 0.97);
+    bg.fillRoundedRect(-PW/2, -PH/2, PW, PH, 14);
     bg.lineStyle(2, 0xcc8800);
-    bg.strokeRoundedRect(-W/2+10, -panH/2, W-20, panH, 14);
-    bg.lineStyle(1, 0xffcc44, 0.3);
-    bg.strokeRoundedRect(-W/2+16, -panH/2+6, W-32, panH-12, 10);
+    bg.strokeRoundedRect(-PW/2, -PH/2, PW, PH, 14);
+    bg.lineStyle(1, 0xffcc44, 0.25);
+    bg.strokeRoundedRect(-PW/2+6, -PH/2+6, PW-12, PH-12, 10);
 
     const titles = { character:'角色', harem:'后宫', pets:'灵宠图鉴', culti:'修仙境界', bag:'背包', save:'存档', shop:'商店' };
-    const titleTxt = this.add.text(0, -panH/2+20, titles[type] || type, {
-      fontFamily:'serif', fontSize:'22px', fill:'#ffd066', letterSpacing:6,
+    const titleT = this.add.text(0, -PH/2 + 22, titles[type] || type, {
+      fontFamily:'serif', fontSize:'24px', fill:'#ffd066', letterSpacing:8,
     }).setOrigin(0.5);
 
-    const closeBtnBg = this.add.graphics();
-    closeBtnBg.fillStyle(0x3d1500, 0.9);
-    closeBtnBg.fillCircle(W/2-25, -panH/2+20, 16);
-    const closeBtn = this.add.text(W/2-25, -panH/2+20, '✕', {
+    // Close button
+    const closeBg = this.add.graphics();
+    closeBg.fillStyle(0x3d1500, 0.9); closeBg.fillCircle(PW/2-22, -PH/2+22, 16);
+    const closeBtn = this.add.text(PW/2-22, -PH/2+22, '✕', {
       fontFamily:'serif', fontSize:'18px', fill:'#ff8866',
     }).setOrigin(0.5).setInteractive({ cursor:'pointer' });
     closeBtn.on('pointerdown', () => this.closePanel());
 
-    // Deco line
-    const deco = this.add.graphics();
-    deco.lineStyle(1, 0x885500);
-    deco.lineBetween(-W/2+20, -panH/2+44, W/2-20, -panH/2+44);
+    const divider = this.add.graphics();
+    divider.lineStyle(1, 0x885500);
+    divider.lineBetween(-PW/2+16, -PH/2+46, PW/2-16, -PH/2+46);
 
-    this._panelContainer.add([bg, titleTxt, closeBtnBg, closeBtn, deco]);
-    this._buildPanelContent(type, panH, W);
+    this._panelContainer.add([bg, titleT, closeBg, closeBtn, divider]);
+    this._buildContent(type, PW, PH);
     this._currentPanel = type;
   }
 
-  _buildPanelContent(type, panH, W) {
-    const c = this._panelContainer;
-    const startY = -panH/2 + 60;
-
-    if (type === 'character') this._buildCharPanel(c, startY, W, panH);
-    if (type === 'harem')     this._buildHaremPanel(c, startY, W, panH);
-    if (type === 'pets')      this._buildPetsPanel(c, startY, W, panH);
-    if (type === 'culti')     this._buildCultiPanel(c, startY, W, panH);
-    if (type === 'bag')       this._buildBagPanel(c, startY, W, panH);
-    if (type === 'save')      this._buildSavePanel(c, startY, W, panH);
-    if (type === 'shop')      this._buildShopPanel(c, startY, W, panH);
+  _buildContent(type, PW, PH) {
+    const c   = this._panelContainer;
+    const y0  = -PH/2 + 58;
+    if (type==='character') this._buildCharPanel(c, y0, PW, PH);
+    if (type==='harem')     this._buildHaremPanel(c, y0, PW, PH);
+    if (type==='pets')      this._buildPetsPanel(c, y0, PW, PH);
+    if (type==='culti')     this._buildCultiPanel(c, y0, PW, PH);
+    if (type==='bag')       this._buildBagPanel(c, y0, PW, PH);
+    if (type==='save')      this._buildSavePanel(c, y0, PW, PH);
+    if (type==='shop')      this._buildShopPanel(c, y0, PW, PH);
   }
 
-  _buildCharPanel(c, y0, W, panH) {
+  _buildCharPanel(c, y0, PW, PH) {
     const p  = GameState.player;
     const st = GameData.CULTIVATION_STAGES[p.cultivationStage];
-    const sprite = this.add.image(-W/2+75, y0+40, 'player').setScale(2.5);
-    c.add(sprite);
-
-    const info = [
+    c.add(this.add.image(-PW/2+80, y0+80, 'player').setScale(3.5));
+    const lines = [
       `道号：${p.name}`,
-      `境界：${st?.name || '炼气期'}`,
-      ``,
-      `气血：${p.hp} / ${p.maxHp}`,
+      `境界：${st?.name||'炼气期'}  (${p.cultivationStage+1}/7)`,
+      ``, `气血：${p.hp} / ${p.maxHp}`,
       `灵力：${p.mp} / ${p.maxMp}`,
-      `攻击：${p.atk}`,
-      `防御：${p.def}`,
-      `速度：${p.spd}`,
-      ``,
-      `金币：${p.gold}`,
-      `灵石：${p.spiritStones}`,
-      ``,
-      `已知技能：`,
-      ...p.skills.map(s => `  · ${s}`),
+      `攻击：${p.atk}    防御：${p.def}    速度：${p.spd}`,
+      ``, `金币：${p.gold}    灵石：${p.spiritStones}`,
+      ``, `已知技能：`,
+      ...p.skills.map(s => `  ·  ${s}  —  ${GameData.SKILLS[s]?.desc||''}`),
     ].join('\n');
-
-    c.add(this.add.text(-W/2+130, y0+8, info, {
-      fontFamily: 'serif', fontSize: '16px', fill: '#ffe8cc', lineSpacing: 4,
+    c.add(this.add.text(-PW/2+170, y0+10, lines, {
+      fontFamily:'serif', fontSize:'17px', fill:'#ffe8cc', lineSpacing:5,
+      wordWrap:{ width:PW-200 },
     }));
   }
 
-  _buildHaremPanel(c, y0, W, panH) {
+  _buildHaremPanel(c, y0, PW, PH) {
     const harem = GameState.harem;
-    if (harem.length === 0) {
-      c.add(this.add.text(0, y0+40, '后宫尚无佳人……\n多与女子交谈，增加好感度。', {
-        fontFamily:'serif', fontSize:'17px', fill:'#aa8866', align:'center',
+    if (!harem.length) {
+      c.add(this.add.text(0, y0+60, '后宫尚无佳人……\n多与女性NPC对话，赠送礼物增加好感度。', {
+        fontFamily:'serif', fontSize:'18px', fill:'#aa8866', align:'center',
       }).setOrigin(0.5));
       return;
     }
     harem.forEach((h, i) => {
-      const iy = y0 + i * 100;
-      const npc = GameData.NPCS.find(n => n.id === h.id);
+      const bx  = -PW/2 + 24 + i * (PW-24)/Math.min(harem.length, 3);
+      const npc = GameData.NPCS.find(n=>n.id===h.id);
       if (!npc) return;
-      const spr = this.add.image(-W/2+50, iy+30, npc.sprite).setScale(1.5);
-      c.add(spr);
-      const info = [
-        h.name,
-        `好感度：${h.affection}/100`,
-        `子嗣：${h.children.length}人`,
-      ].join('\n');
-      const txt = this.add.text(-W/2+100, iy+10, info, {
-        fontFamily:'serif', fontSize:'15px', fill:'#ffe8cc', lineSpacing:3,
+      c.add(this.add.image(bx + 55, y0+60, npc.sprite).setScale(2));
+      c.add(this.add.text(bx + 55, y0+116, h.name, { fontFamily:'serif', fontSize:'16px', fill:'#ffddcc' }).setOrigin(0.5));
+      // Affection bar
+      const abg = this.add.graphics();
+      abg.fillStyle(0x330011,1); abg.fillRoundedRect(bx+10, y0+136, 90, 10, 4);
+      abg.fillStyle(0xff4488); abg.fillRoundedRect(bx+10, y0+136, 90*(h.affection/100), 10, 4);
+      c.add(abg);
+      c.add(this.add.text(bx+55, y0+152, `好感 ${h.affection}/100`, { fontFamily:'serif', fontSize:'13px', fill:'#ff9999' }).setOrigin(0.5));
+      c.add(this.add.text(bx+55, y0+170, `子嗣 ${h.children.length}人`, { fontFamily:'serif', fontSize:'13px', fill:'#ffccaa' }).setOrigin(0.5));
+      // Children
+      h.children.forEach((ch, ci) => {
+        c.add(this.add.text(bx+55, y0+190+ci*18, `${ch.name}（${ch.gender}）`, { fontFamily:'serif', fontSize:'12px', fill:'#ffddaa' }).setOrigin(0.5));
       });
-      c.add(txt);
-
-      // Give birth button
+      // Spawn child button
       if (GameState.canHaveChild(h.id)) {
-        const btn = this.add.text(W/2-80, iy+30, '诞育子嗣', {
-          fontFamily:'serif', fontSize:'14px', fill:'#ffdd77',
-          backgroundColor:'#3d1500', padding:{x:8,y:4},
+        const btn = this.add.text(bx+55, y0+260, '诞育子嗣', {
+          fontFamily:'serif', fontSize:'15px', fill:'#ffdd77',
+          backgroundColor:'#3d1500', padding:{x:10,y:5},
         }).setOrigin(0.5).setInteractive({ cursor:'pointer' });
         btn.on('pointerdown', () => {
-          const genders = ['子','女'];
-          const g = Phaser.Utils.Array.GetRandom(genders);
-          const cName = `${h.name.charAt(0)}${g === '子' ? '龙' : '凤'}`;
-          GameState.addChild(h.id, cName, g);
-          this.closePanel();
-          this._showNotif(`${h.name} 为你诞下一${g}，取名 ${cName}！`);
+          const g = Math.random()<0.5 ? '子' : '女';
+          GameState.addChild(h.id, `${h.name.charAt(0)}${g==='子'?'龙':'凤'}`, g);
+          this.closePanel(); this._toast(`${h.name} 为你诞下一${g}！`, '#ffaacc');
           GameState.save(0);
         });
         c.add(btn);
       }
-
-      // Divider
-      const div = this.add.graphics();
-      div.lineStyle(1, 0x554422, 0.7);
-      div.lineBetween(-W/2+20, iy+80, W/2-20, iy+80);
-      c.add(div);
     });
   }
 
-  _buildPetsPanel(c, y0, W, panH) {
+  _buildPetsPanel(c, y0, PW, PH) {
     const pets = GameState.pets;
-    if (pets.length === 0) {
-      c.add(this.add.text(0, y0+40, '尚无灵宠……\n战斗中使用捕灵符捕捉灵宠。', {
-        fontFamily:'serif', fontSize:'17px', fill:'#aa8866', align:'center',
+    if (!pets.length) {
+      c.add(this.add.text(0, y0+60, '尚无灵宠……\n战斗中使用捕灵符可捕捉灵宠。', {
+        fontFamily:'serif', fontSize:'18px', fill:'#aa8866', align:'center',
       }).setOrigin(0.5));
       return;
     }
+    const cols = 3;
     pets.forEach((pet, i) => {
-      const col = i % 2;
-      const row = Math.floor(i / 2);
-      const px  = -W/2 + 80 + col * (W/2);
-      const py  = y0 + row * 110;
-      const petMeta = GameData.PETS.find(p => p.id === pet.id) || GameData.PETS[0];
-      const spr = this.add.image(px, py+30, petMeta.id).setScale(1.4);
-      c.add(spr);
-      const info = `${pet.name}\nLv.${pet.level}\n${petMeta.rarity}`;
-      c.add(this.add.text(px+36, py+10, info, {
-        fontFamily:'serif', fontSize:'13px', fill:'#ffe8cc', lineSpacing:3,
-      }));
+      const col  = i % cols, row = Math.floor(i/cols);
+      const cw   = (PW-40)/cols;
+      const px   = -PW/2 + 20 + col*cw + cw/2;
+      const py   = y0 + row*140 + 60;
+      const meta = GameData.PETS.find(p=>p.id===pet.id) || GameData.PETS[0];
+      c.add(this.add.image(px, py, meta.id).setScale(1.6));
+      c.add(this.add.text(px, py+44, `${pet.name}  Lv.${pet.level}`, { fontFamily:'serif', fontSize:'14px', fill:'#ffe8cc' }).setOrigin(0.5));
+      c.add(this.add.text(px, py+62, meta.rarity, { fontFamily:'serif', fontSize:'12px', fill: meta.rarity==='传说'?'#ffcc00':meta.rarity==='稀有'?'#cc88ff':'#88cc88' }).setOrigin(0.5));
+      c.add(this.add.text(px, py+80, `技能: ${meta.skill}`, { fontFamily:'serif', fontSize:'12px', fill:'#88aaff' }).setOrigin(0.5));
     });
   }
 
-  _buildCultiPanel(c, y0, W, panH) {
-    const p     = GameState.player;
-    const cur   = p.cultivationStage;
+  _buildCultiPanel(c, y0, PW, PH) {
+    const p   = GameState.player;
+    const cur = p.cultivationStage;
     GameData.CULTIVATION_STAGES.forEach((st, i) => {
-      const iy    = y0 + i * 68;
-      const isCur = i === cur;
-      const done  = i < cur;
+      const iy   = y0 + i*70;
+      const done = i < cur, isCur = i === cur;
 
-      const rowBg = this.add.graphics();
-      rowBg.fillStyle(done ? 0x2a1800 : isCur ? 0x3d1500 : 0x110800, 0.85);
-      rowBg.fillRoundedRect(-W/2+16, iy-4, W-32, 60, 8);
-      if (isCur) { rowBg.lineStyle(2, 0xffcc33); rowBg.strokeRoundedRect(-W/2+16, iy-4, W-32, 60, 8); }
-      c.add(rowBg);
+      const rbg = this.add.graphics();
+      rbg.fillStyle(isCur ? 0x3d1500 : done ? 0x1a0e00 : 0x0d0700, 0.9);
+      rbg.fillRoundedRect(-PW/2+16, iy, PW-32, 62, 8);
+      if (isCur) { rbg.lineStyle(2, 0xffcc33); rbg.strokeRoundedRect(-PW/2+16, iy, PW-32, 62, 8); }
+      c.add(rbg);
 
-      const dot = this.add.circle(-W/2+30, iy+22, 10, st.color);
-      c.add(dot);
-
-      const nameText = this.add.text(-W/2+48, iy+4, st.name + (isCur ? '  ← 当前' : done ? '  ✓' : ''), {
-        fontFamily:'serif', fontSize:'16px',
-        fill: isCur ? '#ffdd55' : done ? '#aa9966' : '#665544',
-      });
-      c.add(nameText);
+      c.add(this.add.circle(-PW/2+38, iy+31, 12, st.color));
+      c.add(this.add.text(-PW/2+56, iy+8, st.name + (isCur?' ← 当前':done?' ✓':''), {
+        fontFamily:'serif', fontSize:'18px', fill: isCur?'#ffdd55':done?'#aa9966':'#554433',
+      }));
 
       if (isCur) {
-        const expBar = this.add.graphics();
-        expBar.fillStyle(0x333300, 0.8);
-        expBar.fillRoundedRect(-W/2+48, iy+28, W-80, 10, 4);
-        const ratio = Math.min(1, p.cultivationExp / st.expReq);
-        expBar.fillStyle(0xddcc00);
-        expBar.fillRoundedRect(-W/2+48, iy+28, (W-80)*ratio, 10, 4);
-        c.add(expBar);
-        c.add(this.add.text(W/2-24, iy+28, `${p.cultivationExp}/${st.expReq}`, {
-          fontFamily:'monospace', fontSize:'11px', fill:'#ddcc00',
-        }).setOrigin(1, 0));
+        const ew  = PW - 250;
+        const ex  = this.add.graphics();
+        ex.fillStyle(0x333300); ex.fillRoundedRect(-PW/2+56, iy+34, ew, 10, 4);
+        const r = Math.min(1, p.cultivationExp/st.expReq);
+        ex.fillStyle(0xddcc00); ex.fillRoundedRect(-PW/2+56, iy+34, ew*r, 10, 4);
+        c.add(ex);
+        c.add(this.add.text(PW/2-20, iy+34, `${p.cultivationExp}/${st.expReq}`, {
+          fontFamily:'monospace', fontSize:'12px', fill:'#ddcc00',
+        }).setOrigin(1,0));
       }
 
-      if (isCur && st.skill) {
-        c.add(this.add.text(W/2-20, iy+6, `技能: ${st.skill}`, {
-          fontFamily:'serif', fontSize:'13px', fill:'#88ddff',
-        }).setOrigin(1, 0));
+      if (st.skill) {
+        c.add(this.add.text(PW/2-20, iy+10, `技能: ${st.skill}`, {
+          fontFamily:'serif', fontSize:'13px', fill: done||isCur ? '#88ddff':'#446688',
+        }).setOrigin(1,0));
       }
     });
   }
 
-  _buildBagPanel(c, y0, W, panH) {
+  _buildBagPanel(c, y0, PW, PH) {
     const items = GameState.player.items;
-    const keys  = Object.keys(items).filter(k => items[k] > 0);
-    if (keys.length === 0) {
-      c.add(this.add.text(0, y0+40, '背包空空如也……', {
-        fontFamily:'serif', fontSize:'17px', fill:'#aa8866', align:'center',
-      }).setOrigin(0.5));
+    const keys  = Object.keys(items).filter(k=>items[k]>0);
+    if (!keys.length) {
+      c.add(this.add.text(0, y0+60, '背包空空如也……', { fontFamily:'serif', fontSize:'18px', fill:'#aa8866' }).setOrigin(0.5));
       return;
     }
+    const cols = 5, sw = (PW-40)/cols;
     keys.forEach((key, i) => {
-      const col = i % 3;
-      const row = Math.floor(i / 3);
-      const ix  = -W/2 + 50 + col * (W-20)/3;
-      const iy  = y0 + row * 90;
+      const col=i%cols, row=Math.floor(i/cols);
+      const sx=-PW/2+20+col*sw+sw/2, sy=y0+row*100+50;
       const meta = GameData.ITEMS[key];
-
       const slotBg = this.add.graphics();
-      slotBg.fillStyle(0x2a1000, 0.85);
-      slotBg.fillRoundedRect(ix-38, iy, 76, 76, 8);
-      slotBg.lineStyle(1, 0x885500);
-      slotBg.strokeRoundedRect(ix-38, iy, 76, 76, 8);
+      slotBg.fillStyle(0x1a0800,0.85); slotBg.fillRoundedRect(sx-40,sy-40,80,80,8);
+      slotBg.lineStyle(1,0x885500); slotBg.strokeRoundedRect(sx-40,sy-40,80,80,8);
       c.add(slotBg);
-
-      c.add(this.add.text(ix, iy+20, key.charAt(0), {
-        fontFamily:'serif', fontSize:'26px', fill:'#ffcc44',
-      }).setOrigin(0.5));
-
-      c.add(this.add.text(ix, iy+52, key, {
-        fontFamily:'serif', fontSize:'11px', fill:'#ffcc88',
-      }).setOrigin(0.5));
-
-      c.add(this.add.text(ix+30, iy+4, `×${items[key]}`, {
-        fontFamily:'monospace', fontSize:'12px', fill:'#ffeeaa',
-      }).setOrigin(0.5));
+      c.add(this.add.text(sx, sy-10, key.charAt(0), { fontFamily:'serif', fontSize:'28px', fill:'#ffcc44' }).setOrigin(0.5));
+      c.add(this.add.text(sx, sy+22, key, { fontFamily:'serif', fontSize:'11px', fill:'#ffcc88', wordWrap:{width:76} }).setOrigin(0.5));
+      c.add(this.add.text(sx+32, sy-36, `×${items[key]}`, { fontFamily:'monospace', fontSize:'12px', fill:'#ffeeaa' }).setOrigin(0.5));
     });
   }
 
-  _buildSavePanel(c, y0, W, panH) {
-    const preview = GameState.getSavePreview(0);
-    const txt = preview
-      ? `存档1\n道号：${preview.name}\n境界：${preview.stage}\n后宫：${preview.harem}人\n时间：${preview.saveTime || '未知'}`
-      : '存档1\n（空档位）';
+  _buildSavePanel(c, y0, PW, PH) {
+    const prev = GameState.getSavePreview(0);
+    const info = prev
+      ? `存档槽 1\n道号：${prev.name}\n境界：${prev.stage}\n后宫：${prev.harem} 人\n时间：${prev.saveTime||'未知'}`
+      : '存档槽 1\n（空档位）';
+    c.add(this.add.text(0, y0+30, info, { fontFamily:'serif', fontSize:'17px', fill:'#ffe8cc', lineSpacing:6, align:'center' }).setOrigin(0.5));
 
-    c.add(this.add.text(0, y0+20, txt, {
-      fontFamily:'serif', fontSize:'16px', fill:'#ffe8cc', lineSpacing:6, align:'center',
-    }).setOrigin(0.5));
-
-    const saveBtn = this._makeBtn(0, y0+130, '保存游戏', '#88dd88', () => {
-      GameState.save(0);
-      this.closePanel();
-      this._showNotif('存档已保存！');
-    });
-    c.add(saveBtn);
-
-    if (preview) {
-      const loadBtn = this._makeBtn(0, y0+192, '读取存档', '#88aaff', () => {
-        if (GameState.load(0)) {
-          this.closePanel();
-          this._showNotif('存档已读取！');
-        }
-      });
-      c.add(loadBtn);
+    const mk = (label, color, x, action) => {
+      const bg = this.add.graphics();
+      bg.fillStyle(0x3d1500,0.9); bg.fillRoundedRect(x-90,-5,180,46,10);
+      bg.lineStyle(2,0xdd9900); bg.strokeRoundedRect(x-90,-5,180,46,10);
+      const t = this.add.text(x, 18, label, { fontFamily:'serif', fontSize:'19px', fill:color }).setOrigin(0.5).setInteractive({ cursor:'pointer' });
+      t.on('pointerdown', action);
+      const cont = this.add.container(0, y0+120);
+      cont.add([bg, t]);
+      return cont;
+    };
+    c.add(mk('保存游戏', '#88dd88', -110, () => { GameState.save(0); this.closePanel(); this._toast('存档已保存！'); }));
+    if (prev) {
+      c.add(mk('读取存档', '#88aaff',  110, () => {
+        if (GameState.load(0)) { this.closePanel(); this._toast('存档已读取！'); }
+      }));
     }
+    c.add(mk('返回主菜单', '#ff9966', 0, () => {
+      this.closePanel();
+      this.scene.stop('UIScene');
+      this.scene.stop('WorldScene');
+      this.scene.start('MainMenuScene');
+    }).setPosition && mk('返回主菜单', '#ff9966', 0, () => {
+      this.closePanel();
+      this.scene.stop('UIScene');
+      this.scene.stop('WorldScene');
+      this.scene.start('MainMenuScene');
+    }));
+
+    // The above is a bit messy; just add a separate button
+    const retBg = this.add.graphics();
+    retBg.fillStyle(0x3d1500,0.9); retBg.fillRoundedRect(-90,y0+190,180,46,10);
+    retBg.lineStyle(2,0xdd9900); retBg.strokeRoundedRect(-90,y0+190,180,46,10);
+    const retT = this.add.text(0, y0+213, '返回主菜单', { fontFamily:'serif', fontSize:'17px', fill:'#ff9966' }).setOrigin(0.5).setInteractive({ cursor:'pointer' });
+    retT.on('pointerdown', () => {
+      this.closePanel();
+      this.scene.stop('UIScene');
+      this.scene.stop('WorldScene');
+      this.scene.start('MainMenuScene');
+    });
+    c.add([retBg, retT]);
   }
 
-  _buildShopPanel(c, y0, W, panH) {
-    const items  = GameData.SHOP_ITEMS;
+  _buildShopPanel(c, y0, PW, PH) {
     const player = GameState.player;
+    c.add(this.add.text(0, y0+4, `当前金币：${player.gold}`, { fontFamily:'serif', fontSize:'15px', fill:'#ffdd44' }).setOrigin(0.5));
 
-    c.add(this.add.text(0, y0+2, `持有金币：${player.gold}`, {
-      fontFamily:'serif', fontSize:'15px', fill:'#ffdd44',
-    }).setOrigin(0.5));
+    const cols = 2, iw = (PW-50)/cols;
+    GameData.SHOP_ITEMS.forEach((key, i) => {
+      const meta = GameData.ITEMS[key]; if (!meta) return;
+      const col=i%cols, row=Math.floor(i/cols);
+      const ix=-PW/2+24+col*iw, iy=y0+28+row*54;
 
-    items.forEach((key, i) => {
-      const meta = GameData.ITEMS[key];
-      if (!meta) return;
-      const iy = y0 + 32 + i * 52;
+      const rbg = this.add.graphics();
+      rbg.fillStyle(0x1a0800,0.85); rbg.fillRoundedRect(ix, iy, iw-10, 48, 8);
+      c.add(rbg);
+      c.add(this.add.text(ix+10, iy+7, key, { fontFamily:'serif', fontSize:'16px', fill:'#ffd066' }));
+      c.add(this.add.text(ix+10, iy+27, meta.desc, { fontFamily:'serif', fontSize:'12px', fill:'#aa8844' }));
+      c.add(this.add.text(ix+iw-50, iy+14, `${meta.price}金`, { fontFamily:'serif', fontSize:'14px', fill:'#ffdd44' }).setOrigin(0.5));
 
-      const rowBg = this.add.graphics();
-      rowBg.fillStyle(0x1a0800, 0.8);
-      rowBg.fillRoundedRect(-W/2+16, iy, W-32, 46, 8);
-      c.add(rowBg);
-
-      c.add(this.add.text(-W/2+26, iy+8, key, {
-        fontFamily:'serif', fontSize:'16px', fill:'#ffd066',
-      }));
-      c.add(this.add.text(-W/2+26, iy+26, meta.desc, {
-        fontFamily:'serif', fontSize:'12px', fill:'#aa8844',
-      }));
-      c.add(this.add.text(W/2-80, iy+14, `${meta.price} 金`, {
-        fontFamily:'serif', fontSize:'14px', fill:'#ffdd44',
-      }).setOrigin(0.5));
-
-      const buyBtn = this.add.text(W/2-20, iy+14, '购买', {
-        fontFamily:'serif', fontSize:'14px', fill: player.gold >= meta.price ? '#88ff88' : '#886644',
-        backgroundColor: player.gold >= meta.price ? '#1a4000' : '#2a1800',
-        padding:{x:8,y:4},
-      }).setOrigin(0.5).setInteractive({ cursor: player.gold >= meta.price ? 'pointer' : 'default' });
-
-      if (player.gold >= meta.price) {
+      const canBuy = player.gold >= meta.price;
+      const buyBtn = this.add.text(ix+iw-16, iy+14, '购买', {
+        fontFamily:'serif', fontSize:'14px', fill: canBuy?'#88ff88':'#665544',
+        backgroundColor: canBuy?'#1a4000':'#2a1800', padding:{x:8,y:4},
+      }).setOrigin(1,0.5).setInteractive({ cursor: canBuy?'pointer':'default' });
+      if (canBuy) {
         buyBtn.on('pointerdown', () => {
           GameState.addGold(-meta.price);
           GameState.addItem(key);
           this.closePanel();
-          this._showNotif(`购买了 ${key}！`);
+          this._toast(`购买了 ${key}！`);
         });
       }
       c.add(buyBtn);
     });
-  }
-
-  _makeBtn(x, y, label, color, action) {
-    const bg = this.add.graphics();
-    bg.fillStyle(0x3d1500, 0.9);
-    bg.fillRoundedRect(x-90, y-22, 180, 44, 10);
-    bg.lineStyle(2, 0xdd9900);
-    bg.strokeRoundedRect(x-90, y-22, 180, 44, 10);
-    const txt = this.add.text(x, y, label, {
-      fontFamily:'serif', fontSize:'18px', fill: color,
-    }).setOrigin(0.5).setInteractive({ cursor:'pointer' });
-    txt.on('pointerdown', action);
-    const cont = this.add.container(0,0);
-    cont.add([bg, txt]);
-    return cont;
   }
 
   openShop() { this.openPanel('shop'); }
@@ -435,10 +394,10 @@ class UIScene extends Phaser.Scene {
     this._currentPanel = null;
   }
 
-  _showNotif(msg) {
-    const { width: W, height: H } = this.scale;
-    const t = this.add.text(W/2, H - 80, msg, {
-      fontFamily:'serif', fontSize:'16px', fill:'#ffd066',
+  _toast(msg, color='#ffd066') {
+    const { width:W, height:H } = this.scale;
+    const t = this.add.text(W/2, 70, msg, {
+      fontFamily:'serif', fontSize:'17px', fill:color,
       backgroundColor:'#1a0a00cc', padding:{x:14,y:8},
     }).setOrigin(0.5).setScrollFactor(0).setDepth(100);
     this.tweens.add({ targets:t, alpha:0, delay:2500, duration:700, onComplete:()=>t.destroy() });

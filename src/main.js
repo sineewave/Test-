@@ -1,20 +1,21 @@
 // ============================================================
-//  main.js — Phaser 3 游戏初始化
+//  main.js — Phaser 3 游戏初始化  (横版 1280×720 桌面版)
 // ============================================================
-(function() {
+(function () {
   'use strict';
 
   const config = {
-    type:   Phaser.AUTO,
-    width:  480,
-    height: 854,
+    type: Phaser.AUTO,
+    width:  1280,
+    height:  720,
     backgroundColor: '#0d0500',
     parent: 'game-container',
+    pixelArt: false,
     scale: {
-      mode:             Phaser.Scale.FIT,
-      autoCenter:       Phaser.Scale.CENTER_BOTH,
-      width:            480,
-      height:           854,
+      mode:      Phaser.Scale.FIT,
+      autoCenter: Phaser.Scale.CENTER_BOTH,
+      width:  1280,
+      height:  720,
     },
     scene: [
       BootScene,
