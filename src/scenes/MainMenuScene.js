@@ -179,57 +179,12 @@ class MainMenuScene extends Phaser.Scene {
   _showNameInput() {
     const { width: W, height: H } = this.scale;
 
-    const overlay = this.add.graphics();
-    overlay.fillStyle(0x000000, 0.7);
-    overlay.fillRect(0, 0, W, H);
-
-    const panel = this.add.graphics();
-    panel.fillStyle(0x1a0a00, 0.96);
-    panel.fillRoundedRect(W/2-170, H/2-120, 340, 240, 14);
-    panel.lineStyle(2, 0xcc8800);
-    panel.strokeRoundedRect(W/2-170, H/2-120, 340, 240, 14);
-
-    this.add.text(W/2, H/2-90, '道号', {
-      fontFamily: 'serif', fontSize: '22px', fill: '#ffcc66',
-    }).setOrigin(0.5);
-
-    this.add.text(W/2, H/2-58, '请输入你的道号', {
-      fontFamily: 'serif', fontSize: '14px', fill: '#aa8844',
-    }).setOrigin(0.5);
-
-    // DOM input
-    const input = this.add.dom(W/2, H/2, 'input', {
-      type: 'text',
-      value: '',
-      placeholder: '无名修士',
-      maxLength: '8',
-      style: [
-        'width:200px', 'height:38px', 'border-radius:6px',
-        'border:2px solid #cc8800', 'background:#2a1000',
-        'color:#ffd066', 'font-size:20px', 'text-align:center',
-        'outline:none', 'font-family:serif', 'padding:0 8px',
-      ].join(';'),
-    });
-
-    // Confirm button
-    const confirmBtn = this.add.container(W/2, H/2+66);
-    const cBg = this.add.graphics();
-    cBg.fillStyle(0x3d1500, 0.95);
-    cBg.fillRoundedRect(-80, -20, 160, 40, 8);
-    cBg.lineStyle(2, 0xdd9900);
-    cBg.strokeRoundedRect(-80, -20, 160, 40, 8);
-    const cLabel = this.add.text(0, 0, '踏上仙途', {
-      fontFamily: 'serif', fontSize: '20px', fill: '#ffd066',
-    }).setOrigin(0.5);
-    confirmBtn.add([cBg, cLabel]);
-    confirmBtn.setSize(160, 40).setInteractive({ cursor: 'pointer' });
-    confirmBtn.on('pointerdown', () => {
-      const name = (input.node.value || '').trim() || '无名修士';
-      GameState.player.name = name;
-      input.destroy();
-      this.scene.start('WorldScene');
-      this.scene.start('UIScene');
-    });
+    // Use native prompt — works with file:// and any browser
+    const raw  = window.prompt('请输入你的道号（最多6字）', '无名修士');
+    const name = (raw || '无名修士').trim().substring(0, 6) || '无名修士';
+    GameState.player.name = name;
+    this.scene.start('WorldScene');
+    this.scene.start('UIScene');
   }
 
   _loadGame() {

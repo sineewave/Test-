@@ -367,7 +367,14 @@ class BootScene extends Phaser.Scene {
       if(i===0) g2.moveTo(20+Math.cos(a)*r, 20+Math.sin(a)*r);
     }
     g2.fillStyle(0xffeeaa);
-    g2.fillStar(20,20,8,20,8);
+    // draw a simple 8-point star manually
+    const pts2 = [];
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const r = i % 2 === 0 ? 18 : 7;
+      pts2.push({ x: 20 + Math.cos(a) * r, y: 20 + Math.sin(a) * r });
+    }
+    g2.fillPoints(pts2, true);
     g2.generateTexture('sparkle', 40, 40);
     g2.destroy();
 
