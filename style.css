@@ -1029,6 +1029,59 @@ html, body {
 }
 
 /* ============================================
+   ECONOMY UI
+   ============================================ */
+
+.fish-age-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  margin-left: 4px;
+}
+.badge-baby     { background: rgba(149,213,178,0.2); color: #95d5b2; }
+.badge-juvenile { background: rgba(116,192,252,0.2); color: #74c0fc; }
+.badge-adult    { background: rgba(218,119,242,0.2); color: #da77f2; }
+.badge-premium  { background: rgba(255,211,67,0.2);  color: #ffd43b; }
+
+.btn-sell {
+  background: rgba(201,168,76,0.18);
+  border: 1px solid rgba(201,168,76,0.45);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-family: inherit;
+  color: var(--accent-gold);
+  cursor: pointer;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+.btn-sell:hover {
+  background: rgba(201,168,76,0.3);
+  box-shadow: 0 0 10px rgba(201,168,76,0.2);
+}
+
+.fish-sell-price {
+  font-size: 11px;
+  color: var(--accent-gold);
+  margin-top: 2px;
+}
+
+.income-hint {
+  font-size: 10px;
+  color: var(--text-dim);
+  margin-top: 1px;
+}
+
+.tank-only-label {
+  font-size: 10px;
+  color: var(--rarity-legendary);
+  margin-top: 2px;
+}
+
+/* ============================================
    RESPONSIVE / SCALE
    ============================================ */
 
