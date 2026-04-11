@@ -27,7 +27,7 @@ const ASSETS = {
     fish_20: 'assets/images/fish/fish_20.png',  // 翻车鱼（传说）
   },
   backgrounds: {
-    tank_bg_1:      'assets/images/backgrounds/tank_bg_1.png',
+    tank_bg_1:      'tankbg01.png',
     tank_overlay_1: 'assets/images/backgrounds/tank_overlay_1.png',
     fishing_bg_1:   'assets/images/backgrounds/fishing_bg_1.png',
   },
