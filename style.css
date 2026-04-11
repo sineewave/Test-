@@ -1127,3 +1127,82 @@ html, body {
 #game-shell[data-scene="tank"] #viewport {
   cursor: default;
 }
+
+/* ============================================
+   FISH LIBRARY PANEL
+   ============================================ */
+.lib-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.lib-tab {
+  flex: 1;
+  padding: 6px 4px;
+  border: 1px solid rgba(79,195,199,0.25);
+  background: rgba(0,0,0,0.2);
+  color: var(--text-dim);
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 12px;
+  transition: all 0.18s;
+}
+.lib-tab.active {
+  background: rgba(79,195,199,0.2);
+  color: var(--accent-cyan);
+  border-color: var(--accent-cyan);
+}
+.lib-count { font-size: 10px; opacity: 0.7; }
+
+.lib-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.lib-fish-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(255,255,255,0.04);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+.lib-bulk {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  justify-content: center;
+  padding-top: 8px;
+  border-top: 1px solid rgba(79,195,199,0.15);
+}
+
+/* Location badges */
+.loc-badge {
+  font-size: 9px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+.loc-tank    { background: rgba(69,123,157,0.45); color: #a8dadc; }
+.loc-basket  { background: rgba(140,120,50,0.45); color: #ffd43b; }
+
+/* Color variant badges */
+.variant-badge {
+  font-size: 9px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+.variant-stripe     { background: rgba(80,80,80,0.45);  color: #ccc; }
+.variant-spot       { background: rgba(100,80,40,0.45); color: #e8c88a; }
+.variant-albino     { background: rgba(255,210,210,0.3); color: #ffcccc; }
+.variant-melanistic { background: rgba(20,20,20,0.55);  color: #aaa; }
+.variant-gradient   { background: linear-gradient(90deg,rgba(255,80,80,0.35),rgba(80,80,255,0.35)); color: #fff; }
+.variant-sparkle    { background: rgba(255,220,50,0.3); color: #ffd43b; }
+.variant-iridescent { background: linear-gradient(90deg,rgba(255,140,200,0.3),rgba(140,200,255,0.3)); color: #e0f4ff; }
+.variant-skeleton   { background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.28); }

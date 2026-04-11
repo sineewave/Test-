@@ -17,6 +17,14 @@ const ASSETS = {
     fish_10: 'assets/images/fish/fish_10.png',  // 海鳗
     fish_11: 'assets/images/fish/fish_11.png',  // 鲨鱼
     fish_12: 'assets/images/fish/fish_12.png',  // 幻彩鱼（传说）
+    fish_13: 'assets/images/fish/fish_13.png',  // 孔雀鱼
+    fish_14: 'assets/images/fish/fish_14.png',  // 鲤鱼
+    fish_15: 'assets/images/fish/fish_15.png',  // 草金鱼
+    fish_16: 'assets/images/fish/fish_16.png',  // 虎皮鱼
+    fish_17: 'assets/images/fish/fish_17.png',  // 血鹦鹉
+    fish_18: 'assets/images/fish/fish_18.png',  // 花罗汉
+    fish_19: 'assets/images/fish/fish_19.png',  // 红龙鱼
+    fish_20: 'assets/images/fish/fish_20.png',  // 翻车鱼（传说）
   },
   backgrounds: {
     tank_bg_1:      'assets/images/backgrounds/tank_bg_1.png',
@@ -53,35 +61,55 @@ function getGrowthStage(ageSec) {
 
 function getSellPrice(fish) {
   const stage = getGrowthStage(fish.age || 0);
-  return Math.ceil((fish.def.basePrice || 5) * stage.mult);
+  const bs = fish.birthScale || 0.6;
+  const gs = bs + (1-bs)*Math.min((fish.age||0)/7200, 1);
+  const vm = COLOR_VARIANT_PRICE_MULT[fish.colorVariant] || 1.0;
+  return Math.ceil((fish.def.basePrice || 5) * stage.mult * gs * vm);
 }
 
 /* ============================================
-   FISH TYPE DEFINITIONS  (12种)
+   FISH TYPE DEFINITIONS  (20种)
    tankable: false = 只能卖，不能放鱼缸（普通鱼）
    shape: 对应下方外形库的 key
    ============================================ */
 const FISH_TYPES = {
-  1:  { id:1,  name:'金鱼',     rarity:'common',    desc:'圆润可爱，最常见的观赏金鱼',       catchRate:0.90, size:{w:80, h:70},  tankable:false, basePrice:5,   body:'#f4a261', fin:'#e76f51', eye:'#333',    glow:'rgba(244,162,97,0.5)',  speed:1.2, shape:'round',     catchable:true  },
-  2:  { id:2,  name:'小丑鱼',   rarity:'common',    desc:'橙白相间，活泼好动',               catchRate:0.85, size:{w:68, h:55},  tankable:false, basePrice:5,   body:'#e76f51', fin:'#fff',    eye:'#222',    glow:'rgba(231,111,81,0.5)', speed:1.5, shape:'oval',      catchable:true  },
-  3:  { id:3,  name:'鲳鱼',     rarity:'common',    desc:'银色扁平，鲜美可口',               catchRate:0.80, size:{w:88, h:52},  tankable:false, basePrice:4,   body:'#c8d8e0', fin:'#8ab4c0', eye:'#334',    glow:'rgba(180,210,220,0.4)', speed:1.3, shape:'flat',      catchable:true  },
-  4:  { id:4,  name:'蓝唐鱼',   rarity:'uncommon',  desc:'深邃蓝色，优雅游弋',               catchRate:0.32, size:{w:82, h:64},  tankable:true,  basePrice:18,  body:'#457b9d', fin:'#1d3557', eye:'#a8dadc', glow:'rgba(69,123,157,0.55)', speed:1.8, shape:'oval',      catchable:true  },
-  5:  { id:5,  name:'神仙鱼',   rarity:'uncommon',  desc:'修长飘逸，如仙子般灵动',           catchRate:0.26, size:{w:62, h:95},  tankable:true,  basePrice:22,  body:'#d0e8f0', fin:'#457b9d', eye:'#1d3557', glow:'rgba(168,220,240,0.5)', speed:1.0, shape:'tall',      catchable:true  },
-  6:  { id:6,  name:'蝴蝶鱼',   rarity:'uncommon',  desc:'黑白花纹，热带珍品',               catchRate:0.22, size:{w:70, h:82},  tankable:true,  basePrice:20,  body:'#f5e642', fin:'#1a1a1a', eye:'#111',    glow:'rgba(245,230,66,0.5)', speed:1.1, shape:'butterfly', catchable:true  },
-  7:  { id:7,  name:'锦鲤',     rarity:'uncommon',  desc:'锦绣花纹，吉祥如意',               catchRate:0.20, size:{w:100,h:55},  tankable:true,  basePrice:25,  body:'#f77f00', fin:'#fff',    eye:'#333',    glow:'rgba(247,127,0,0.5)',  speed:1.0, shape:'koi',       catchable:true  },
-  8:  { id:8,  name:'七彩神仙', rarity:'rare',      desc:'色彩斑斓，如油画般绚丽',           catchRate:0.08, size:{w:88, h:85},  tankable:true,  basePrice:65,  body:'#e63946', fin:'#2a9d8f', eye:'#264653', glow:'rgba(230,57,70,0.65)',  speed:0.8, shape:'disc',      catchable:true  },
-  9:  { id:9,  name:'斗鱼',     rarity:'rare',      desc:'华丽如珊瑚，孤傲神秘',             catchRate:0.06, size:{w:78, h:65},  tankable:true,  basePrice:70,  body:'#9d4edd', fin:'#c77dff', eye:'#10002b', glow:'rgba(157,78,221,0.65)', speed:0.9, shape:'betta',     catchable:true  },
-  10: { id:10, name:'海鳗',     rarity:'rare',      desc:'修长神秘，深海猎手',               catchRate:0.04, size:{w:155,h:36},  tankable:true,  basePrice:80,  body:'#3d6b4f', fin:'#1a3d2b', eye:'#a0e080', glow:'rgba(60,110,80,0.6)',   speed:1.4, shape:'eel',       catchable:true  },
-  11: { id:11, name:'鲨鱼',     rarity:'rare',      desc:'威严流线，深海霸主',               catchRate:0.03, size:{w:110,h:52},  tankable:true,  basePrice:90,  body:'#5a7a8a', fin:'#3a5a6a', eye:'#222',    glow:'rgba(80,120,140,0.55)', speed:1.6, shape:'torpedo',   catchable:true  },
-  12: { id:12, name:'幻彩鱼',   rarity:'legendary', desc:'传说品种，只能通过繁育获得',       catchRate:0,    size:{w:95, h:92},  tankable:true,  basePrice:200, body:'#06d6a0', fin:'#118ab2', eye:'#ffd166', glow:'rgba(6,214,160,0.75)',  speed:1.2, shape:'disc',      catchable:false },
+  // ── 普通 (common) ── 野外大量出现，灰扑扑，不可放缸
+  1:  { id:1,  name:'金鱼',     rarity:'common',    desc:'圆润可爱，最常见的观赏金鱼',           catchRate:0.45, size:{w:80, h:70},  tankable:false, basePrice:5,   body:'#f4a261', fin:'#e76f51', eye:'#333',    glow:'rgba(244,162,97,0.5)',   speed:1.2, shape:'round',     catchable:true  },
+  2:  { id:2,  name:'小丑鱼',   rarity:'common',    desc:'橙白相间，活泼好动',                   catchRate:0.28, size:{w:68, h:55},  tankable:false, basePrice:5,   body:'#e76f51', fin:'#fff',    eye:'#222',    glow:'rgba(231,111,81,0.5)',   speed:1.5, shape:'oval',      catchable:true  },
+  3:  { id:3,  name:'鲳鱼',     rarity:'common',    desc:'银色扁平，鲜美可口',                   catchRate:0.32, size:{w:88, h:52},  tankable:false, basePrice:4,   body:'#c8d8e0', fin:'#8ab4c0', eye:'#334',    glow:'rgba(180,210,220,0.4)', speed:1.3, shape:'flat',      catchable:true  },
+  13: { id:13, name:'孔雀鱼',   rarity:'common',    desc:'野生孔雀鱼，色泽平淡但尾鳍灵动',       catchRate:1.40, size:{w:60, h:48},  tankable:false, basePrice:3,   body:'#7bc8c8', fin:'#ff9acc', eye:'#333',    glow:'rgba(120,200,200,0.4)', speed:1.8, shape:'betta',     catchable:true  },
+  14: { id:14, name:'鲤鱼',     rarity:'common',    desc:'灰褐色普通鲤鱼，河流中最常见的鱼',     catchRate:1.80, size:{w:95, h:48},  tankable:false, basePrice:3,   body:'#8b7d6b', fin:'#6b5a4b', eye:'#444',    glow:'rgba(140,120,100,0.35)',speed:1.1, shape:'koi',       catchable:true  },
+  15: { id:15, name:'草金鱼',   rarity:'common',    desc:'普通彗星金鱼，橙黄色，随处可见',       catchRate:0.90, size:{w:76, h:60},  tankable:false, basePrice:4,   body:'#d4893a', fin:'#c07830', eye:'#333',    glow:'rgba(210,140,60,0.4)',  speed:1.3, shape:'oval',      catchable:true  },
+  // ── 稀有 (uncommon) ── 观赏鱼，可放缸
+  4:  { id:4,  name:'蓝唐鱼',   rarity:'uncommon',  desc:'深邃蓝色，优雅游弋',                   catchRate:0.18, size:{w:82, h:64},  tankable:true,  basePrice:18,  body:'#457b9d', fin:'#1d3557', eye:'#a8dadc', glow:'rgba(69,123,157,0.55)', speed:1.8, shape:'oval',      catchable:true  },
+  5:  { id:5,  name:'神仙鱼',   rarity:'uncommon',  desc:'修长飘逸，如仙子般灵动',               catchRate:0.14, size:{w:62, h:95},  tankable:true,  basePrice:22,  body:'#d0e8f0', fin:'#457b9d', eye:'#1d3557', glow:'rgba(168,220,240,0.5)', speed:1.0, shape:'tall',      catchable:true  },
+  6:  { id:6,  name:'蝴蝶鱼',   rarity:'uncommon',  desc:'黑白花纹，热带珍品',                   catchRate:0.12, size:{w:70, h:82},  tankable:true,  basePrice:20,  body:'#f5e642', fin:'#1a1a1a', eye:'#111',    glow:'rgba(245,230,66,0.5)',  speed:1.1, shape:'butterfly', catchable:true  },
+  7:  { id:7,  name:'锦鲤',     rarity:'uncommon',  desc:'锦绣花纹，吉祥如意',                   catchRate:0.10, size:{w:100,h:55},  tankable:true,  basePrice:25,  body:'#f77f00', fin:'#fff',    eye:'#333',    glow:'rgba(247,127,0,0.5)',   speed:1.0, shape:'koi',       catchable:true  },
+  16: { id:16, name:'虎皮鱼',   rarity:'uncommon',  desc:'橙黑虎纹，活泼好斗',                   catchRate:0.16, size:{w:60, h:50},  tankable:true,  basePrice:20,  body:'#f4a237', fin:'#1a1a1a', eye:'#111',    glow:'rgba(244,162,55,0.5)',  speed:1.7, shape:'oval',      catchable:true  },
+  17: { id:17, name:'血鹦鹉',   rarity:'uncommon',  desc:'橙红胖圆，憨态可掬',                   catchRate:0.12, size:{w:82, h:80},  tankable:true,  basePrice:28,  body:'#e85c28', fin:'#c04018', eye:'#222',    glow:'rgba(232,92,40,0.55)',  speed:0.9, shape:'parrot',    catchable:true  },
+  // ── 稀少 (rare) ── 珍稀，可放缸
+  8:  { id:8,  name:'七彩神仙', rarity:'rare',      desc:'色彩斑斓，如油画般绚丽',               catchRate:0.06, size:{w:88, h:85},  tankable:true,  basePrice:65,  body:'#e63946', fin:'#2a9d8f', eye:'#264653', glow:'rgba(230,57,70,0.65)',  speed:0.8, shape:'disc',      catchable:true  },
+  9:  { id:9,  name:'斗鱼',     rarity:'rare',      desc:'华丽如珊瑚，孤傲神秘',                 catchRate:0.04, size:{w:78, h:65},  tankable:true,  basePrice:70,  body:'#9d4edd', fin:'#c77dff', eye:'#10002b', glow:'rgba(157,78,221,0.65)', speed:0.9, shape:'betta',     catchable:true  },
+  10: { id:10, name:'海鳗',     rarity:'rare',      desc:'修长神秘，深海猎手',                   catchRate:0.03, size:{w:155,h:36},  tankable:true,  basePrice:80,  body:'#3d6b4f', fin:'#1a3d2b', eye:'#a0e080', glow:'rgba(60,110,80,0.6)',   speed:1.4, shape:'eel',       catchable:true  },
+  11: { id:11, name:'鲨鱼',     rarity:'rare',      desc:'威严流线，深海霸主',                   catchRate:0.02, size:{w:110,h:52},  tankable:true,  basePrice:90,  body:'#5a7a8a', fin:'#3a5a6a', eye:'#222',    glow:'rgba(80,120,140,0.55)', speed:1.6, shape:'torpedo',   catchable:true  },
+  18: { id:18, name:'花罗汉',   rarity:'rare',      desc:'蓝橙双色，额头饱满',                   catchRate:0.04, size:{w:105,h:72},  tankable:true,  basePrice:85,  body:'#2b7fd4', fin:'#ff6b35', eye:'#333',    glow:'rgba(43,127,212,0.6)',  speed:1.1, shape:'torpedo',   catchable:true  },
+  19: { id:19, name:'红龙鱼',   rarity:'rare',      desc:'赤红鳞甲，贵气逼人',                   catchRate:0.03, size:{w:130,h:44},  tankable:true,  basePrice:120, body:'#c0392b', fin:'#922b21', eye:'#ffd700', glow:'rgba(192,57,43,0.65)',  speed:1.3, shape:'arowana',   catchable:true  },
+  // ── 传说 (legendary) ── 繁育专属
+  12: { id:12, name:'幻彩鱼',   rarity:'legendary', desc:'传说品种，只能通过繁育获得',           catchRate:0,    size:{w:95, h:92},  tankable:true,  basePrice:200, body:'#06d6a0', fin:'#118ab2', eye:'#ffd166', glow:'rgba(6,214,160,0.75)',  speed:1.2, shape:'disc',      catchable:false },
+  20: { id:20, name:'翻车鱼',   rarity:'legendary', desc:'神秘巨圆，只能通过繁育获得',           catchRate:0,    size:{w:110,h:110}, tankable:true,  basePrice:500, body:'#6e8ea8', fin:'#b0c4d8', eye:'#2c3e50', glow:'rgba(110,142,168,0.7)', speed:0.6, shape:'mola',      catchable:false },
 };
 
 const RARITY_COLORS = { common:'#95d5b2', uncommon:'#74c0fc', rare:'#da77f2', legendary:'#ffd43b' };
 
 const BREED_CHART = {
-  '1-2':1, '1-3':3, '2-3':2,
+  // 普通鱼间
+  '1-2':1, '1-3':3, '2-3':2, '13-14':15, '13-15':1, '14-15':13,
+  // 稀有观赏鱼
   '4-5':5, '4-6':6, '4-7':7, '5-6':8, '5-7':7, '6-7':8,
+  '13-16':17, '16-17':8, '4-16':16, '5-17':17,
+  // 传说鱼路径
   '8-9':12, '8-10':12, '8-11':12, '9-10':12, '9-11':12, '10-11':12,
+  '17-18':20, '18-19':20, '11-19':20, '8-19':20,
 };
 
 function getBreedResult(a, b) {
@@ -399,11 +427,211 @@ function _shapeTorpedo(ctx, def, w, h, fish) {
   _noglow(ctx); _eye(ctx, bw*0.33, wy-bh*0.1, h*0.09, def.eye);
 }
 
+/* 11. parrot — 血鹦鹉：圆滚身体 + 前突喙 */
+function _shapeParrot(ctx, def, w, h, fish) {
+  const wy=fish.wobble*2, bw=w*0.58, bh=h*0.65;
+  _glow(ctx, def, fish.glowPulse);
+  ctx.beginPath(); ctx.ellipse(bw*0.02, wy, bw/2, bh/2, 0, 0, Math.PI*2);
+  ctx.fillStyle=def.body; ctx.fill();
+  ctx.beginPath(); ctx.ellipse(-bw*0.06, wy-bh*0.12, bw*0.16, bh*0.12, -0.3, 0, Math.PI*2);
+  ctx.fillStyle='rgba(255,255,255,0.22)'; ctx.fill();
+  // 小嘴（血鹦鹉特征）
+  ctx.beginPath();
+  ctx.moveTo(bw/2, wy);
+  ctx.bezierCurveTo(bw*0.62, wy-bh*0.05, bw*0.68, wy-bh*0.01, bw*0.66, wy+bh*0.04);
+  ctx.bezierCurveTo(bw*0.62, wy+bh*0.08, bw/2, wy+bh*0.04, bw/2, wy);
+  ctx.fillStyle=def.eye; ctx.globalAlpha=0.65; ctx.fill(); ctx.globalAlpha=1;
+  // 圆扇形尾
+  const tw=fish.wobble*5; ctx.fillStyle=def.fin; ctx.globalAlpha=0.82;
+  [[-1],[1]].forEach(([s])=>{
+    ctx.beginPath(); ctx.moveTo(-bw/2, wy+s*bh*0.1);
+    ctx.bezierCurveTo(-bw*0.72, tw+s*bh*0.42, -bw*0.9, tw+s*bh*0.38, -bw*0.86, tw);
+    ctx.bezierCurveTo(-bw*0.9, tw-s*bh*0.1, -bw*0.72, tw, -bw/2, wy-s*bh*0.06);
+    ctx.fill();
+  }); ctx.globalAlpha=1;
+  ctx.beginPath(); ctx.moveTo(-bw*0.08, wy-bh/2);
+  ctx.bezierCurveTo(bw*0.08, wy-bh*0.9, bw*0.28, wy-bh*0.87, bw*0.26, wy-bh/2);
+  ctx.fillStyle=def.fin; ctx.globalAlpha=0.7; ctx.fill(); ctx.globalAlpha=1;
+  _noglow(ctx); _eye(ctx, bw*0.26, wy-bh*0.08, h*0.09, def.eye);
+}
+
+/* 12. arowana — 红龙鱼：修长刀形体 + 大鳞片纹 */
+function _shapeArowana(ctx, def, w, h, fish) {
+  const wy=fish.wobble*5, bw=w*0.82, bh=h*0.28;
+  _glow(ctx, def, fish.glowPulse);
+  ctx.beginPath();
+  ctx.moveTo(bw/2, wy);
+  ctx.bezierCurveTo(bw/2, wy-bh/2, bw*0.3, wy-bh/2, -bw*0.6, wy-bh*0.36);
+  ctx.bezierCurveTo(-bw*0.82, wy-bh*0.2, -bw*0.88, wy, -bw*0.88, wy);
+  ctx.bezierCurveTo(-bw*0.88, wy, -bw*0.82, wy+bh*0.2, -bw*0.6, wy+bh*0.36);
+  ctx.bezierCurveTo(bw*0.3, wy+bh/2, bw/2, wy+bh/2, bw/2, wy);
+  ctx.fillStyle=def.body; ctx.fill();
+  // 大鳞片竖纹
+  ctx.strokeStyle='rgba(255,200,150,0.22)'; ctx.lineWidth=1.2;
+  for (let i=0; i<7; i++) {
+    const sx=bw*0.34-i*(bw*0.17);
+    ctx.beginPath(); ctx.moveTo(sx, wy-bh*0.38); ctx.lineTo(sx, wy+bh*0.38);
+    ctx.globalAlpha=0.35; ctx.stroke();
+  } ctx.globalAlpha=1;
+  // 长背鳍
+  ctx.beginPath(); ctx.moveTo(-bw*0.28, wy-bh/2);
+  ctx.bezierCurveTo(-bw*0.08, wy-bh*0.96, bw*0.28, wy-bh*0.9, bw*0.38, wy-bh/2);
+  ctx.fillStyle=def.fin; ctx.globalAlpha=0.72; ctx.fill(); ctx.globalAlpha=1;
+  // 长臀鳍
+  ctx.beginPath(); ctx.moveTo(-bw*0.28, wy+bh/2);
+  ctx.bezierCurveTo(-bw*0.08, wy+bh*0.94, bw*0.18, wy+bh*0.88, bw*0.28, wy+bh/2);
+  ctx.fillStyle=def.fin; ctx.globalAlpha=0.65; ctx.fill(); ctx.globalAlpha=1;
+  // 扇形尾
+  const tw=fish.wobble*9; ctx.fillStyle=def.fin; ctx.globalAlpha=0.84;
+  [[-1],[1]].forEach(([s])=>{
+    ctx.beginPath(); ctx.moveTo(-bw*0.88, wy);
+    ctx.bezierCurveTo(-bw*1.02, tw+s*bh*0.5, -bw*1.18, tw+s*bh*0.46, -bw*1.12, tw);
+    ctx.bezierCurveTo(-bw*1.06, tw-s*bh*0.1, -bw*0.94, tw, -bw*0.88, wy);
+    ctx.fill();
+  }); ctx.globalAlpha=1;
+  // 须 (龙鱼特征)
+  ctx.strokeStyle='rgba(255,220,100,0.7)'; ctx.lineWidth=1.4;
+  [[bh*0.12],[-bh*0.08]].forEach(([oy])=>{
+    ctx.beginPath(); ctx.moveTo(bw/2, wy+oy);
+    ctx.lineTo(bw*0.66, wy+oy+bh*0.06);
+    ctx.globalAlpha=0.7; ctx.stroke();
+  }); ctx.globalAlpha=1;
+  _noglow(ctx); _eye(ctx, bw*0.4, wy-bh*0.08, h*0.11, def.eye);
+}
+
+/* 13. mola — 翻车鱼：正圆体 + 退化小尾 + 高窄背腹鳍 */
+function _shapeMola(ctx, def, w, h, fish) {
+  const wy=fish.wobble*1.2, r=Math.min(w,h)*0.44;
+  _glow(ctx, def, fish.glowPulse);
+  ctx.beginPath(); ctx.arc(0, wy, r, 0, Math.PI*2);
+  ctx.fillStyle=def.body; ctx.fill();
+  // 光泽
+  ctx.beginPath(); ctx.arc(-r*0.22, wy-r*0.28, r*0.25, 0, Math.PI*2);
+  ctx.fillStyle='rgba(255,255,255,0.18)'; ctx.fill();
+  // 皮肤纹理（弧线）
+  for (let i=1; i<=4; i++) {
+    ctx.beginPath();
+    ctx.arc(r*0.08, wy, r*(0.28+i*0.16), -Math.PI*0.46, Math.PI*0.46);
+    ctx.strokeStyle='rgba(255,255,255,0.07)'; ctx.lineWidth=2; ctx.stroke();
+  }
+  // 退化小尾（clavus）
+  const tw=fish.wobble*3; ctx.fillStyle=def.fin; ctx.globalAlpha=0.72;
+  ctx.beginPath(); ctx.moveTo(-r*0.86, wy-r*0.18);
+  ctx.bezierCurveTo(-r*1.0, tw-r*0.22, -r*1.08, tw, -r*1.04, tw);
+  ctx.bezierCurveTo(-r*1.08, tw, -r*1.0, tw+r*0.22, -r*0.86, wy+r*0.18);
+  ctx.fill(); ctx.globalAlpha=1;
+  // 高窄背鳍
+  ctx.beginPath();
+  ctx.moveTo(-r*0.06, wy-r*0.9);
+  ctx.bezierCurveTo(-r*0.14, wy-r*1.3, r*0.14, wy-r*1.32, r*0.16, wy-r*0.9);
+  ctx.fillStyle=def.fin; ctx.globalAlpha=0.78; ctx.fill(); ctx.globalAlpha=1;
+  // 高窄腹鳍
+  ctx.beginPath();
+  ctx.moveTo(-r*0.06, wy+r*0.9);
+  ctx.bezierCurveTo(-r*0.14, wy+r*1.3, r*0.14, wy+r*1.32, r*0.16, wy+r*0.9);
+  ctx.fillStyle=def.fin; ctx.globalAlpha=0.75; ctx.fill(); ctx.globalAlpha=1;
+  _noglow(ctx); _eye(ctx, r*0.5, wy-r*0.16, h*0.085, def.eye);
+}
+
 const FISH_SHAPES = {
   round: _shapeRound, oval: _shapeOval, flat: _shapeFlat,
   tall: _shapeTall, disc: _shapeDisc, betta: _shapeBetta,
   butterfly: _shapeButterfly, koi: _shapeKoi, eel: _shapeEel, torpedo: _shapeTorpedo,
+  parrot: _shapeParrot, arowana: _shapeArowana, mola: _shapeMola,
 };
+
+/* ============================================
+   COLOR VARIANT SYSTEM  (花纹变异系统)
+   ============================================ */
+// 各变异在不同稀有度下的权重
+const _CV_WEIGHTS = {
+  normal:     { common:68, uncommon:48, rare:28, legendary:8  },
+  stripe:     { common:12, uncommon:14, rare:10, legendary:8  },
+  spot:       { common:10, uncommon:12, rare:10, legendary:8  },
+  albino:     { common:4,  uncommon:8,  rare:10, legendary:9  },
+  melanistic: { common:4,  uncommon:8,  rare:10, legendary:9  },
+  gradient:   { common:1,  uncommon:5,  rare:9,  legendary:10 },
+  sparkle:    { common:1,  uncommon:3,  rare:9,  legendary:12 },
+  iridescent: { common:0,  uncommon:2,  rare:8,  legendary:17 },
+  skeleton:   { common:0,  uncommon:0,  rare:6,  legendary:19 },
+};
+
+const COLOR_VARIANT_LABELS = {
+  normal:'普通', stripe:'条纹', spot:'斑点', albino:'白化', melanistic:'黑化',
+  gradient:'渐变', sparkle:'闪光', iridescent:'虹彩', skeleton:'透骨',
+};
+
+const COLOR_VARIANT_PRICE_MULT = {
+  normal:1.0, stripe:1.2, spot:1.2, albino:1.5, melanistic:1.5,
+  gradient:1.7, sparkle:2.0, iridescent:2.6, skeleton:3.8,
+};
+
+function assignColorVariant(rarity) {
+  const pool = Object.entries(_CV_WEIGHTS).map(([k,v])=>({k, w:v[rarity]||0}));
+  const total = pool.reduce((s,x)=>s+x.w, 0);
+  let r = Math.random()*total;
+  for (const {k,w} of pool) { r-=w; if(r<=0) return k; }
+  return 'normal';
+}
+
+function drawColorVariantOverlay(ctx, fish, w, h) {
+  const v = fish.colorVariant;
+  if (!v || v==='normal') return;
+  const bw=w*0.58, bh=h*0.52;
+  ctx.save();
+  ctx.beginPath(); ctx.ellipse(0, 0, bw/2, bh/2, 0, 0, Math.PI*2); ctx.clip();
+  switch(v) {
+    case 'stripe':
+      ctx.strokeStyle='rgba(0,0,0,0.22)'; ctx.lineWidth=bh*0.11;
+      for (let x=-bw/2; x<bw/2; x+=bh*0.2) {
+        ctx.beginPath(); ctx.moveTo(x,-bh/2); ctx.lineTo(x,bh/2); ctx.stroke();
+      }
+      break;
+    case 'spot':
+      ctx.fillStyle='rgba(0,0,0,0.2)';
+      [[0,-bh*0.14,bh*0.09],[-bw*0.14,bh*0.08,bh*0.065],[bw*0.14,bh*0.1,bh*0.055]].forEach(([sx,sy,sr])=>{
+        ctx.beginPath(); ctx.arc(sx,sy,sr,0,Math.PI*2); ctx.fill();
+      });
+      break;
+    case 'albino':
+      ctx.fillStyle='rgba(255,230,230,0.36)';
+      ctx.beginPath(); ctx.ellipse(0,0,bw/2,bh/2,0,0,Math.PI*2); ctx.fill();
+      break;
+    case 'melanistic':
+      ctx.fillStyle='rgba(0,0,0,0.42)';
+      ctx.beginPath(); ctx.ellipse(0,0,bw/2,bh/2,0,0,Math.PI*2); ctx.fill();
+      break;
+    case 'gradient': {
+      const gr=ctx.createLinearGradient(-bw/2,0,bw/2,0);
+      gr.addColorStop(0,'rgba(255,80,80,0.28)'); gr.addColorStop(0.5,'rgba(80,255,80,0.2)'); gr.addColorStop(1,'rgba(80,80,255,0.28)');
+      ctx.fillStyle=gr; ctx.beginPath(); ctx.ellipse(0,0,bw/2,bh/2,0,0,Math.PI*2); ctx.fill();
+      break;
+    }
+    case 'sparkle':
+      for(let i=0;i<10;i++){
+        const a=(i/10)*Math.PI*2, sr=(0.3+Math.random()*0.4)*bw/2;
+        const px=Math.cos(a)*sr, py=Math.sin(a)*sr*0.82;
+        ctx.beginPath(); ctx.arc(px,py,1.4+Math.random(),0,Math.PI*2);
+        ctx.fillStyle=`rgba(255,255,180,${0.5+Math.random()*0.4})`; ctx.fill();
+      }
+      break;
+    case 'iridescent': {
+      const ir=ctx.createLinearGradient(-bw/2,-bh/2,bw/2,bh/2);
+      ir.addColorStop(0,'rgba(255,140,200,0.26)'); ir.addColorStop(0.33,'rgba(140,255,200,0.26)');
+      ir.addColorStop(0.66,'rgba(140,180,255,0.26)'); ir.addColorStop(1,'rgba(255,210,140,0.26)');
+      ctx.fillStyle=ir; ctx.beginPath(); ctx.ellipse(0,0,bw/2,bh/2,0,0,Math.PI*2); ctx.fill();
+      break;
+    }
+    case 'skeleton':
+      ctx.strokeStyle='rgba(255,255,255,0.48)'; ctx.lineWidth=1.6;
+      ctx.beginPath(); ctx.moveTo(-bw*0.38,0); ctx.lineTo(bw*0.38,0); ctx.stroke();
+      for(let x=-bw*0.3; x<=bw*0.3; x+=bw*0.16){
+        ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,-bh*0.34); ctx.moveTo(x,0); ctx.lineTo(x,bh*0.34); ctx.stroke();
+      }
+      break;
+  }
+  ctx.restore();
+}
 
 /* ============================================
    SAVE SYSTEM
@@ -416,8 +644,8 @@ const SaveSystem = {
     saves[slotId] = {
       name: name||`存档${slotId}`, date: new Date().toLocaleString('zh-CN'), ts: Date.now(),
       data: {
-        tankFish:     gs.tankFish.map(f=>({ type:f.type, age:f.age||0 })),
-        basket:       gs.basket.map(f=>({ type:f.type, age:f.age||0 })),
+        tankFish:     gs.tankFish.map(f=>({ type:f.type, age:f.age||0, birthScale:f.birthScale, colorVariant:f.colorVariant })),
+        basket:       gs.basket.map(f=>({ type:f.type, age:f.age||0, birthScale:f.birthScale, colorVariant:f.colorVariant })),
         collection:   gs.collection, achievements: gs.achievements,
         stats:        gs.stats, coins: gs.coins,
         dailyIncome:  gs.dailyIncome, dailyDate: gs.dailyDate,
@@ -457,6 +685,12 @@ class Fish {
     this.glowPulse   = Math.random()*Math.PI*2;
     this.captured    = false;
 
+    // 成长比例（视觉大小，随时间在鱼缸中增长）
+    this.birthScale  = 0.45 + Math.random()*0.25; // 0.45~0.70
+
+    // 颜色花纹变异
+    this.colorVariant = assignColorVariant(this.def.rarity);
+
     // 被动收益时间戳
     const rate = INCOME_RATES[this.def.rarity];
     this.nextIncome = Date.now() + rate.interval*1000;
@@ -494,6 +728,10 @@ function drawFish(ctx, fish, dt) {
     if (fish.flipT >= 1) { fish.flipT = 1; fish.facing = fish.targetFacing; }
   }
 
+  // 成长比例
+  const bs = fish.birthScale || 0.6;
+  const growthScale = bs + (1-bs)*Math.min((fish.age||0)/7200, 1);
+
   ctx.save();
   ctx.translate(fish.x, fish.y);
 
@@ -502,7 +740,7 @@ function drawFish(ctx, fish, dt) {
     const sq = Math.sin(fish.flipT * Math.PI);
     sx = fish.facing * (1 - sq * 0.55); sy = 1 + sq * 0.22;
   }
-  ctx.scale(sx, sy);
+  ctx.scale(sx * growthScale, sy * growthScale);
 
   const src = ASSETS.fish[`fish_${fish.type}`];
   if (imgReady(src)) {
@@ -515,6 +753,7 @@ function drawFish(ctx, fish, dt) {
     const drawFn = FISH_SHAPES[def.shape] || _shapeOval;
     drawFn(ctx, def, w, h, fish);
   }
+  drawColorVariantOverlay(ctx, fish, w, h);
 
   ctx.restore();
 }
@@ -648,6 +887,9 @@ class FishingScene {
     const fromRight=Math.random()>0.5, f=new Fish(def.id,'wild');
     f.x=fromRight?this.canvas.width+60:-60; f.y=70+Math.random()*(this.canvas.height-180);
     f.baseY=f.y; f.vx=(fromRight?-1:1)*def.speed*1.3; f.facing=fromRight?-1:1; f.targetFacing=f.facing;
+    // 野外鱼大多幼小；3% 概率出现大型成鱼
+    f.birthScale = Math.random()<0.03 ? 0.8+Math.random()*0.2 : 0.35+Math.random()*0.30;
+    f.age = 0;
     this.wildFish.push(f);
   }
 
@@ -794,7 +1036,7 @@ const UIManager = {
   },
   refresh(id){
     const gs=Game.state; if(!gs)return;
-    ({basket:()=>this._basket(gs),breed:()=>this._breed(gs),codex:()=>this._codex(gs),save:()=>this._save(gs),settings:()=>this._settings(gs)})[id]?.();
+    ({basket:()=>this._basket(gs),breed:()=>this._breed(gs),codex:()=>this._codex(gs),save:()=>this._save(gs),settings:()=>this._settings(gs),library:()=>this._library(gs)})[id]?.();
   },
   _c(id){ return document.querySelector(`#panel-${id} .panel-content`); },
   _fishThumb(typeId){
@@ -894,6 +1136,44 @@ const UIManager = {
       <div>今日被动收益：${gs.dailyIncome}/${PASSIVE_DAILY_CAP}🪙</div>
     </div></div>`;
   },
+  _libraryTab: 'all',
+  setLibTab(tab){ this._libraryTab=tab; this.refresh('library'); },
+  _library(gs){
+    const el=this._c('library');
+    const allFish=[
+      ...gs.tankFish.map((f,i)=>({f,loc:'tank',idx:i})),
+      ...gs.basket.map((f,i)=>({f,loc:'basket',idx:i})),
+    ];
+    const shown=this._libraryTab==='all'?allFish:allFish.filter(x=>x.loc===this._libraryTab);
+    const counts={all:allFish.length,tank:gs.tankFish.length,basket:gs.basket.length};
+    const tabLabels={all:'全部',tank:'鱼缸',basket:'鱼篮'};
+    const tabsHTML=['all','tank','basket'].map(t=>`<button class="lib-tab${t===this._libraryTab?' active':''}" onclick="UIManager.setLibTab('${t}')">${tabLabels[t]}<span class="lib-count"> ${counts[t]}</span></button>`).join('');
+    let html=`<div class="lib-tabs">${tabsHTML}</div>`;
+    if(!shown.length){html+=`<div class="empty-state">这里没有鱼</div>`;}
+    else {
+      html+=`<div class="lib-list">`;
+      html+=shown.map(({f,loc,idx})=>{
+        const stage=getGrowthStage(f.age||0), price=getSellPrice(f);
+        const bs=f.birthScale||0.6, gs2=bs+(1-bs)*Math.min((f.age||0)/7200,1), pct=Math.round(gs2*100);
+        const vl=f.colorVariant&&f.colorVariant!=='normal'?`<span class="variant-badge variant-${f.colorVariant}">${COLOR_VARIANT_LABELS[f.colorVariant]||f.colorVariant}</span>`:'';
+        const ll=loc==='tank'?`<span class="loc-badge loc-tank">鱼缸</span>`:`<span class="loc-badge loc-basket">鱼篮</span>`;
+        let acts='';
+        if(loc==='tank'){
+          acts+=`<button class="btn-small btn-secondary" onclick="Game.fromTank(${idx})">移出</button>`;
+        } else {
+          if(f.def.tankable) acts+=`<button class="btn-small" onclick="Game.toTank(${idx})">入缸</button>`;
+          acts+=`<button class="btn-sell" onclick="Game.sellFish(${idx})">卖 ${price}🪙</button>`;
+          acts+=`<button class="btn-small btn-secondary" onclick="Game.release(${idx})">放生</button>`;
+        }
+        return `<div class="lib-fish-row"><div class="fish-icon" style="box-shadow:0 0 8px ${f.def.glow}">${this._fishThumb(f.type)}</div><div class="fish-info"><div class="fish-name">${f.def.name}${vl}<span class="fish-age-badge ${stage.badgeClass}">${stage.label}</span>${ll}</div><div class="fish-rarity" style="color:${RARITY_COLORS[f.def.rarity]}">● ${f.def.rarity}</div><div class="fish-sell-price">体型 ${pct}% · 售价 ${price}🪙</div></div><div class="fish-actions">${acts}</div></div>`;
+      }).join('');
+      html+=`</div>`;
+      if(gs.basket.length>0){
+        html+=`<div class="lib-bulk"><button class="btn-small" onclick="Game.sellAllBasket()">鱼篮全卖</button><button class="btn-small btn-secondary" onclick="Game.releaseAllBasket()">鱼篮全放</button></div>`;
+      }
+    }
+    el.innerHTML=html;
+  },
   updateHUD(){
     const gs=Game.state; if(!gs)return;
     document.getElementById('hud-fish-count').textContent=gs.tankFish.length;
@@ -935,8 +1215,8 @@ const Game = {
     const sv=SaveSystem.load(slotId); if(!sv){this.notify('存档不存在','error');return;}
     _stopTitleAnim(); _fishId=0; this.state=new GameState();
     const d=sv.data;
-    this.state.tankFish    = d.tankFish.map(f=>{ const fi=new Fish(f.type); fi.age=f.age||0; return fi; });
-    this.state.basket      = d.basket.map(f=>{ const fi=new Fish(f.type,'basket'); fi.age=f.age||0; return fi; });
+    this.state.tankFish    = d.tankFish.map(f=>{ const fi=new Fish(f.type); fi.age=f.age||0; if(f.birthScale)fi.birthScale=f.birthScale; if(f.colorVariant)fi.colorVariant=f.colorVariant; return fi; });
+    this.state.basket      = d.basket.map(f=>{ const fi=new Fish(f.type,'basket'); fi.age=f.age||0; if(f.birthScale)fi.birthScale=f.birthScale; if(f.colorVariant)fi.colorVariant=f.colorVariant; return fi; });
     this.state.collection  = d.collection||{};
     this.state.achievements= d.achievements||{};
     this.state.stats       = d.stats||{caught:0,bred:0,released:0};
@@ -1014,6 +1294,33 @@ const Game = {
     this.state.basket.splice(idx,1); this.state.stats.released++;
     this.notify(`${f.def.name} 被放生了`,'info');
     UIManager.refresh('basket'); UIManager.updateHUD();
+  },
+
+  fromTank(idx){
+    const f=this.state.tankFish[idx]; if(!f)return;
+    if(this.state.basket.length>=8){this.notify('鱼篮已满！','warning');return;}
+    const fish=new Fish(f.type,'basket');
+    fish.age=f.age||0; fish.birthScale=f.birthScale; fish.colorVariant=f.colorVariant;
+    this.state.basket.push(fish); this.state.tankFish.splice(idx,1);
+    this.notify(`${f.def.name} 移至鱼篮`,'info');
+    UIManager.refresh('library'); UIManager.updateHUD();
+  },
+
+  sellAllBasket(){
+    if(!this.state.basket.length){this.notify('鱼篮是空的','warning');return;}
+    let total=0; for(const f of this.state.basket) total+=getSellPrice(f);
+    this.state.coins+=total; this.state.basket=[];
+    const unlocked=this.state.checkAchievements();
+    this.notify(`全部出售 +${total}🪙`,'success');
+    unlocked.forEach((a,i)=>setTimeout(()=>this.notify(`🏆 成就：${a}`,'achievement'),400+i*400));
+    UIManager.refresh('library'); UIManager.updateHUD();
+  },
+
+  releaseAllBasket(){
+    if(!this.state.basket.length){this.notify('鱼篮是空的','warning');return;}
+    const n=this.state.basket.length; this.state.stats.released+=n; this.state.basket=[];
+    this.notify(`放生了 ${n} 条鱼`,'info');
+    UIManager.refresh('library'); UIManager.updateHUD();
   },
 
   breed(){

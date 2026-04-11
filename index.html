@@ -94,6 +94,10 @@
         <span class="mbtn-icon">💾</span>
         <span class="mbtn-label">存档</span>
       </button>
+      <button class="menu-btn" data-panel="library" title="鱼库">
+        <span class="mbtn-icon">🐠</span>
+        <span class="mbtn-label">鱼库</span>
+      </button>
       <button class="menu-btn" data-panel="settings" title="设置">
         <span class="mbtn-icon">⚙️</span>
         <span class="mbtn-label">设置</span>
@@ -134,6 +138,15 @@
     <div id="panel-save" class="panel hidden">
       <div class="panel-header">
         <span class="panel-title">💾 存档管理</span>
+        <button class="panel-close" onclick="UIManager.closePanel()">✕</button>
+      </div>
+      <div class="panel-content"></div>
+    </div>
+
+    <!-- =================== PANEL: LIBRARY =================== -->
+    <div id="panel-library" class="panel hidden">
+      <div class="panel-header">
+        <span class="panel-title">🐠 鱼类管理库</span>
         <button class="panel-close" onclick="UIManager.closePanel()">✕</button>
       </div>
       <div class="panel-content"></div>
