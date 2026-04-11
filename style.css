@@ -1206,3 +1206,43 @@ html, body {
 .variant-sparkle    { background: rgba(255,220,50,0.3); color: #ffd43b; }
 .variant-iridescent { background: linear-gradient(90deg,rgba(255,140,200,0.3),rgba(140,200,255,0.3)); color: #e0f4ff; }
 .variant-skeleton   { background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.28); }
+
+/* ============================================
+   AUDIO CONTROLS
+   ============================================ */
+.hud-sound-btn {
+  background: none;
+  border: none;
+  font-size: 15px;
+  cursor: pointer;
+  opacity: 0.75;
+  padding: 2px 4px;
+  line-height: 1;
+  transition: opacity 0.15s, transform 0.1s;
+  border-radius: 6px;
+}
+.hud-sound-btn:hover  { opacity: 1; transform: scale(1.15); }
+.hud-sound-btn:active { transform: scale(0.92); }
+
+.settings-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 0;
+  border-bottom: 1px solid rgba(79,195,199,0.1);
+  font-size: 13px;
+  color: var(--text-main);
+}
+.settings-row:last-child { border-bottom: none; }
+
+.audio-toggle {
+  padding: 4px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(79,195,199,0.4);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+  min-width: 64px;
+}
+.audio-toggle.on  { background: rgba(79,195,199,0.22); color: var(--accent-cyan); }
+.audio-toggle.off { background: rgba(80,80,80,0.2);    color: var(--text-dim);   }

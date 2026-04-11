@@ -795,6 +795,7 @@ class TankScene {
         const earn=Math.min(rate.amount, PASSIVE_DAILY_CAP-this.gs.dailyIncome);
         this.gs.coins += earn; this.gs.dailyIncome += earn;
         f.nextIncome = now + rate.interval*1000;
+        AudioManager.sfxCoin();
         Game.notify(`+${earn}🪙 来自 ${f.def.name}`, 'info');
         UIManager.updateHUD();
       }
@@ -876,6 +877,7 @@ class FishingScene {
   _launch() {
     const s=Math.min((Date.now()-this.chargeStart)/1000,3);
     this.bubbles.push({ x:this.chargeX, y:this.canvas.height-48, r:18+s*22, vy:-(210+(1-s/3)*90), life:0, maxLife:3.5, caught:null });
+    AudioManager.sfxLaunch(s/3);
     this.charging=false;
   }
 
@@ -904,6 +906,7 @@ class FishingScene {
       fish.scene='basket'; fish.age=0;
       this.gs.basket.push(fish); this.gs.addCollection(fish.type); this.gs.stats.caught++;
       const unlocked=this.gs.checkAchievements();
+      AudioManager.sfxCatch();
       Game.notify(`捕获了 ${fish.def.name}！`,'success');
       unlocked.forEach((a,i)=>setTimeout(()=>Game.notify(`🏆 成就：${a}`,'achievement'),600+i*400));
     } else { Game.notify('鱼篮已满！','warning'); }
@@ -926,7 +929,7 @@ class FishingScene {
           const dx=f.x-b.x,dy=f.y-b.y;
           if(Math.sqrt(dx*dx+dy*dy)<b.r+f.def.size.w*0.28){f.captured=true;b.caught=f;b.vy=-130;this._catchParticles(f.x,f.y,f.def.body);break;}
         }
-        if(b.y<-b.r*2||b.life>b.maxLife)done.push(b);
+        if(b.y<-b.r*2||b.life>b.maxLife){AudioManager.sfxPop(); done.push(b);}
       }
     }
     this.bubbles=this.bubbles.filter(b=>!done.includes(b));
@@ -1023,6 +1026,7 @@ const UIManager = {
   toggle(id){ this.active===id?this.closePanel():this.openPanel(id); },
   openPanel(id){
     this.closePanel(); const el=document.getElementById(`panel-${id}`); if(!el)return;
+    AudioManager.sfxButton();
     this.active=id; document.getElementById('panel-backdrop').classList.remove('hidden');
     el.classList.remove('hidden'); requestAnimationFrame(()=>el.classList.add('panel-open'));
     document.querySelector(`[data-panel="${id}"]`)?.classList.add('active'); this.refresh(id);
@@ -1122,7 +1126,12 @@ const UIManager = {
   },
   _settings(gs){
     const el=this._c('settings');
+    const sOn=AudioManager.enabled, mOn=AudioManager.musicEnabled;
     el.innerHTML=`
+    <div class="settings-section"><div class="settings-title">声音设置</div>
+      <div class="settings-row"><span>全部声音</span><button class="audio-toggle ${sOn?'on':'off'}" onclick="UIManager.toggleAudio('sound')">${sOn?'🔊 开':'🔇 关'}</button></div>
+      <div class="settings-row"><span>背景音乐</span><button class="audio-toggle ${mOn&&sOn?'on':'off'}" onclick="UIManager.toggleAudio('music')">${mOn?'🎵 开':'🎵 关'}</button></div>
+    </div>
     <div class="settings-section"><div class="settings-title">主题包</div><div class="theme-list">
       <div class="theme-item active"><div class="theme-preview default-theme"></div><div class="theme-name">默认深海</div></div>
       <div class="theme-item locked"><div class="theme-preview retro-theme">🔒</div><div class="theme-name">怀旧复古</div><div class="theme-badge">即将推出</div></div>
@@ -1135,6 +1144,15 @@ const UIManager = {
       <div>捕捞：${gs.stats.caught}次</div><div>繁育：${gs.stats.bred}次</div><div>放生：${gs.stats.released}次</div>
       <div>今日被动收益：${gs.dailyIncome}/${PASSIVE_DAILY_CAP}🪙</div>
     </div></div>`;
+  },
+  toggleAudio(type){
+    if(type==='sound') AudioManager.toggle(); else AudioManager.toggleMusic();
+    this.updateSoundBtn();
+    if(this.active==='settings') this.refresh('settings');
+  },
+  updateSoundBtn(){
+    const btn=document.getElementById('hud-sound-btn');
+    if(btn) btn.textContent=AudioManager.enabled?(AudioManager.musicEnabled?'🔊':'🔔'):'🔇';
   },
   _libraryTab: 'all',
   setLibTab(tab){ this._libraryTab=tab; this.refresh('library'); },
@@ -1181,6 +1199,125 @@ const UIManager = {
     document.getElementById('hud-collection').textContent=`${Object.keys(gs.collection).length}/${Object.keys(FISH_TYPES).length}`;
     document.getElementById('hud-coins').textContent=gs.coins;
   },
+};
+
+/* ============================================
+   AUDIO MANAGER
+   Web Audio API — 程序生成音效 + 背景音乐
+   无需任何音频文件，开箱即用
+   ============================================ */
+const AudioManager = {
+  _ctx: null, _master: null, _sfx: null, _music: null,
+  enabled: true, musicEnabled: true,
+  _scene: 'tank', _musicTimer: null,
+
+  // C大调五声 tank ambient (sparse long notes)
+  _TANK: [65.4,98.0,130.8,146.8,164.8,196.0,220.0,261.6,293.7,329.6,392.0,440.0],
+  // C小调五声 fishing rhythm (shorter staccato)
+  _FISH: [65.4,77.8,87.3,98.0,116.5,130.8,155.6,174.6,196.0,233.1,261.6,311.1],
+
+  init() {
+    try {
+      const s=JSON.parse(localStorage.getItem('aquaworld_audio')||'{}');
+      this.enabled=s.enabled!==false; this.musicEnabled=s.musicEnabled!==false;
+    } catch {}
+  },
+
+  _gc() {
+    if (this._ctx) { if(this._ctx.state==='suspended')this._ctx.resume(); return this._ctx; }
+    if (!this.enabled) return null;
+    try {
+      this._ctx=new(window.AudioContext||window.webkitAudioContext)();
+      this._master=this._ctx.createGain(); this._master.gain.value=0.72; this._master.connect(this._ctx.destination);
+      this._sfx=this._ctx.createGain();   this._sfx.gain.value=0.82;    this._sfx.connect(this._master);
+      this._music=this._ctx.createGain(); this._music.gain.value=0.28;  this._music.connect(this._master);
+      return this._ctx;
+    } catch { return null; }
+  },
+
+  // 单音调发生器（通用）
+  _tone(freq, type, vol, atk, hold, rel, dst, delay=0) {
+    const c=this._gc(); if(!c) return;
+    const o=c.createOscillator(), g=c.createGain();
+    o.type=type; o.frequency.value=freq;
+    const t=c.currentTime+delay;
+    g.gain.setValueAtTime(0,t);
+    g.gain.linearRampToValueAtTime(vol,t+atk);
+    g.gain.setValueAtTime(vol,t+atk+hold);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+atk+hold+rel);
+    o.connect(g); g.connect(dst||this._sfx); o.start(t); o.stop(t+atk+hold+rel+0.05);
+  },
+
+  // ── 音效 ──
+  sfxLaunch(ratio=0.5) {
+    const c=this._gc(); if(!c) return;
+    const o=c.createOscillator(), g=c.createGain(); o.type='sine';
+    const t=c.currentTime;
+    o.frequency.setValueAtTime(350+ratio*120,t); o.frequency.exponentialRampToValueAtTime(160,t+0.2);
+    g.gain.setValueAtTime(0.26,t); g.gain.exponentialRampToValueAtTime(0.0001,t+0.22);
+    o.connect(g); g.connect(this._sfx); o.start(t); o.stop(t+0.25);
+  },
+  sfxPop()  { this._tone(820,'sine',0.14,0.004,0.01,0.1); },
+  sfxCatch() { [523.25,659.25,783.99].forEach((f,i)=>this._tone(f,'sine',0.28,0.04,0.12,0.3,null,i*0.09)); },
+  sfxCoin()  { [1046.5,1318.5].forEach((f,i)=>this._tone(f,'triangle',0.2,0.01,0.05,0.3,null,i*0.07)); },
+  sfxBreed() { [392,493.9,587.3,783.99,1046.5].forEach((f,i)=>this._tone(f,'triangle',0.17,0.04,0.14,0.4,null,i*0.1)); },
+  sfxAchievement() {
+    [523.25,659.25,783.99,1046.5,1318.5].forEach((f,i)=>this._tone(f,'square',0.09,0.02,0.1,0.35,null,i*0.08));
+    setTimeout(()=>[1568,1976,2637].forEach((f,i)=>this._tone(f,'sine',0.13,0.01,0.06,0.28,null,i*0.07)),460);
+  },
+  sfxToTank() {
+    const c=this._gc(); if(!c) return;
+    const len=Math.floor(c.sampleRate*0.12), buf=c.createBuffer(1,len,c.sampleRate), d=buf.getChannelData(0);
+    for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/len,1.8);
+    const src=c.createBufferSource(), filt=c.createBiquadFilter(), g=c.createGain();
+    src.buffer=buf; filt.type='bandpass'; filt.frequency.value=560; filt.Q.value=1.2;
+    g.gain.value=0.3; src.connect(filt); filt.connect(g); g.connect(this._sfx); src.start();
+    this._tone(200,'sine',0.18,0.01,0.04,0.22);
+  },
+  sfxSell()   { [880,1108.7,1396.9].forEach((f,i)=>this._tone(f,'triangle',0.15,0.01,0.06,0.24,null,i*0.055)); },
+  sfxButton() { this._tone(880,'sine',0.1,0.005,0.01,0.08); },
+
+  // ── 背景音乐 ──
+  _nextNote() {
+    if(!this.musicEnabled||!this.enabled) return;
+    const c=this._gc(); if(!c) return;
+    const tank=this._scene==='tank', scale=tank?this._TANK:this._FISH;
+    const rnd=a=>a[Math.floor(Math.random()*a.length)];
+    if(tank) {
+      this._tone(rnd(scale),'sine',0.11,1.0,1.5,2.5,this._music);
+      if(Math.random()<0.45) this._tone(rnd(scale),'sine',0.07,0.8,1.2,2.0,this._music,0.4);
+      this._musicTimer=setTimeout(()=>this._nextNote(), 2800+Math.random()*4200);
+    } else {
+      const bass=scale[Math.floor(Math.random()*4)], mel=scale[4+Math.floor(Math.random()*(scale.length-4))];
+      this._tone(bass,'triangle',0.17,0.04,0.2,0.35,this._music);
+      this._tone(mel, 'sine',    0.11,0.04,0.15,0.3, this._music,0.22);
+      if(Math.random()<0.55) this._tone(scale[4+Math.floor(Math.random()*(scale.length-4))],'sine',0.09,0.04,0.12,0.28,this._music,0.55);
+      this._musicTimer=setTimeout(()=>this._nextNote(), 750+Math.random()*1050);
+    }
+  },
+
+  switchScene(scene) {
+    this._scene=scene;
+    if(this._musicTimer){clearTimeout(this._musicTimer);this._musicTimer=null;}
+    if(!this.enabled||!this.musicEnabled) return;
+    setTimeout(()=>this._nextNote(), 700);
+  },
+
+  toggle() {
+    this.enabled=!this.enabled;
+    if(!this.enabled){if(this._musicTimer)clearTimeout(this._musicTimer);if(this._ctx)this._ctx.suspend();}
+    else{if(this._ctx)this._ctx.resume(); this.switchScene(this._scene);}
+    this._save(); return this.enabled;
+  },
+
+  toggleMusic() {
+    this.musicEnabled=!this.musicEnabled;
+    if(!this.musicEnabled){if(this._musicTimer)clearTimeout(this._musicTimer);}
+    else this.switchScene(this._scene);
+    this._save(); return this.musicEnabled;
+  },
+
+  _save() { localStorage.setItem('aquaworld_audio',JSON.stringify({enabled:this.enabled,musicEnabled:this.musicEnabled})); },
 };
 
 /* ============================================
@@ -1242,6 +1379,7 @@ const Game = {
     this.fishing.active=false; this.tank.active=true; this.scene='tank';
     document.getElementById('game-shell').dataset.scene='tank';
     UIManager.updateHUD();
+    AudioManager.switchScene('tank');
     setInterval(()=>{ this._checkBreed(); UIManager.updateHUD(); if(UIManager.active==='breed')UIManager.refresh('breed'); }, 1000);
     this.last=performance.now(); this._loop();
   },
@@ -1257,6 +1395,7 @@ const Game = {
   switchScene(s){
     this.scene=s; this.tank.active=s==='tank'; this.fishing.active=s==='fishing';
     document.getElementById('game-shell').dataset.scene=s; UIManager.closePanel();
+    AudioManager.switchScene(s);
     if(s==='fishing'){
       const h=document.getElementById('fishing-hint');
       h.classList.remove('hidden'); setTimeout(()=>h.classList.add('hidden'),4200);
@@ -1275,6 +1414,7 @@ const Game = {
     const fish=new Fish(f.type); fish.age=f.age||0;
     fish.x=120+Math.random()*480; fish.baseY=100+Math.random()*220; fish.y=fish.baseY;
     this.state.tankFish.push(fish); this.state.basket.splice(idx,1);
+    AudioManager.sfxToTank();
     this.notify(`${f.def.name} 放入鱼缸！`,'success');
     UIManager.refresh('basket'); UIManager.updateHUD();
   },
@@ -1284,8 +1424,10 @@ const Game = {
     const price=getSellPrice(f);
     this.state.coins+=price; this.state.basket.splice(idx,1);
     const unlocked=this.state.checkAchievements();
+    AudioManager.sfxSell();
     this.notify(`卖出 ${f.def.name} +${price}🪙`,'success');
     unlocked.forEach((a,i)=>setTimeout(()=>this.notify(`🏆 成就：${a}`,'achievement'),400+i*400));
+    if(unlocked.length) setTimeout(()=>AudioManager.sfxAchievement(),400);
     UIManager.refresh('basket'); UIManager.updateHUD();
   },
 
@@ -1311,8 +1453,10 @@ const Game = {
     let total=0; for(const f of this.state.basket) total+=getSellPrice(f);
     this.state.coins+=total; this.state.basket=[];
     const unlocked=this.state.checkAchievements();
+    AudioManager.sfxSell();
     this.notify(`全部出售 +${total}🪙`,'success');
     unlocked.forEach((a,i)=>setTimeout(()=>this.notify(`🏆 成就：${a}`,'achievement'),400+i*400));
+    if(unlocked.length) setTimeout(()=>AudioManager.sfxAchievement(),400);
     UIManager.refresh('library'); UIManager.updateHUD();
   },
 
@@ -1342,8 +1486,10 @@ const Game = {
       const baby=new Fish(b.resultType,'basket'); baby.age=0;
       this.state.basket.push(baby); this.state.addCollection(b.resultType); this.state.stats.bred++;
       const unlocked=this.state.checkAchievements();
+      AudioManager.sfxBreed();
       this.notify(`🐣 繁育成功！获得 ${FISH_TYPES[b.resultType].name}`,'achievement');
       unlocked.forEach((a,i)=>setTimeout(()=>this.notify(`🏆 成就：${a}`,'achievement'),500+i*400));
+      if(unlocked.length) setTimeout(()=>AudioManager.sfxAchievement(),500);
     }
   },
 
@@ -1400,4 +1546,4 @@ function _stopTitleAnim(){ if(_titleRaf){cancelAnimationFrame(_titleRaf);_titleR
 /* ============================================
    BOOT
    ============================================ */
-document.addEventListener('DOMContentLoaded', ()=>Game.init());
+document.addEventListener('DOMContentLoaded', ()=>{ AudioManager.init(); Game.init(); });
