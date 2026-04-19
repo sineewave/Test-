@@ -112,6 +112,76 @@ const BREED_CHART = {
   '17-18':20, '18-19':20, '11-19':20, '8-19':20,
 };
 
+/* ============================================
+   FISHING ZONES  (捕鱼区域)
+   ============================================ */
+const FISHING_ZONES = [
+  { id:'river',    name:'河川',     sub:'淡水鱼的家园',     icon:'🌿', unlockScore:0,    locked:false, spawnFactor:0.8,  bgTop:'#0e2818', bgMid:'#1a5c30', fishPool:[1,7,9,13,14,15] },
+  { id:'coastal',  name:'浅海滩涂', sub:'小海鱼与珊瑚鱼',   icon:'🏖️', unlockScore:200,  locked:false, spawnFactor:1.0,  bgTop:'#0b2e44', bgMid:'#1a6a8a', fishPool:[2,3,4,5,6,16,17] },
+  { id:'ocean',    name:'开放海洋', sub:'深海大鱼的领域',   icon:'🌊', unlockScore:800,  locked:false, spawnFactor:1.45, bgTop:'#060e20', bgMid:'#0a3060', fishPool:[8,10,11,18,19] },
+  { id:'polar',    name:'极地冰川', sub:'敬请期待',         icon:'🧊', unlockScore:9999, locked:true,  spawnFactor:1.0,  bgTop:'#0a1a2a', bgMid:'#2a5a7a', fishPool:[] },
+  { id:'mangrove', name:'红树林',   sub:'敬请期待',         icon:'🌴', unlockScore:9999, locked:true,  spawnFactor:1.0,  bgTop:'#0a1a0a', bgMid:'#1a4a1a', fishPool:[] },
+  { id:'deep',     name:'深海',     sub:'敬请期待',         icon:'🔦', unlockScore:9999, locked:true,  spawnFactor:1.0,  bgTop:'#020408', bgMid:'#050a20', fishPool:[] },
+  { id:'tropical', name:'热带海域', sub:'敬请期待',         icon:'🐠', unlockScore:9999, locked:true,  spawnFactor:1.0,  bgTop:'#062030', bgMid:'#0a5040', fishPool:[] },
+];
+
+/* ============================================
+   SHOP ITEMS  (商场)
+   ============================================ */
+const SHOP_ITEMS = [
+  { id:'fish_food',   name:'基础鱼粮', icon:'🍖', desc:'被动收益+10%（可叠加，上限5个）',    price:80,  maxOwn:5 },
+  { id:'tank_light',  name:'鱼缸灯',   icon:'💡', desc:'鱼缸容量+2（上限3个，共+6）',         price:200, maxOwn:3 },
+  { id:'lucky_bait',  name:'幸运鱼饵', icon:'🪱', desc:'捕捞场鱼出现更频繁（上限3个）',       price:120, maxOwn:3 },
+  { id:'rare_rod',    name:'精英鱼竿', icon:'🎣', desc:'稀有鱼出现概率+20%',                   price:500, maxOwn:1 },
+  { id:'deluxe_tank', name:'豪华鱼缸', icon:'🏠', desc:'鱼缸额外容量+8（只购一次）',           price:800, maxOwn:1 },
+];
+
+/* ============================================
+   EXPLORATION SYSTEM  (探索等级 & 分数)
+   ============================================ */
+const SCORE_RARITY = { common:5, uncommon:15, rare:30, legendary:100 };
+const EXPLORATION_LEVELS = [
+  { level:1, name:'海岸漫步者', minScore:0    },
+  { level:2, name:'业余钓手',   minScore:100  },
+  { level:3, name:'海洋探索者', minScore:300  },
+  { level:4, name:'深海勇者',   minScore:700  },
+  { level:5, name:'传说渔夫',   minScore:1500 },
+  { level:6, name:'海洋主宰',   minScore:3000 },
+];
+function getExplorationLevel(score) {
+  let lv=EXPLORATION_LEVELS[0];
+  for(const l of EXPLORATION_LEVELS){ if(score>=l.minScore) lv=l; }
+  return lv;
+}
+function getNextLevel(score) {
+  return EXPLORATION_LEVELS.find(l=>l.minScore>score)||null;
+}
+
+/* ============================================
+   DAILY BOUNTY GENERATOR  (每日悬赏)
+   ============================================ */
+function _seededRand(seed) {
+  let s=seed|0;
+  return ()=>{ s=(Math.imul(s,1664525)+1013904223)|0; return (s>>>0)/4294967296; };
+}
+function _getDailyBounties(gs) {
+  const today=new Date().toDateString();
+  if(gs.bounties?.date===today) return gs.bounties.orders;
+  const rng=_seededRand(today.split('').reduce((a,c)=>a*31+c.charCodeAt(0),1));
+  const pool=Object.values(FISH_TYPES).filter(f=>f.catchable);
+  const orders=[];
+  // Pick 3 distinct fish
+  const used=new Set();
+  for(let i=0;i<3;i++){
+    let fish; do{ fish=pool[Math.floor(rng()*pool.length)]; }while(used.has(fish.id));
+    used.add(fish.id);
+    const count=fish.rarity==='common'?3+Math.floor(rng()*3):fish.rarity==='uncommon'?2+Math.floor(rng()*2):1;
+    orders.push({ fishTypeId:fish.id, count, reward:Math.ceil(fish.basePrice*count*(1.5+rng()*0.5)), progress:0, status:'active' });
+  }
+  gs.bounties={ date:today, orders };
+  return orders;
+}
+
 function getBreedResult(a, b) {
   const key = `${Math.min(a,b)}-${Math.max(a,b)}`;
   if (BREED_CHART[key]) return BREED_CHART[key];
@@ -577,56 +647,71 @@ function assignColorVariant(rarity) {
 function drawColorVariantOverlay(ctx, fish, w, h) {
   const v = fish.colorVariant;
   if (!v || v==='normal') return;
-  const bw=w*0.58, bh=h*0.52;
+  // Per-shape body ellipse [rx, ry, x-center-offset]
+  const sh = fish.def.shape;
+  const S = {
+    round:    [w*0.26, h*0.30,  w*0.02],
+    oval:     [w*0.31, h*0.26,  0     ],
+    flat:     [w*0.35, h*0.19,  0     ],
+    tall:     [w*0.21, h*0.40,  0     ],
+    disc:     [Math.min(w,h)*0.41, Math.min(w,h)*0.41, 0],
+    betta:    [w*0.24, h*0.23,  w*0.02],
+    butterfly:[w*0.28, h*0.35,  0     ],
+    koi:      [w*0.30, h*0.22, -w*0.08],
+    eel:      [w*0.44, h*0.18,  0     ],
+    torpedo:  [w*0.37, h*0.21,  0     ],
+    parrot:   [w*0.29, h*0.32,  w*0.01],
+    arowana:  [w*0.38, h*0.14, -w*0.10],
+    mola:     [Math.min(w,h)*0.44, Math.min(w,h)*0.44, 0],
+  };
+  const [rx, ry, cx] = S[sh] || [w*0.29, h*0.26, 0];
   ctx.save();
-  ctx.beginPath(); ctx.ellipse(0, 0, bw/2, bh/2, 0, 0, Math.PI*2); ctx.clip();
+  ctx.beginPath(); ctx.ellipse(cx, 0, rx, ry, 0, 0, Math.PI*2); ctx.clip();
   switch(v) {
     case 'stripe':
-      ctx.strokeStyle='rgba(0,0,0,0.22)'; ctx.lineWidth=bh*0.11;
-      for (let x=-bw/2; x<bw/2; x+=bh*0.2) {
-        ctx.beginPath(); ctx.moveTo(x,-bh/2); ctx.lineTo(x,bh/2); ctx.stroke();
+      ctx.strokeStyle='rgba(0,0,0,0.22)'; ctx.lineWidth=ry*0.24;
+      for(let x=cx-rx; x<cx+rx; x+=ry*0.44){
+        ctx.beginPath(); ctx.moveTo(x,-ry); ctx.lineTo(x,ry); ctx.stroke();
       }
       break;
     case 'spot':
-      ctx.fillStyle='rgba(0,0,0,0.2)';
-      [[0,-bh*0.14,bh*0.09],[-bw*0.14,bh*0.08,bh*0.065],[bw*0.14,bh*0.1,bh*0.055]].forEach(([sx,sy,sr])=>{
-        ctx.beginPath(); ctx.arc(sx,sy,sr,0,Math.PI*2); ctx.fill();
+      [[cx,-ry*0.46,ry*0.3],[cx-rx*0.36,ry*0.28,ry*0.22],[cx+rx*0.28,ry*0.32,ry*0.18]].forEach(([sx,sy,sr])=>{
+        ctx.beginPath(); ctx.arc(sx,sy,sr,0,Math.PI*2); ctx.fillStyle='rgba(0,0,0,0.2)'; ctx.fill();
       });
       break;
     case 'albino':
       ctx.fillStyle='rgba(255,230,230,0.36)';
-      ctx.beginPath(); ctx.ellipse(0,0,bw/2,bh/2,0,0,Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(cx,0,rx,ry,0,0,Math.PI*2); ctx.fill();
       break;
     case 'melanistic':
       ctx.fillStyle='rgba(0,0,0,0.42)';
-      ctx.beginPath(); ctx.ellipse(0,0,bw/2,bh/2,0,0,Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(cx,0,rx,ry,0,0,Math.PI*2); ctx.fill();
       break;
     case 'gradient': {
-      const gr=ctx.createLinearGradient(-bw/2,0,bw/2,0);
+      const gr=ctx.createLinearGradient(cx-rx,0,cx+rx,0);
       gr.addColorStop(0,'rgba(255,80,80,0.28)'); gr.addColorStop(0.5,'rgba(80,255,80,0.2)'); gr.addColorStop(1,'rgba(80,80,255,0.28)');
-      ctx.fillStyle=gr; ctx.beginPath(); ctx.ellipse(0,0,bw/2,bh/2,0,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle=gr; ctx.beginPath(); ctx.ellipse(cx,0,rx,ry,0,0,Math.PI*2); ctx.fill();
       break;
     }
     case 'sparkle':
       for(let i=0;i<10;i++){
-        const a=(i/10)*Math.PI*2, sr=(0.3+Math.random()*0.4)*bw/2;
-        const px=Math.cos(a)*sr, py=Math.sin(a)*sr*0.82;
-        ctx.beginPath(); ctx.arc(px,py,1.4+Math.random(),0,Math.PI*2);
+        const a=(i/10)*Math.PI*2, sr=(0.3+Math.random()*0.4)*rx;
+        ctx.beginPath(); ctx.arc(cx+Math.cos(a)*sr, Math.sin(a)*sr*(ry/rx), 1.4+Math.random(), 0, Math.PI*2);
         ctx.fillStyle=`rgba(255,255,180,${0.5+Math.random()*0.4})`; ctx.fill();
       }
       break;
     case 'iridescent': {
-      const ir=ctx.createLinearGradient(-bw/2,-bh/2,bw/2,bh/2);
+      const ir=ctx.createLinearGradient(cx-rx,-ry,cx+rx,ry);
       ir.addColorStop(0,'rgba(255,140,200,0.26)'); ir.addColorStop(0.33,'rgba(140,255,200,0.26)');
       ir.addColorStop(0.66,'rgba(140,180,255,0.26)'); ir.addColorStop(1,'rgba(255,210,140,0.26)');
-      ctx.fillStyle=ir; ctx.beginPath(); ctx.ellipse(0,0,bw/2,bh/2,0,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle=ir; ctx.beginPath(); ctx.ellipse(cx,0,rx,ry,0,0,Math.PI*2); ctx.fill();
       break;
     }
     case 'skeleton':
       ctx.strokeStyle='rgba(255,255,255,0.48)'; ctx.lineWidth=1.6;
-      ctx.beginPath(); ctx.moveTo(-bw*0.38,0); ctx.lineTo(bw*0.38,0); ctx.stroke();
-      for(let x=-bw*0.3; x<=bw*0.3; x+=bw*0.16){
-        ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,-bh*0.34); ctx.moveTo(x,0); ctx.lineTo(x,bh*0.34); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx-rx*0.88,0); ctx.lineTo(cx+rx*0.88,0); ctx.stroke();
+      for(let x=cx-rx*0.72; x<=cx+rx*0.72; x+=rx*0.36){
+        ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,-ry*0.7); ctx.moveTo(x,0); ctx.lineTo(x,ry*0.7); ctx.stroke();
       }
       break;
   }
@@ -650,6 +735,9 @@ const SaveSystem = {
         stats:        gs.stats, coins: gs.coins,
         dailyIncome:  gs.dailyIncome, dailyDate: gs.dailyDate,
         breedQueue:   gs.breedQueue.map(b=>({ typeA:b.fishA.type, typeB:b.fishB.type, resultType:b.resultType, startTime:b.startTime, duration:b.duration })),
+        score:        gs.score, currentZone: gs.currentZone,
+        inventory:    gs.inventory, bounties: gs.bounties,
+        unlockedZones:gs.unlockedZones,
       },
     };
     localStorage.setItem(this.KEY, JSON.stringify(saves));
@@ -882,16 +970,21 @@ class FishingScene {
   }
 
   _spawnWild() {
-    const pool=Object.values(FISH_TYPES).filter(f=>f.catchable);
+    const zone=FISHING_ZONES.find(z=>z.id===(this.gs.currentZone||'river'))||FISHING_ZONES[0];
+    const eligible=zone.fishPool.length
+      ? zone.fishPool.map(id=>FISH_TYPES[id]).filter(f=>f&&f.catchable)
+      : Object.values(FISH_TYPES).filter(f=>f.catchable);
+    // Rare rod boosts rare fish catchRate
+    const rareBoost=1+(this.gs.inventory?.rare_rod||0)*0.2;
+    const pool=eligible.map(f=>({...f, catchRate:f.catchRate*(f.rarity==='rare'||f.rarity==='legendary'?rareBoost:1)}));
     const total=pool.reduce((s,f)=>s+f.catchRate,0);
     let r=Math.random()*total, def=pool[0];
-    for (const f of pool) { r-=f.catchRate; if(r<=0){def=f;break;} }
+    for(const f of pool){ r-=f.catchRate; if(r<=0){def=f;break;} }
     const fromRight=Math.random()>0.5, f=new Fish(def.id,'wild');
     f.x=fromRight?this.canvas.width+60:-60; f.y=70+Math.random()*(this.canvas.height-180);
     f.baseY=f.y; f.vx=(fromRight?-1:1)*def.speed*1.3; f.facing=fromRight?-1:1; f.targetFacing=f.facing;
-    // 野外鱼大多幼小；3% 概率出现大型成鱼
-    f.birthScale = Math.random()<0.03 ? 0.8+Math.random()*0.2 : 0.35+Math.random()*0.30;
-    f.age = 0;
+    f.birthScale=Math.random()<0.03?0.8+Math.random()*0.2:0.35+Math.random()*0.30;
+    f.age=0;
     this.wildFish.push(f);
   }
 
@@ -907,6 +1000,8 @@ class FishingScene {
       this.gs.basket.push(fish); this.gs.addCollection(fish.type); this.gs.stats.caught++;
       const unlocked=this.gs.checkAchievements();
       AudioManager.sfxCatch();
+      Game._earnScore(fish.def.rarity);
+      Game._checkBountyProgress(fish);
       Game.notify(`捕获了 ${fish.def.name}！`,'success');
       unlocked.forEach((a,i)=>setTimeout(()=>Game.notify(`🏆 成就：${a}`,'achievement'),600+i*400));
     } else { Game.notify('鱼篮已满！','warning'); }
@@ -915,7 +1010,9 @@ class FishingScene {
 
   update(dt) {
     this.t+=dt;
-    if(this.t-this.lastSpawn>2.2+Math.random()*2.8&&this.wildFish.length<6){this.lastSpawn=this.t; this._spawnWild();}
+    const _z=FISHING_ZONES.find(z=>z.id===(this.gs.currentZone||'river'))||FISHING_ZONES[0];
+    const _bait=1-Math.min(this.gs.inventory?.lucky_bait||0,3)*0.15;
+    if(this.t-this.lastSpawn>(2.2+Math.random()*2.8)/_z.spawnFactor*_bait&&this.wildFish.length<6){this.lastSpawn=this.t; this._spawnWild();}
     this.wildFish=this.wildFish.filter(f=>f.captured||(f.x>-160&&f.x<this.canvas.width+160));
     for(const f of this.wildFish){if(f.captured)continue; f.phase+=dt; f.y=f.baseY+Math.sin(f.phase*1.1+f.id)*14; f.x+=f.vx*dt*60;}
     const done=[];
@@ -954,11 +1051,12 @@ class FishingScene {
   render(dt) {
     const ctx=this.ctx, W=this.canvas.width, H=this.canvas.height;
     this.update(dt);
+    const _rz=FISHING_ZONES.find(z=>z.id===(this.gs.currentZone||'river'))||FISHING_ZONES[0];
     const bgSrc=ASSETS.backgrounds.fishing_bg_1;
     if(imgReady(bgSrc)){ctx.drawImage(_imgs[bgSrc],0,0,W,H);}
     else {
       const g=ctx.createLinearGradient(0,0,0,H);
-      g.addColorStop(0,'#0b3358'); g.addColorStop(0.55,'#1a6b8a'); g.addColorStop(1,'#0b2235');
+      g.addColorStop(0,_rz.bgTop); g.addColorStop(0.55,_rz.bgMid); g.addColorStop(1,_rz.bgTop);
       ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
       ctx.globalAlpha=0.055;
       for(let i=0;i<14;i++){const y=((i*32+this.t*14)%(H+20))-10,xo=Math.sin(this.t*0.5+i)*28; ctx.beginPath(); ctx.moveTo(0,y+xo); ctx.bezierCurveTo(W*0.3,y+xo-8,W*0.7,y+xo+8,W,y+xo); ctx.strokeStyle='#a8dadc'; ctx.lineWidth=1.4; ctx.stroke();}
@@ -991,6 +1089,10 @@ class GameState {
     this.stats={ caught:0, bred:0, released:0 };
     this.coins=0; this.dailyIncome=0; this.dailyDate=new Date().toDateString();
     this.breedQueue=[];
+    this.score=0; this.currentZone='river';
+    this.inventory={};
+    this.bounties=null;
+    this.unlockedZones=['river'];
   }
   addCollection(typeId){ this.collection[typeId]=(this.collection[typeId]||0)+1; }
   checkAchievements(){
@@ -1199,6 +1301,132 @@ const UIManager = {
     document.getElementById('hud-collection').textContent=`${Object.keys(gs.collection).length}/${Object.keys(FISH_TYPES).length}`;
     document.getElementById('hud-coins').textContent=gs.coins;
   },
+
+  // ── City map ──────────────────────────────────────────────
+  activeCityPanel: null,
+
+  updateCityUI(){
+    const gs=Game.state; if(!gs)return;
+    const lv=getExplorationLevel(gs.score);
+    const scoreEl=document.getElementById('city-score');
+    const levelEl=document.getElementById('city-level');
+    if(scoreEl) scoreEl.textContent=gs.score;
+    if(levelEl) levelEl.textContent=lv.name;
+  },
+
+  openCityPanel(id){
+    AudioManager.sfxButton();
+    this.closeCityPanel();
+    this.activeCityPanel=id;
+    document.getElementById('city-panel-backdrop').classList.remove('hidden');
+    const el=document.getElementById(`city-panel-${id}`);
+    if(!el)return;
+    el.classList.remove('hidden');
+    requestAnimationFrame(()=>el.classList.add('panel-open'));
+    const gs=Game.state;
+    if(id==='shop')   this._cityShop(gs);
+    else if(id==='aqua')   this._cityAqua(gs);
+    else if(id==='bounty') this._cityBounty(gs);
+  },
+
+  closeCityPanel(){
+    if(!this.activeCityPanel)return;
+    const el=document.getElementById(`city-panel-${this.activeCityPanel}`);
+    el?.classList.remove('panel-open'); el?.classList.add('hidden');
+    document.getElementById('city-panel-backdrop')?.classList.add('hidden');
+    this.activeCityPanel=null;
+  },
+
+  _refreshZoneView(gs){
+    const grid=document.getElementById('zone-grid'); if(!grid)return;
+    grid.innerHTML=FISHING_ZONES.map(z=>{
+      const comingSoon=z.locked;
+      const unlocked=!comingSoon&&gs.unlockedZones.includes(z.id);
+      let cls='zone-card';
+      if(comingSoon) cls+=' coming-soon';
+      else if(!unlocked) cls+=' locked';
+      const isCurrent=!comingSoon&&unlocked&&z.id===gs.currentZone;
+      const onclick=!comingSoon&&unlocked
+        ?`onclick="Game.goToZone('${z.id}')"`
+        :!comingSoon&&!unlocked
+        ?`onclick="Game.notify('需要 ${z.unlockScore} 探索分解锁','warning')"`
+        :'';
+      return `<div class="${cls}" ${onclick}>
+        <div class="zone-icon">${z.icon}</div>
+        <div class="zone-name">${z.name}</div>
+        <div class="zone-sub">${comingSoon?'即将推出':unlocked?z.sub:`探索分 ${z.unlockScore} 解锁`}</div>
+        ${!comingSoon&&!unlocked?`<div class="zone-lock">🔒 ${z.unlockScore}分</div>`:''}
+        ${isCurrent?'<div class="zone-active-badge">当前区域</div>':''}
+      </div>`;
+    }).join('');
+  },
+
+  _cityShop(gs){
+    const el=document.querySelector('#city-panel-shop .city-panel-content'); if(!el)return;
+    el.innerHTML=SHOP_ITEMS.map(item=>{
+      const owned=gs.inventory[item.id]||0, full=owned>=item.maxOwn;
+      return `<div class="shop-item">
+        <div class="shop-item-icon">${item.icon}</div>
+        <div class="shop-info">
+          <div class="shop-name">${item.name}${owned>0?` <span class="owned-badge">×${owned}</span>`:''}</div>
+          <div class="shop-desc">${item.desc}</div>
+        </div>
+        <div class="shop-buy">
+          <div class="shop-price">${item.price}🪙</div>
+          <button class="btn-small${full?' disabled':''}" ${full?'disabled':''} onclick="Game.buyShopItem('${item.id}')">${full?'已满':'购买'}</button>
+        </div>
+      </div>`;
+    }).join('');
+  },
+
+  _cityAqua(gs){
+    const el=document.querySelector('#city-panel-aqua .city-panel-content'); if(!el)return;
+    const PRICES={common:15,uncommon:45,rare:150};
+    const buyable=Object.values(FISH_TYPES).filter(f=>f.catchable&&f.rarity!=='legendary');
+    el.innerHTML=buyable.map(def=>{
+      const price=PRICES[def.rarity];
+      return `<div class="shop-item">
+        <div class="fish-icon" style="box-shadow:0 0 8px ${def.glow}">${this._fishThumb(def.id)}</div>
+        <div class="shop-info">
+          <div class="shop-name">${def.name} <span style="color:${RARITY_COLORS[def.rarity]}">● ${def.rarity}</span></div>
+          <div class="shop-desc">${def.desc}</div>
+        </div>
+        <div class="shop-buy">
+          <div class="shop-price">${price}🪙</div>
+          <button class="btn-small" onclick="Game.buyFish(${def.id})">购买</button>
+        </div>
+      </div>`;
+    }).join('');
+  },
+
+  _cityBounty(gs){
+    const el=document.querySelector('#city-panel-bounty .city-panel-content'); if(!el)return;
+    const orders=_getDailyBounties(gs);
+    el.innerHTML=`<div class="bounty-header">今日悬赏（每日刷新）</div>`+orders.map((order,i)=>{
+      const def=FISH_TYPES[order.fishTypeId];
+      const progress=order.progress||0, total=order.count;
+      const pct=Math.min(100,Math.round(progress/total*100));
+      const statusMap={claimed:'已领取',complete:'可领取',active:'进行中'};
+      const status=statusMap[order.status]||'进行中';
+      return `<div class="bounty-item bounty-${order.status}">
+        <div class="bounty-fish">
+          <div class="fish-icon" style="box-shadow:0 0 6px ${def.glow}">${this._fishThumb(def.id)}</div>
+          <div>
+            <div class="bounty-name">${def.name} ×${total}</div>
+            <div class="bounty-reward">奖励：${order.reward}🪙</div>
+          </div>
+        </div>
+        <div class="bounty-progress">
+          <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
+          <div class="bounty-progress-text">${progress}/${total}</div>
+        </div>
+        <div class="bounty-footer">
+          <span class="bounty-status">${status}</span>
+          ${order.status==='complete'?`<button class="btn-small" onclick="Game.claimBounty(${i})">领取奖励</button>`:''}
+        </div>
+      </div>`;
+    }).join('');
+  },
 };
 
 /* ============================================
@@ -1364,6 +1592,11 @@ const Game = {
       fishA:new Fish(b.typeA), fishB:new Fish(b.typeB),
       resultType:b.resultType, startTime:b.startTime, duration:b.duration,
     }));
+    this.state.score         = d.score||0;
+    this.state.currentZone   = d.currentZone||'river';
+    this.state.inventory     = d.inventory||{};
+    this.state.bounties      = d.bounties||null;
+    this.state.unlockedZones = d.unlockedZones||['river'];
     this._startGame(); UIManager.closePanel(); this.notify(`已读取存档：${sv.name}`,'success');
   },
 
@@ -1376,9 +1609,13 @@ const Game = {
     document.getElementById('game-shell').classList.remove('hidden');
     this.tank    = new TankScene(this.canvas, this.state);
     this.fishing = new FishingScene(this.canvas, this.state);
-    this.fishing.active=false; this.tank.active=true; this.scene='tank';
-    document.getElementById('game-shell').dataset.scene='tank';
-    UIManager.updateHUD();
+    this.fishing.active=false; this.tank.active=false; this.scene='city';
+    this.canvas.style.display='none';
+    document.getElementById('city-view').style.display='';
+    document.getElementById('zone-view').style.display='none';
+    document.getElementById('game-shell').dataset.scene='city';
+    document.querySelectorAll('.scene-tab').forEach(t=>t.classList.toggle('active',t.dataset.scene==='city'));
+    UIManager.updateHUD(); UIManager.updateCityUI();
     AudioManager.switchScene('tank');
     setInterval(()=>{ this._checkBreed(); UIManager.updateHUD(); if(UIManager.active==='breed')UIManager.refresh('breed'); }, 1000);
     this.last=performance.now(); this._loop();
@@ -1387,19 +1624,28 @@ const Game = {
   _loop(){
     this.raf=requestAnimationFrame(()=>this._loop());
     const now=performance.now(), dt=Math.min((now-this.last)/1000,0.05); this.last=now;
-    this.ctx.clearRect(0,0,this.canvas.width,this.canvas.height);
-    if(this.scene==='tank') this.tank.render(dt);
-    else                    this.fishing.render(dt);
+    if(this.scene==='tank'||this.scene==='fishing'){
+      this.ctx.clearRect(0,0,this.canvas.width,this.canvas.height);
+      if(this.scene==='tank') this.tank.render(dt);
+      else                    this.fishing.render(dt);
+    }
   },
 
   switchScene(s){
     this.scene=s; this.tank.active=s==='tank'; this.fishing.active=s==='fishing';
-    document.getElementById('game-shell').dataset.scene=s; UIManager.closePanel();
-    AudioManager.switchScene(s);
+    document.getElementById('game-shell').dataset.scene=s;
+    this.canvas.style.display=(s==='tank'||s==='fishing')?'':'none';
+    document.getElementById('city-view').style.display=s==='city'?'':'none';
+    document.getElementById('zone-view').style.display=s==='zones'?'':'none';
+    UIManager.closePanel();
+    document.querySelectorAll('.scene-tab').forEach(t=>t.classList.toggle('active',t.dataset.scene===s));
+    AudioManager.switchScene(s==='fishing'?'fishing':'tank');
     if(s==='fishing'){
       const h=document.getElementById('fishing-hint');
       h.classList.remove('hidden'); setTimeout(()=>h.classList.add('hidden'),4200);
     }
+    if(s==='city'){ UIManager.closeCityPanel(); UIManager.updateCityUI(); }
+    if(s==='zones') UIManager._refreshZoneView(this.state);
   },
 
   _addTankQuiet(typeId){
@@ -1410,7 +1656,8 @@ const Game = {
   toTank(idx){
     const f=this.state.basket[idx]; if(!f)return;
     if(!f.def.tankable){this.notify('普通鱼不能放入鱼缸，只能出售或放生','warning');return;}
-    if(this.state.tankFish.length>=12){this.notify('鱼缸已满！','warning');return;}
+    const cap=12+(this.state.inventory?.tank_light||0)*2+(this.state.inventory?.deluxe_tank||0)*8;
+    if(this.state.tankFish.length>=cap){this.notify('鱼缸已满！','warning');return;}
     const fish=new Fish(f.type); fish.age=f.age||0;
     fish.x=120+Math.random()*480; fish.baseY=100+Math.random()*220; fish.y=fish.baseY;
     this.state.tankFish.push(fish); this.state.basket.splice(idx,1);
@@ -1465,6 +1712,74 @@ const Game = {
     const n=this.state.basket.length; this.state.stats.released+=n; this.state.basket=[];
     this.notify(`放生了 ${n} 条鱼`,'info');
     UIManager.refresh('library'); UIManager.updateHUD();
+  },
+
+  _earnScore(rarity){
+    const pts=SCORE_RARITY[rarity]||0; if(!pts)return;
+    this.state.score+=pts;
+    for(const z of FISHING_ZONES){
+      if(!z.locked&&!this.state.unlockedZones.includes(z.id)&&this.state.score>=z.unlockScore){
+        this.state.unlockedZones.push(z.id);
+        this.notify(`🌊 解锁新区域：${z.name}！`,'achievement');
+        setTimeout(()=>AudioManager.sfxAchievement(),100);
+      }
+    }
+    UIManager.updateCityUI();
+  },
+
+  _checkBountyProgress(fish){
+    const orders=_getDailyBounties(this.state);
+    for(const order of orders){
+      if(order.status==='active'&&order.fishTypeId===fish.type){
+        order.progress=(order.progress||0)+1;
+        if(order.progress>=order.count){order.status='complete'; this.notify('📋 悬赏完成！去赏金猎人领奖吧','achievement');}
+      }
+    }
+  },
+
+  goToZone(zoneId){
+    if(!this.state.unlockedZones.includes(zoneId)){this.notify('该区域尚未解锁','warning');return;}
+    this.state.currentZone=zoneId;
+    AudioManager.sfxButton();
+    this.switchScene('fishing');
+  },
+
+  buyFish(typeId){
+    const def=FISH_TYPES[typeId]; if(!def||def.rarity==='legendary'){this.notify('无法购买','error');return;}
+    const prices={common:15,uncommon:45,rare:150};
+    const price=prices[def.rarity]||99;
+    if(this.state.coins<price){this.notify(`金币不足（需要 ${price}🪙）`,'warning');return;}
+    if(this.state.basket.length>=8){this.notify('鱼篮已满！','warning');return;}
+    this.state.coins-=price;
+    const fish=new Fish(typeId,'basket'); fish.age=0;
+    this.state.basket.push(fish); this.state.addCollection(typeId);
+    AudioManager.sfxCoin();
+    this.notify(`购买了 ${def.name}！`,'success');
+    UIManager.updateHUD();
+    if(UIManager.activeCityPanel==='aqua') UIManager._cityAqua(this.state);
+  },
+
+  buyShopItem(itemId){
+    const item=SHOP_ITEMS.find(x=>x.id===itemId); if(!item)return;
+    const owned=(this.state.inventory[itemId]||0);
+    if(owned>=item.maxOwn){this.notify('已达购买上限','warning');return;}
+    if(this.state.coins<item.price){this.notify(`金币不足（需要 ${item.price}🪙）`,'warning');return;}
+    this.state.coins-=item.price; this.state.inventory[itemId]=(owned+1);
+    AudioManager.sfxCoin();
+    this.notify(`购买了 ${item.name}！`,'success');
+    UIManager.updateHUD();
+    if(UIManager.activeCityPanel==='shop') UIManager._cityShop(this.state);
+  },
+
+  claimBounty(idx){
+    const orders=_getDailyBounties(this.state);
+    const order=orders[idx]; if(!order||order.status!=='complete')return;
+    this.state.coins+=order.reward; order.status='claimed';
+    this.state.score+=Math.ceil(order.reward/10); UIManager.updateCityUI();
+    AudioManager.sfxSell();
+    this.notify(`赏金领取！+${order.reward}🪙`,'success');
+    UIManager.updateHUD();
+    if(UIManager.activeCityPanel==='bounty') UIManager._cityBounty(this.state);
   },
 
   breed(){

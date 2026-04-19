@@ -43,7 +43,10 @@
     <div id="console-top">
       <div id="console-brand">AquaWorld</div>
       <div id="scene-tabs">
-        <button class="scene-tab active" data-scene="tank">
+        <button class="scene-tab" data-scene="city">
+          <span class="tab-icon">🏙️</span> 城市
+        </button>
+        <button class="scene-tab" data-scene="tank">
           <span class="tab-icon">🐠</span> 鱼缸
         </button>
         <button class="scene-tab" data-scene="fishing">
@@ -74,7 +77,82 @@
     <!-- Main viewport -->
     <div id="viewport">
       <canvas id="game-canvas-hidden" style="display:none"></canvas>
-      <!-- game-canvas is used here -->
+      <!-- game-canvas is appended here by JS -->
+
+      <!-- =================== CITY VIEW =================== -->
+      <div id="city-view" style="display:none">
+        <div class="city-inner">
+          <div class="city-header">
+            <div class="city-score-wrap">
+              <span class="city-score-label">探索分</span>
+              <span id="city-score">0</span>
+            </div>
+            <div id="city-level" class="city-level">海岸漫步者</div>
+          </div>
+          <div class="city-grid">
+            <div class="city-card" onclick="Game.switchScene('tank')">
+              <div class="city-card-icon">🏠</div>
+              <div class="city-card-name">我的家</div>
+              <div class="city-card-sub">管理鱼缸</div>
+            </div>
+            <div class="city-card" onclick="Game.switchScene('zones')">
+              <div class="city-card-icon">⚓</div>
+              <div class="city-card-name">码头</div>
+              <div class="city-card-sub">出发捕鱼</div>
+            </div>
+            <div class="city-card" onclick="UIManager.openCityPanel('shop')">
+              <div class="city-card-icon">🏪</div>
+              <div class="city-card-name">商场</div>
+              <div class="city-card-sub">鱼具与装备</div>
+            </div>
+            <div class="city-card" onclick="UIManager.openCityPanel('aqua')">
+              <div class="city-card-icon">🐚</div>
+              <div class="city-card-name">水族市场</div>
+              <div class="city-card-sub">购买新鱼种</div>
+            </div>
+            <div class="city-card" onclick="UIManager.openCityPanel('bounty')">
+              <div class="city-card-icon">📋</div>
+              <div class="city-card-name">赏金猎人</div>
+              <div class="city-card-sub">每日悬赏任务</div>
+            </div>
+          </div>
+        </div>
+        <!-- City panel backdrop -->
+        <div id="city-panel-backdrop" class="hidden" onclick="UIManager.closeCityPanel()"></div>
+        <!-- City panels -->
+        <div id="city-panel-shop" class="city-panel hidden">
+          <div class="city-panel-header">
+            <span>🏪 商场</span>
+            <button class="panel-close" onclick="UIManager.closeCityPanel()">✕</button>
+          </div>
+          <div class="city-panel-content"></div>
+        </div>
+        <div id="city-panel-aqua" class="city-panel hidden">
+          <div class="city-panel-header">
+            <span>🐚 水族市场</span>
+            <button class="panel-close" onclick="UIManager.closeCityPanel()">✕</button>
+          </div>
+          <div class="city-panel-content"></div>
+        </div>
+        <div id="city-panel-bounty" class="city-panel hidden">
+          <div class="city-panel-header">
+            <span>📋 赏金猎人</span>
+            <button class="panel-close" onclick="UIManager.closeCityPanel()">✕</button>
+          </div>
+          <div class="city-panel-content"></div>
+        </div>
+      </div>
+
+      <!-- =================== ZONE VIEW =================== -->
+      <div id="zone-view" style="display:none">
+        <div class="zone-inner">
+          <div class="zone-header">
+            <button class="zone-back-btn" onclick="Game.switchScene('city')">&#8592; 返回城市</button>
+            <div class="zone-title">选择捕鱼区域</div>
+          </div>
+          <div class="zone-grid" id="zone-grid"></div>
+        </div>
+      </div>
     </div>
 
     <!-- Console buttons bar (bottom) -->
