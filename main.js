@@ -647,6 +647,15 @@ const COLOR_VARIANT_LABELS = {
   gradient:'渐变', sparkle:'闪光', iridescent:'虹彩', skeleton:'透骨',
 };
 
+const VARIANT_DOT_COLORS = {
+  normal:'#aaaaaa', stripe:'#5bc0de', spot:'#f4a261', albino:'#f0f0f0', melanistic:'#6b6b6b',
+  gradient:'#c084fc', sparkle:'#ffd700', iridescent:'#06d6a0', skeleton:'#b0d8f0',
+};
+
+function getVariantsForRarity(rarity) {
+  return Object.entries(_CV_WEIGHTS).filter(([,v])=>v[rarity]>0).map(([k])=>k);
+}
+
 const COLOR_VARIANT_PRICE_MULT = {
   normal:1.0, stripe:1.2, spot:1.2, albino:1.5, melanistic:1.5,
   gradient:1.7, sparkle:2.0, iridescent:2.6, skeleton:3.8,
@@ -754,6 +763,10 @@ const SaveSystem = {
         score:        gs.score, currentZone: gs.currentZone,
         inventory:    gs.inventory, bounties: gs.bounties, aquaStock: gs.aquaStock,
         unlockedZones:gs.unlockedZones,
+        pearls:           gs.pearls||0,
+        collectionVariants: gs.collectionVariants||{},
+        completedSpecies:   gs.completedSpecies||{},
+        lastLoginDate:      gs.lastLoginDate||null,
       },
     };
     localStorage.setItem(this.KEY, JSON.stringify(saves));
@@ -1013,7 +1026,10 @@ class FishingScene {
     this.wildFish=this.wildFish.filter(f=>f!==fish);
     if(this.gs.basket.length<8){
       fish.scene='basket'; fish.age=0;
-      this.gs.basket.push(fish); this.gs.addCollection(fish.type); this.gs.stats.caught++;
+      this.gs.basket.push(fish);
+      const pearlReward=this.gs.addCollection(fish.type, fish.colorVariant||'normal');
+      if(pearlReward>0){ this.gs.pearls=(this.gs.pearls||0)+pearlReward; Game.notify(`✨ 图鉴完成！+${pearlReward}🐚`,'achievement'); }
+      this.gs.stats.caught++;
       const unlocked=this.gs.checkAchievements();
       AudioManager.sfxCatch();
       Game._earnScore(fish.def.rarity);
@@ -1064,18 +1080,127 @@ class FishingScene {
     ctx.restore();
   }
 
-  render(dt) {
-    const ctx=this.ctx, W=this.canvas.width, H=this.canvas.height;
-    this.update(dt);
-    const _rz=FISHING_ZONES.find(z=>z.id===(this.gs.currentZone||'river'))||FISHING_ZONES[0];
-    const bgSrc=ASSETS.backgrounds.fishing_bg_1;
-    if(imgReady(bgSrc)){ctx.drawImage(_imgs[bgSrc],0,0,W,H);}
-    else {
+  _drawZoneBg(ctx, zone, W, H) {
+    const t=this.t;
+    if(zone.id==='river') {
       const g=ctx.createLinearGradient(0,0,0,H);
-      g.addColorStop(0,_rz.bgTop); g.addColorStop(0.55,_rz.bgMid); g.addColorStop(1,_rz.bgTop);
+      g.addColorStop(0,'#081408'); g.addColorStop(0.45,'#0e3018'); g.addColorStop(1,'#051008');
+      ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+      // Dappled light rays
+      ctx.globalAlpha=0.045;
+      for(let i=0;i<7;i++){
+        const x=W*(0.08+i*0.14)+Math.sin(t*0.28+i)*22;
+        ctx.beginPath(); ctx.moveTo(x-8,0); ctx.lineTo(x+20,H*0.72); ctx.lineTo(x-4,H*0.72); ctx.closePath();
+        ctx.fillStyle='#90dd70'; ctx.fill();
+      }
+      ctx.globalAlpha=1;
+      // Reeds on both sides
+      for(let i=0;i<6;i++){
+        const side=i<3;
+        const rx=(side?i*36+12:W-(i-3)*38-18)+Math.sin(t*0.4+i)*2;
+        const ry=H-22;
+        ctx.strokeStyle='#4a7a2a'; ctx.lineWidth=3.5; ctx.lineCap='round';
+        ctx.beginPath(); ctx.moveTo(rx,H); ctx.bezierCurveTo(rx+Math.sin(t*0.5+i)*8,H-40,rx+Math.sin(t*0.5+i)*6,H-70,rx+Math.sin(t*0.5+i)*4,ry-88); ctx.stroke();
+        ctx.fillStyle='#7a4a22';
+        ctx.beginPath(); ctx.ellipse(rx+Math.sin(t*0.5+i)*4,ry-100,5,20,0.1,0,Math.PI*2); ctx.fill();
+      }
+      // Lily pads
+      for(let i=0;i<3;i++){
+        const lx=80+i*220+Math.sin(t*0.2+i)*10, ly=H-55+Math.sin(t*0.3+i*1.4)*4;
+        ctx.globalAlpha=0.6; ctx.fillStyle='#2d7a1a';
+        ctx.beginPath(); ctx.arc(lx,ly,18+i*4,0,Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(lx,ly); ctx.arc(lx,ly,18+i*4,0,-0.8,true); ctx.fillStyle='#1a5010'; ctx.fill();
+      }
+      ctx.globalAlpha=1;
+      // Muddy seabed
+      const fg=ctx.createLinearGradient(0,H-52,0,H);
+      fg.addColorStop(0,'#1e3c0a'); fg.addColorStop(1,'#0a1806');
+      ctx.fillStyle=fg; ctx.beginPath(); ctx.moveTo(0,H-42);
+      for(let x=0;x<=W;x+=22) ctx.lineTo(x,H-42+Math.sin(x*0.065+t*0.15)*8);
+      ctx.lineTo(W,H); ctx.lineTo(0,H); ctx.fill();
+    }
+    else if(zone.id==='coastal') {
+      const g=ctx.createLinearGradient(0,0,0,H);
+      g.addColorStop(0,'#061828'); g.addColorStop(0.5,'#0d3d58'); g.addColorStop(1,'#185858');
+      ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+      // Caustic light blobs
+      ctx.globalAlpha=0.07;
+      for(let i=0;i<12;i++){
+        const cx=((i*113+t*15)%W), cy=25+((i*67+t*11)%(H*0.55));
+        const r=16+Math.sin(t*1.2+i)*7;
+        const lg=ctx.createRadialGradient(cx,cy,0,cx,cy,r);
+        lg.addColorStop(0,'rgba(120,230,255,1)'); lg.addColorStop(1,'rgba(80,180,255,0)');
+        ctx.fillStyle=lg; ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.fill();
+      }
+      ctx.globalAlpha=1;
+      // Sandy seabed with ripples
+      const sfg=ctx.createLinearGradient(0,H-52,0,H);
+      sfg.addColorStop(0,'#c8a855'); sfg.addColorStop(0.5,'#a8882a'); sfg.addColorStop(1,'#886628');
+      ctx.fillStyle=sfg; ctx.beginPath(); ctx.moveTo(0,H-44);
+      for(let x=0;x<=W;x+=20) ctx.lineTo(x,H-44+Math.sin(x*0.044+t*0.18)*9);
+      ctx.lineTo(W,H); ctx.lineTo(0,H); ctx.fill();
+      // Sand ripple lines
+      ctx.globalAlpha=0.18;
+      for(let i=0;i<4;i++){
+        const sy=H-36+i*5; ctx.beginPath();
+        for(let x=0;x<=W;x+=8) ctx.lineTo(x,sy+Math.sin(x*0.08+t*0.1+i)*2);
+        ctx.strokeStyle='#f0d870'; ctx.lineWidth=1; ctx.stroke();
+      }
+      ctx.globalAlpha=1;
+      // Coral formations
+      const corals=[{x:65,h:40,col:'#e76f51'},{x:155,h:32,col:'#f4a261'},{x:W-75,h:38,col:'#e63946'},{x:W-175,h:28,col:'#da77f2'},{x:W/2+40,h:35,col:'#ff6b9d'}];
+      for(const {x,h,col} of corals){
+        ctx.strokeStyle=col; ctx.lineWidth=3.5; ctx.lineCap='round';
+        for(let b=0;b<5;b++){
+          const ang=-Math.PI/2+(b-2)*(Math.PI/8)+Math.sin(t*0.6)*0.04;
+          const len=h-b*3+Math.sin(t*0.8+b)*2;
+          ctx.globalAlpha=0.8;
+          ctx.beginPath(); ctx.moveTo(x,H-44); ctx.lineTo(x+Math.cos(ang)*len,H-44-len); ctx.stroke();
+          ctx.fillStyle=col; ctx.globalAlpha=0.9;
+          ctx.beginPath(); ctx.arc(x+Math.cos(ang)*len,H-44-len,3.5,0,Math.PI*2); ctx.fill();
+        }
+      }
+      ctx.globalAlpha=1; ctx.lineCap='butt';
+    }
+    else if(zone.id==='ocean') {
+      const g=ctx.createLinearGradient(0,0,0,H);
+      g.addColorStop(0,'#020610'); g.addColorStop(0.5,'#030c28'); g.addColorStop(1,'#020610');
+      ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+      // Bioluminescent drifting particles
+      for(let i=0;i<30;i++){
+        const px=((i*139+t*7)%W), py=((i*73+t*4.5)%(H*0.88))+H*0.06;
+        const brightness=0.4+Math.sin(t*1.8+i*0.9)*0.4;
+        const sz=0.7+Math.sin(t*2.2+i)*0.5;
+        ctx.shadowColor='#00ddc0'; ctx.shadowBlur=8;
+        ctx.globalAlpha=brightness*0.7;
+        ctx.fillStyle='rgba(0,220,190,1)';
+        ctx.beginPath(); ctx.arc(px,py,sz,0,Math.PI*2); ctx.fill();
+      }
+      ctx.shadowBlur=0; ctx.globalAlpha=1;
+      // Faint shimmer lines
+      ctx.globalAlpha=0.035;
+      for(let i=0;i<10;i++){
+        const y=((i*48+t*10)%(H+20))-10;
+        ctx.beginPath(); ctx.moveTo(0,y); ctx.bezierCurveTo(W*0.3,y-7,W*0.7,y+7,W,y);
+        ctx.strokeStyle='#3366ff'; ctx.lineWidth=1.2; ctx.stroke();
+      }
+      ctx.globalAlpha=1;
+      // Dark rocky seabed
+      const fg=ctx.createLinearGradient(0,H-55,0,H);
+      fg.addColorStop(0,'#060a18'); fg.addColorStop(1,'#010306');
+      ctx.fillStyle=fg; ctx.beginPath(); ctx.moveTo(0,H-42);
+      for(let x=0;x<=W;x+=28) ctx.lineTo(x,H-42+Math.sin(x*0.038+t*0.05)*14);
+      ctx.lineTo(W,H); ctx.lineTo(0,H); ctx.fill();
+      for(const s of this.seabed){ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);ctx.fillStyle=s.c;ctx.globalAlpha=0.35;ctx.fill();}
+      ctx.globalAlpha=1;
+    }
+    else {
+      // Generic fallback for locked/other zones
+      const g=ctx.createLinearGradient(0,0,0,H);
+      g.addColorStop(0,zone.bgTop); g.addColorStop(0.55,zone.bgMid); g.addColorStop(1,zone.bgTop);
       ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
       ctx.globalAlpha=0.055;
-      for(let i=0;i<14;i++){const y=((i*32+this.t*14)%(H+20))-10,xo=Math.sin(this.t*0.5+i)*28; ctx.beginPath(); ctx.moveTo(0,y+xo); ctx.bezierCurveTo(W*0.3,y+xo-8,W*0.7,y+xo+8,W,y+xo); ctx.strokeStyle='#a8dadc'; ctx.lineWidth=1.4; ctx.stroke();}
+      for(let i=0;i<14;i++){const y=((i*32+t*14)%(H+20))-10,xo=Math.sin(t*0.5+i)*28; ctx.beginPath(); ctx.moveTo(0,y+xo); ctx.bezierCurveTo(W*0.3,y+xo-8,W*0.7,y+xo+8,W,y+xo); ctx.strokeStyle='#a8dadc'; ctx.lineWidth=1.4; ctx.stroke();}
       ctx.globalAlpha=1;
       const fg=ctx.createLinearGradient(0,H-58,0,H); fg.addColorStop(0,'#152d45'); fg.addColorStop(1,'#08141f');
       ctx.fillStyle=fg; ctx.beginPath(); ctx.moveTo(0,H-48);
@@ -1083,6 +1208,15 @@ class FishingScene {
       ctx.lineTo(W,H); ctx.lineTo(0,H); ctx.fill();
       for(const s of this.seabed){ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);ctx.fillStyle=s.c;ctx.globalAlpha=0.65;ctx.fill();ctx.globalAlpha=1;}
     }
+  }
+
+  render(dt) {
+    const ctx=this.ctx, W=this.canvas.width, H=this.canvas.height;
+    this.update(dt);
+    const _rz=FISHING_ZONES.find(z=>z.id===(this.gs.currentZone||'river'))||FISHING_ZONES[0];
+    const bgSrc=ASSETS.backgrounds.fishing_bg_1;
+    if(imgReady(bgSrc)){ctx.drawImage(_imgs[bgSrc],0,0,W,H);}
+    else { this._drawZoneBg(ctx,_rz,W,H); }
     for(const f of this.wildFish){if(!f.captured)drawFish(ctx,f,dt);}
     for(const b of this.bubbles)this._drawBubble(ctx,b);
     if(this.charging){
@@ -1103,27 +1237,44 @@ class GameState {
   constructor() {
     this.tankFish=[]; this.basket=[]; this.collection={}; this.achievements={};
     this.stats={ caught:0, bred:0, released:0 };
-    this.coins=0; this.dailyIncome=0; this.dailyDate=new Date().toDateString();
+    this.coins=0; this.pearls=0; this.dailyIncome=0; this.dailyDate=new Date().toDateString();
     this.breedQueue=[];
     this.score=0; this.currentZone='river';
     this.inventory={};
     this.bounties=null; this.aquaStock=null;
     this.unlockedZones=['river'];
+    this.collectionVariants={}; // key: "typeId_variant"
+    this.completedSpecies={};   // key: typeId → true
+    this.lastLoginDate=null;
   }
-  addCollection(typeId){ this.collection[typeId]=(this.collection[typeId]||0)+1; }
+  addCollection(typeId, variant='normal'){
+    this.collection[typeId]=(this.collection[typeId]||0)+1;
+    const key=`${typeId}_${variant}`;
+    this.collectionVariants[key]=true;
+    const def=FISH_TYPES[typeId]; if(!def||this.completedSpecies[typeId]) return 0;
+    const required=getVariantsForRarity(def.rarity);
+    if(required.every(v=>this.collectionVariants[`${typeId}_${v}`])){
+      this.completedSpecies[typeId]=true; return 3;
+    }
+    return 0;
+  }
   checkAchievements(){
     const defs=[
-      {id:'first_catch',   name:'初次捕获',   ok:()=>this.stats.caught>=1},
-      {id:'catch_10',      name:'捕捞达人',   ok:()=>this.stats.caught>=10},
-      {id:'collector_5',   name:'小小收藏家', ok:()=>Object.keys(this.collection).length>=5},
-      {id:'collector_all', name:'图鉴完成者', ok:()=>Object.keys(this.collection).length>=Object.keys(FISH_TYPES).length},
-      {id:'first_breed',   name:'繁育初体验', ok:()=>this.stats.bred>=1},
-      {id:'tank_full',     name:'满缸欢腾',   ok:()=>this.tankFish.length>=8},
-      {id:'rich',          name:'小富即安',   ok:()=>this.coins>=100},
-      {id:'legend',        name:'传说之主',   ok:()=>!!this.collection[12]},
+      {id:'first_catch',   name:'初次捕获',   pearls:0, ok:()=>this.stats.caught>=1},
+      {id:'catch_10',      name:'捕捞达人',   pearls:1, ok:()=>this.stats.caught>=10},
+      {id:'collector_5',   name:'小小收藏家', pearls:1, ok:()=>Object.keys(this.collection).length>=5},
+      {id:'collector_all', name:'图鉴完成者', pearls:5, ok:()=>Object.keys(this.collection).length>=Object.keys(FISH_TYPES).length},
+      {id:'first_breed',   name:'繁育初体验', pearls:1, ok:()=>this.stats.bred>=1},
+      {id:'tank_full',     name:'满缸欢腾',   pearls:1, ok:()=>this.tankFish.length>=8},
+      {id:'rich',          name:'小富即安',   pearls:0, ok:()=>this.coins>=100},
+      {id:'legend',        name:'传说之主',   pearls:3, ok:()=>!!this.collection[12]},
     ];
     const unlocked=[];
-    for(const d of defs) if(!this.achievements[d.id]&&d.ok()){this.achievements[d.id]={name:d.name,date:new Date().toLocaleString('zh-CN')};unlocked.push(d.name);}
+    for(const d of defs) if(!this.achievements[d.id]&&d.ok()){
+      this.achievements[d.id]={name:d.name,date:new Date().toLocaleString('zh-CN')};
+      if(d.pearls){this.pearls=(this.pearls||0)+d.pearls;}
+      unlocked.push(d.name+(d.pearls?` (+${d.pearls}🐚)`:''));
+    }
     return unlocked;
   }
 }
@@ -1219,15 +1370,40 @@ const UIManager = {
     el.innerHTML=html;
   },
   _codex(gs){
-    const el=this._c('codex'), total=Object.keys(FISH_TYPES).length, found=Object.keys(gs.collection).length;
-    let html=`<div class="codex-header">图鉴 ${found} / ${total}</div><div class="codex-grid">`;
+    const el=this._c('codex');
+    const total=Object.keys(FISH_TYPES).length;
+    const found=Object.keys(gs.collection).length;
+    const completed=Object.keys(gs.completedSpecies||{}).length;
+    const cv=gs.collectionVariants||{};
+    const cs=gs.completedSpecies||{};
+    let html=`<div class="codex-book-header">
+      <div class="codex-book-title">📖 收集册</div>
+      <div class="codex-book-stats">
+        <span class="cbs-item">已发现 <b>${found}</b>/<b>${total}</b> 种</span>
+        <span class="cbs-sep">·</span>
+        <span class="cbs-item">全收集 <b>${completed}</b> 种</span>
+        <span class="cbs-sep">·</span>
+        <span class="cbs-pearl">🐚 ${gs.pearls||0}</span>
+      </div>
+    </div><div class="codex-book-grid">`;
     for(const [id,def] of Object.entries(FISH_TYPES)){
       const got=!!gs.collection[id];
-      html+=`<div class="codex-item ${got?'':'locked'}" title="${got?def.desc:'???'}">
-        <div class="codex-icon" style="${got?`box-shadow:0 0 8px ${def.glow}`:''}"> ${got?this._fishThumb(id):'?'}</div>
-        <div class="codex-name">${got?def.name:'???'}</div>
-        <div class="codex-rarity" style="color:${got?RARITY_COLORS[def.rarity]:'#333'}">● ${got?def.rarity:''}</div>
-        ${gs.collection[id]?`<div class="codex-count">×${gs.collection[id]}</div>`:''}
+      const isComplete=!!cs[id];
+      const available=getVariantsForRarity(def.rarity);
+      const variantCount=available.filter(v=>cv[`${id}_${v}`]).length;
+      const dotsHTML=Object.keys(VARIANT_DOT_COLORS).map(v=>{
+        const lit=!!cv[`${id}_${v}`];
+        const avail=available.includes(v);
+        const col=VARIANT_DOT_COLORS[v];
+        if(!avail) return `<span class="vdot vdot-na" title="${COLOR_VARIANT_LABELS[v]||v}"></span>`;
+        return `<span class="vdot ${lit?'vdot-lit':'vdot-dim'}" style="${lit?`background:${col};box-shadow:0 0 5px ${col}`:''}" title="${COLOR_VARIANT_LABELS[v]||v}"></span>`;
+      }).join('');
+      html+=`<div class="codex-species-card ${got?'':'card-locked'} ${isComplete?'card-complete':''}">
+        ${isComplete?'<div class="species-complete-badge">✦ 全收集</div>':''}
+        <div class="codex-species-thumb">${got?this._fishThumb(id):'<span class="species-silhouette">?</span>'}</div>
+        <div class="codex-species-name" style="${got?`color:${RARITY_COLORS[def.rarity]}`:'color:#444'}">${got?def.name:'???'}</div>
+        <div class="vdots-row">${dotsHTML}</div>
+        ${got?`<div class="variant-prog">${variantCount}/${available.length}</div>`:''}
       </div>`;
     }
     el.innerHTML=html+'</div>';
@@ -1316,6 +1492,8 @@ const UIManager = {
     document.getElementById('hud-basket-count').textContent=gs.basket.length;
     document.getElementById('hud-collection').textContent=`${Object.keys(gs.collection).length}/${Object.keys(FISH_TYPES).length}`;
     document.getElementById('hud-coins').textContent=gs.coins;
+    const pearlEl=document.getElementById('hud-pearls');
+    if(pearlEl) pearlEl.textContent=gs.pearls||0;
   },
 
   // ── City map ──────────────────────────────────────────────
@@ -1495,7 +1673,7 @@ const UIManager = {
         <div class="poster-portrait">${this._fishThumb(def.id)}</div>
         <div class="poster-fish-name">${def.name}</div>
         <div class="poster-qty">×${total} 条</div>
-        <div class="poster-reward">赏金 ${order.reward}🪙</div>
+        <div class="poster-reward">赏金 ${order.reward}🪙${(def.rarity==='rare'||def.rarity==='legendary')?' +1🐚':''}</div>
         <div class="poster-prog">
           <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
           <span class="poster-prog-txt">${prog}/${total}</span>
@@ -1681,12 +1859,16 @@ const Game = {
       fishA:new Fish(b.typeA), fishB:new Fish(b.typeB),
       resultType:b.resultType, startTime:b.startTime, duration:b.duration,
     }));
-    this.state.score         = d.score||0;
-    this.state.currentZone   = d.currentZone||'river';
-    this.state.inventory     = d.inventory||{};
-    this.state.bounties      = d.bounties||null;
-    this.state.aquaStock     = d.aquaStock||null;
-    this.state.unlockedZones = d.unlockedZones||['river'];
+    this.state.score              = d.score||0;
+    this.state.currentZone        = d.currentZone||'river';
+    this.state.inventory          = d.inventory||{};
+    this.state.bounties           = d.bounties||null;
+    this.state.aquaStock          = d.aquaStock||null;
+    this.state.unlockedZones      = d.unlockedZones||['river'];
+    this.state.pearls             = d.pearls||0;
+    this.state.collectionVariants = d.collectionVariants||{};
+    this.state.completedSpecies   = d.completedSpecies||{};
+    this.state.lastLoginDate      = d.lastLoginDate||null;
     this._startGame(); UIManager.closePanel(); this.notify(`已读取存档：${sv.name}`,'success');
   },
 
@@ -1706,6 +1888,15 @@ const Game = {
     });
     document.getElementById('game-shell').dataset.scene='tank';
     document.querySelectorAll('.scene-tab').forEach(t=>t.classList.toggle('active',t.dataset.scene==='tank'));
+    // Daily login pearl
+    const _today=new Date().toDateString();
+    if(this.state.lastLoginDate!==_today){
+      this.state.lastLoginDate=_today;
+      if(this.state.score>0||Object.keys(this.state.collection).length>0){
+        this.state.pearls=(this.state.pearls||0)+1;
+        setTimeout(()=>this.notify('🎁 每日签到 +1🐚','achievement'),800);
+      }
+    }
     UIManager.updateHUD(); UIManager.updateCityUI();
     AudioManager.switchScene('tank');
     setInterval(()=>{
@@ -1757,7 +1948,7 @@ const Game = {
 
   _addTankQuiet(typeId){
     const f=new Fish(typeId); f.x=120+Math.random()*480; f.baseY=100+Math.random()*220; f.y=f.baseY;
-    this.state.tankFish.push(f); this.state.addCollection(typeId);
+    this.state.tankFish.push(f); this.state.addCollection(typeId, f.colorVariant||'normal');
   },
 
   toTank(idx){
@@ -1823,7 +2014,15 @@ const Game = {
 
   _earnScore(rarity){
     const pts=SCORE_RARITY[rarity]||0; if(!pts)return;
+    const prevLv=getExplorationLevel(this.state.score);
     this.state.score+=pts;
+    const newLv=getExplorationLevel(this.state.score);
+    if(newLv.level>prevLv.level){
+      const pearl=newLv.level>=5?3:newLv.level>=3?2:1;
+      this.state.pearls=(this.state.pearls||0)+pearl;
+      this.notify(`⬆️ 升级！${newLv.name} +${pearl}🐚`,'achievement');
+      setTimeout(()=>AudioManager.sfxAchievement(),200);
+    }
     for(const z of FISHING_ZONES){
       if(!z.locked&&!this.state.unlockedZones.includes(z.id)&&this.state.score>=z.unlockScore){
         this.state.unlockedZones.push(z.id);
@@ -1863,7 +2062,9 @@ const Game = {
     if(this.state.basket.length>=8){this.notify('鱼篮已满！','warning');return;}
     this.state.coins-=price;
     const fish=new Fish(typeId,'basket'); fish.age=0; fish.colorVariant=variant;
-    this.state.basket.push(fish); this.state.addCollection(typeId);
+    this.state.basket.push(fish);
+    const pearlRewB=this.state.addCollection(typeId, variant);
+    if(pearlRewB>0){ this.state.pearls=(this.state.pearls||0)+pearlRewB; this.notify(`✨ 图鉴完成！+${pearlRewB}🐚`,'achievement'); }
     AudioManager.sfxCoin();
     this.notify(`购买了 ${def.name}！`,'success');
     UIManager.updateHUD();
@@ -1887,8 +2088,12 @@ const Game = {
     const order=orders[idx]; if(!order||order.status!=='complete')return;
     this.state.coins+=order.reward; order.status='claimed';
     this.state.score+=Math.ceil(order.reward/10); UIManager.updateCityUI();
+    // Hard bounties (rare/legendary fish) award 1 pearl
+    const def=FISH_TYPES[order.fishTypeId];
+    const pearlBonus=(def&&(def.rarity==='rare'||def.rarity==='legendary'))?1:0;
+    if(pearlBonus){this.state.pearls=(this.state.pearls||0)+pearlBonus;}
     AudioManager.sfxSell();
-    this.notify(`赏金领取！+${order.reward}🪙`,'success');
+    this.notify(`赏金领取！+${order.reward}🪙${pearlBonus?` +${pearlBonus}🐚`:''}  `, 'success');
     UIManager.updateHUD();
     if(UIManager.activeCityPanel==='bounty') UIManager._cityBounty(this.state);
   },
@@ -1910,7 +2115,10 @@ const Game = {
     for(const b of done){
       this.state.breedQueue=this.state.breedQueue.filter(x=>x!==b);
       const baby=new Fish(b.resultType,'basket'); baby.age=0;
-      this.state.basket.push(baby); this.state.addCollection(b.resultType); this.state.stats.bred++;
+      this.state.basket.push(baby);
+      const pearlRewBr=this.state.addCollection(b.resultType, baby.colorVariant||'normal');
+      if(pearlRewBr>0){ this.state.pearls=(this.state.pearls||0)+pearlRewBr; this.notify(`✨ 图鉴完成！+${pearlRewBr}🐚`,'achievement'); }
+      this.state.stats.bred++;
       const unlocked=this.state.checkAchievements();
       AudioManager.sfxBreed();
       this.notify(`🐣 繁育成功！获得 ${FISH_TYPES[b.resultType].name}`,'achievement');

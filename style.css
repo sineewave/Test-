@@ -298,6 +298,8 @@ html, body {
 
 .hud-icon { font-size: 14px; }
 
+.hud-pearl { color: #a0e8b0; }
+
 /* Viewport */
 #viewport {
   position: relative;
@@ -674,72 +676,126 @@ html, body {
    PANEL: CODEX
    ============================================ */
 
-.codex-header {
-  font-size: 11px;
-  letter-spacing: 2px;
-  color: var(--text-dim);
+/* ── Codex Book (收集册) ──────────────────────────── */
+.codex-book-header {
   text-align: center;
+  padding: 6px 8px 10px;
+  border-bottom: 1px solid var(--border-subtle);
   margin-bottom: 10px;
 }
+.codex-book-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent-cyan);
+  letter-spacing: 2px;
+  margin-bottom: 4px;
+}
+.codex-book-stats {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-dim);
+  flex-wrap: wrap;
+}
+.cbs-item b { color: var(--text-main); }
+.cbs-sep { color: var(--border-subtle); }
+.cbs-pearl { color: #a0e8b0; font-weight: 600; }
 
-.codex-grid {
+.codex-book-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
+  gap: 7px;
 }
 
-.codex-item {
+.codex-species-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  padding: 8px 4px;
+  padding: 7px 4px 5px;
   border-radius: 8px;
   border: 1px solid var(--border-subtle);
-  transition: all 0.2s;
+  background: rgba(255,255,255,0.02);
+  transition: all 0.18s;
   cursor: default;
-}
-
-.codex-item:not(.locked):hover {
-  background: rgba(79,195,199,0.06);
-  border-color: var(--border-glow);
-}
-
-.codex-item.locked {
-  opacity: 0.4;
-}
-
-.codex-icon {
-  width: 44px;
-  height: 36px;
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 16px;
-  color: var(--text-dim);
   overflow: hidden;
 }
-
-.codex-icon img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
+.codex-species-card:not(.card-locked):hover {
+  background: rgba(79,195,199,0.06);
+  border-color: var(--border-glow);
+  transform: translateY(-1px);
+}
+.codex-species-card.card-locked {
+  opacity: 0.38;
+}
+.codex-species-card.card-complete {
+  border-color: rgba(255,215,80,0.5);
+  background: rgba(255,215,80,0.04);
+  box-shadow: 0 0 8px rgba(255,215,80,0.12);
 }
 
-.codex-name {
+.species-complete-badge {
+  position: absolute;
+  top: 3px; right: 3px;
+  font-size: 8px;
+  color: #ffd740;
+  letter-spacing: 0.5px;
+  font-weight: 700;
+}
+
+.codex-species-thumb {
+  width: 44px; height: 34px;
+  display: flex; align-items: center; justify-content: center;
+  overflow: hidden;
+}
+.codex-species-thumb img { width:100%; height:100%; object-fit:contain; }
+.species-silhouette {
+  font-size: 18px;
+  color: #333;
+}
+
+.codex-species-name {
   font-size: 10px;
-  color: var(--text-main);
+  font-weight: 600;
   text-align: center;
+  line-height: 1.2;
 }
 
-.codex-rarity {
+/* Variant dots row */
+.vdots-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px;
+  margin-top: 2px;
+}
+.vdot {
+  display: inline-block;
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.vdot-lit {
+  opacity: 1;
+  transition: box-shadow 0.2s;
+}
+.vdot-dim {
+  background: #2a2a2a;
+  border: 1px solid #444;
+}
+.vdot-na {
+  background: transparent;
+  border: 1px dashed #333;
+  opacity: 0.35;
+}
+
+.variant-prog {
   font-size: 9px;
-}
-
-.codex-count {
-  font-size: 10px;
-  color: var(--accent-cyan);
+  color: var(--text-dim);
+  margin-top: 1px;
 }
 
 /* ============================================
