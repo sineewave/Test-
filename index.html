@@ -85,7 +85,8 @@
 
       <!-- =================== CITY MAP =================== -->
       <div id="city-view" style="display:none">
-        <svg class="city-map-svg" viewBox="0 0 700 420" xmlns="http://www.w3.org/2000/svg">
+        <img id="city-map-img" src="assets/images/city_map.png" class="city-map-svg" style="display:none;object-fit:cover" onerror="this.style.display='none';document.getElementById('city-map-svg').style.display=''" onload="this.style.display='';document.getElementById('city-map-svg').style.display='none'">
+        <svg id="city-map-svg" class="city-map-svg" viewBox="0 0 700 420" xmlns="http://www.w3.org/2000/svg">
           <defs>
             <radialGradient id="oceanGrad" cx="55%" cy="85%" r="90%">
               <stop offset="0%"   stop-color="#1e7aaa"/>
@@ -336,7 +337,8 @@
           <div class="shop-floor">
             <div class="shop-shelves" id="shop-shelves"></div>
             <div class="shopkeeper">
-              <div class="shopkeeper-emoji">🐙</div>
+              <img id="npc-shopkeeper-img" src="assets/images/npc/npc_shopkeeper.png" class="npc-portrait shopkeeper-portrait" onerror="this.style.display='none';document.getElementById('npc-shopkeeper-emoji').style.display=''" onload="document.getElementById('npc-shopkeeper-emoji').style.display='none'">
+              <div id="npc-shopkeeper-emoji" class="shopkeeper-emoji">🐙</div>
               <div class="shopkeeper-bubble" id="shopkeeper-speech">欢迎！今天有什么需要？</div>
             </div>
           </div>
@@ -366,10 +368,13 @@
           <div class="bounty-layout">
             <div class="bounty-npc">
               <div class="bounty-npc-figure">
-                <div class="npc-hat">🎩</div>
-                <div class="npc-face">🧔</div>
-                <div class="npc-coat"></div>
-                <div class="npc-hook">🪝</div>
+                <img id="npc-captain-img" src="assets/images/npc/npc_captain.png" class="npc-portrait" onerror="this.style.display='none';document.getElementById('npc-captain-emoji').style.display='flex'" onload="document.getElementById('npc-captain-emoji').style.display='none'">
+                <div id="npc-captain-emoji" style="display:flex;flex-direction:column;align-items:center">
+                  <div class="npc-hat">🎩</div>
+                  <div class="npc-face">🧔</div>
+                  <div class="npc-coat"></div>
+                  <div class="npc-hook">🪝</div>
+                </div>
               </div>
               <div class="bounty-npc-name">铁钩船长</div>
               <div class="bounty-npc-speech" id="npc-speech">来看看今日悬赏任务</div>

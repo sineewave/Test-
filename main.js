@@ -30,6 +30,12 @@ const ASSETS = {
     tank_bg_1:      'tankbg01.png',
     tank_overlay_1: 'assets/images/backgrounds/tank_overlay_1.png',
     fishing_bg_1:   'assets/images/backgrounds/fishing_bg_1.png',
+    zone_map_bg:    'assets/images/backgrounds/zone_map_bg.png',
+    city_map:       'assets/images/city_map.png',
+  },
+  npc: {
+    captain:    'assets/images/npc/npc_captain.png',
+    shopkeeper: 'assets/images/npc/npc_shopkeeper.png',
   },
 };
 
@@ -863,6 +869,7 @@ function loadImg(src) {
 function preloadAll() {
   Object.values(ASSETS.fish).forEach(loadImg);
   Object.values(ASSETS.backgrounds).forEach(loadImg);
+  Object.values(ASSETS.npc).forEach(loadImg);
 }
 function imgReady(src) { const i=_imgs[src]; return i&&i.complete&&i.naturalWidth>0; }
 
@@ -1623,6 +1630,10 @@ const UIManager = {
       tropical:{bg:'linear-gradient(150deg,#0e3840 0%,#041e28 60%,#021018 100%)',border:'#22d4b0',glow:'rgba(34,212,176,0.5)',icon:'🐠', br:'50% 50% 54% 46% / 48% 52% 48% 52%'},
       deep:    {bg:'linear-gradient(150deg,#180a38 0%,#0a0420 60%,#04020e 100%)',border:'#b060e8',glow:'rgba(176,96,232,0.45)',icon:'🔦', br:'48% 52% 46% 54% / 50% 50% 52% 48%'},
     };
+    const bgSrc=ASSETS.backgrounds.zone_map_bg;
+    map.style.backgroundImage=imgReady(bgSrc)?`url(${bgSrc})`:'none';
+    map.style.backgroundSize='cover';
+    map.style.backgroundPosition='center';
     let html=FISHING_ZONES.map(z=>{
       const pos=ZONE_MAP_POS[z.id]; const th=ZONE_THEMES[z.id]; if(!pos||!th)return'';
       const comingSoon=z.locked;
