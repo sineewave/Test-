@@ -137,13 +137,13 @@ const BREED_CHART = {
    FISHING ZONES  (捕鱼区域)
    ============================================ */
 const FISHING_ZONES = [
-  { id:'river',    name:'河川',     sub:'淡水鱼的家园',     icon:'🌿', unlockScore:0,    locked:false, spawnFactor:0.8,  bgTop:'#0e2818', bgMid:'#1a5c30', fishPool:[1,7,9,13,14,15] },
-  { id:'coastal',  name:'浅海滩涂', sub:'小海鱼与珊瑚鱼',   icon:'🏖️', unlockScore:200,  locked:false, spawnFactor:1.0,  bgTop:'#0b2e44', bgMid:'#1a6a8a', fishPool:[2,3,4,5,6,16,17] },
-  { id:'ocean',    name:'开放海洋', sub:'深海大鱼的领域',   icon:'🌊', unlockScore:800,  locked:false, spawnFactor:1.45, bgTop:'#060e20', bgMid:'#0a3060', fishPool:[8,10,11,18,19] },
-  { id:'polar',    name:'极地冰川', sub:'敬请期待',         icon:'🧊', unlockScore:9999, locked:true,  spawnFactor:1.0,  bgTop:'#0a1a2a', bgMid:'#2a5a7a', fishPool:[] },
-  { id:'mangrove', name:'红树林',   sub:'敬请期待',         icon:'🌴', unlockScore:9999, locked:true,  spawnFactor:1.0,  bgTop:'#0a1a0a', bgMid:'#1a4a1a', fishPool:[] },
-  { id:'deep',     name:'深海',     sub:'敬请期待',         icon:'🔦', unlockScore:9999, locked:true,  spawnFactor:1.0,  bgTop:'#020408', bgMid:'#050a20', fishPool:[] },
-  { id:'tropical', name:'热带海域', sub:'敬请期待',         icon:'🐠', unlockScore:9999, locked:true,  spawnFactor:1.0,  bgTop:'#062030', bgMid:'#0a5040', fishPool:[] },
+  { id:'river',    name:'河川',     sub:'淡水鱼的家园',       icon:'🌿', unlockScore:0,    locked:false, spawnFactor:0.8,  bgTop:'#0e2818', bgMid:'#1a5c30', fishPool:[1,7,9,13,14,15] },
+  { id:'coastal',  name:'浅海滩涂', sub:'小海鱼与珊瑚鱼',     icon:'🏖️', unlockScore:200,  locked:false, spawnFactor:1.0,  bgTop:'#0b2e44', bgMid:'#1a6a8a', fishPool:[2,3,4,5,6,16,17] },
+  { id:'mangrove', name:'红树林',   sub:'热带丛林的秘境',     icon:'🌴', unlockScore:600,  locked:false, spawnFactor:1.1,  bgTop:'#0a1808', bgMid:'#1a4a20', fishPool:[9,16,17,19,6,8] },
+  { id:'ocean',    name:'开放海洋', sub:'深海大鱼的领域',     icon:'🌊', unlockScore:800,  locked:false, spawnFactor:1.45, bgTop:'#060e20', bgMid:'#0a3060', fishPool:[8,10,11,18,19] },
+  { id:'tropical', name:'热带海域', sub:'珊瑚礁中的宝藏',     icon:'🐠', unlockScore:1200, locked:false, spawnFactor:1.3,  bgTop:'#051520', bgMid:'#0a5040', fishPool:[2,4,5,6,8,17,18] },
+  { id:'polar',    name:'极地冰川', sub:'冰封之下的猎物',     icon:'🧊', unlockScore:1800, locked:false, spawnFactor:1.6,  bgTop:'#051525', bgMid:'#1a4060', fishPool:[3,10,11,18,19] },
+  { id:'deep',     name:'深海',     sub:'黑暗深渊，顶级猎场', icon:'🔦', unlockScore:2500, locked:false, spawnFactor:2.0,  bgTop:'#010206', bgMid:'#020818', fishPool:[8,9,10,11,18,19] },
 ];
 
 /* Zone positions on the water map (% of 700×420 container) — non-overlapping */
