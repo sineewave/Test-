@@ -164,22 +164,34 @@ function _seededRand(seed) {
   let s=seed|0;
   return ()=>{ s=(Math.imul(s,1664525)+1013904223)|0; return (s>>>0)/4294967296; };
 }
-function _getDailyBounties(gs) {
-  const today=new Date().toDateString();
-  if(gs.bounties?.date===today) return gs.bounties.orders;
-  const rng=_seededRand(today.split('').reduce((a,c)=>a*31+c.charCodeAt(0),1));
-  const pool=Object.values(FISH_TYPES).filter(f=>f.catchable);
-  const orders=[];
-  // Pick 3 distinct fish
-  const used=new Set();
-  for(let i=0;i<3;i++){
-    let fish; do{ fish=pool[Math.floor(rng()*pool.length)]; }while(used.has(fish.id));
-    used.add(fish.id);
-    const count=fish.rarity==='common'?3+Math.floor(rng()*3):fish.rarity==='uncommon'?2+Math.floor(rng()*2):1;
-    orders.push({ fishTypeId:fish.id, count, reward:Math.ceil(fish.basePrice*count*(1.5+rng()*0.5)), progress:0, status:'active' });
+const BOUNTY_REFRESH_MS = 2.5 * 3600 * 1000;
+
+function _getBounties(gs) {
+  const now=Date.now();
+  if(!gs.bounties||!gs.bounties.refreshAt||now>=gs.bounties.refreshAt){
+    _refreshBounties(gs,now);
   }
-  gs.bounties={ date:today, orders };
-  return orders;
+  // migrate old status 'active' → 'available'
+  for(const o of gs.bounties.orders) if(o.status==='active') o.status='available';
+  return gs.bounties.orders;
+}
+function _refreshBounties(gs, now) {
+  const kept=(gs.bounties?.orders||[]).filter(o=>o.status==='accepted'||o.status==='complete'||o.status==='claimed');
+  const nextRefresh=now+(2+Math.random())*3600*1000;
+  const rng=_seededRand(now&0x7fffffff);
+  const pool=Object.values(FISH_TYPES).filter(f=>f.catchable);
+  const usedIds=new Set(kept.map(o=>o.fishTypeId));
+  const newOrders=[...kept];
+  const need=3-newOrders.length;
+  for(let i=0;i<need;i++){
+    const eligible=pool.filter(f=>!usedIds.has(f.id));
+    if(!eligible.length)break;
+    const fish=eligible[Math.floor(rng()*eligible.length)];
+    usedIds.add(fish.id);
+    const count=fish.rarity==='common'?3+Math.floor(rng()*3):fish.rarity==='uncommon'?2+Math.floor(rng()*2):1;
+    newOrders.push({fishTypeId:fish.id,count,reward:Math.ceil(fish.basePrice*count*(1.5+rng()*0.5)),progress:0,status:'available'});
+  }
+  gs.bounties={refreshAt:nextRefresh,orders:newOrders};
 }
 
 function _getDailyAquaStock(gs) {
@@ -1507,24 +1519,43 @@ const UIManager = {
   },
 
   _refreshZoneView(gs){
-    const grid=document.getElementById('zone-grid'); if(!grid)return;
-    grid.innerHTML=FISHING_ZONES.map(z=>{
+    const map=document.getElementById('zone-water-map'); if(!map)return;
+    const ZONE_POS={
+      river:    {x:12,y:25,w:26,h:32},
+      coastal:  {x:60,y:16,w:25,h:24},
+      ocean:    {x:42,y:56,w:28,h:26},
+      polar:    {x:74,y:44,w:20,h:20},
+      mangrove: {x:10,y:62,w:18,h:22},
+      tropical: {x:76,y:12,w:18,h:18},
+      deep:     {x:45,y:32,w:12,h:16},
+    };
+    const ZONE_THEMES={
+      river:   {bg:'linear-gradient(135deg,#1e6b30 0%,#0e3018 100%)',border:'#38d47a',glow:'rgba(56,212,122,0.45)',icon:'🌿'},
+      coastal: {bg:'linear-gradient(135deg,#1a5c7a 0%,#0d3050 100%)',border:'#4ab8e8',glow:'rgba(74,184,232,0.45)',icon:'🏖️'},
+      ocean:   {bg:'linear-gradient(135deg,#0c1e50 0%,#020814 100%)',border:'#3a8ccf',glow:'rgba(58,140,207,0.55)',icon:'🌊'},
+      polar:   {bg:'linear-gradient(135deg,#1a3558 0%,#0a1828 100%)',border:'#90cef0',glow:'rgba(144,206,240,0.4)',icon:'🧊'},
+      mangrove:{bg:'linear-gradient(135deg,#0a2512 0%,#040d06 100%)',border:'#2ecc71',glow:'rgba(46,204,113,0.3)',icon:'🌴'},
+      tropical:{bg:'linear-gradient(135deg,#063040 0%,#021520 100%)',border:'#1abc9c',glow:'rgba(26,188,156,0.45)',icon:'🐠'},
+      deep:    {bg:'linear-gradient(135deg,#120728 0%,#04020c 100%)',border:'#9b59b6',glow:'rgba(155,89,182,0.4)',icon:'🔦'},
+    };
+    map.innerHTML=FISHING_ZONES.map(z=>{
+      const pos=ZONE_POS[z.id]; const th=ZONE_THEMES[z.id]; if(!pos||!th)return'';
       const comingSoon=z.locked;
       const unlocked=!comingSoon&&gs.unlockedZones.includes(z.id);
-      let cls='zone-card';
-      if(comingSoon) cls+=' coming-soon';
-      else if(!unlocked) cls+=' locked';
-      const isCurrent=!comingSoon&&unlocked&&z.id===gs.currentZone;
-      const onclick=!comingSoon&&unlocked
-        ?`onclick="Game.goToZone('${z.id}')"`
-        :!comingSoon&&!unlocked
-        ?`onclick="Game.notify('需要 ${z.unlockScore} 探索分解锁','warning')"`:'';
-      return `<div class="${cls}" ${onclick}>
-        <div class="zone-icon">${z.icon}</div>
-        <div class="zone-name">${z.name}</div>
-        <div class="zone-sub">${comingSoon?'即将推出':unlocked?z.sub:`${z.unlockScore}分解锁`}</div>
-        ${!comingSoon&&!unlocked?`<div class="zone-lock">🔒</div>`:''}
-        ${isCurrent?'<div class="zone-active-badge">当前</div>':''}
+      const isCurrent=unlocked&&z.id===gs.currentZone;
+      const onclick=unlocked?`onclick="Game.goToZone('${z.id}')"`
+        :!comingSoon?`onclick="Game.notify('需要 ${z.unlockScore} 探索分解锁','warning')"`:'' ;
+      const borderCol=(comingSoon||!unlocked)?'rgba(80,80,80,0.25)':th.border;
+      const glowVal=isCurrent?`0 0 22px ${th.glow},0 0 40px ${th.glow}`:`0 0 8px rgba(0,0,0,0.5)`;
+      const fishDots=unlocked&&z.fishPool.length
+        ?z.fishPool.slice(0,5).map(id=>FISH_TYPES[id]).filter(Boolean)
+          .map(d=>`<span style="color:${RARITY_COLORS[d.rarity]};font-size:7px;opacity:0.85" title="${d.name}">●</span>`).join(''):'';
+      return `<div class="zone-blob${isCurrent?' zone-blob-current':''}${!unlocked?' zone-blob-locked':''}" style="left:${pos.x}%;top:${pos.y}%;width:${pos.w}%;height:${pos.h}%;background:${th.bg};border-color:${borderCol};box-shadow:${glowVal}" ${onclick}>
+        ${isCurrent?'<div class="zone-boat">⛵</div>':''}
+        <div class="zone-blob-icon">${th.icon}</div>
+        <div class="zone-blob-name">${z.name}</div>
+        <div class="zone-blob-sub">${comingSoon?'即将开放':!unlocked?`🔒 ${z.unlockScore}分`:z.sub}</div>
+        ${fishDots?`<div class="zone-blob-fish">${fishDots}</div>`:''}
       </div>`;
     }).join('');
   },

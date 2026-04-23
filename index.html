@@ -236,12 +236,14 @@
 
       <!-- =================== ZONE SELECT =================== -->
       <div id="zone-view" style="display:none">
-        <div class="sub-scene-wrap">
-          <div class="sub-scene-header">
+        <div class="zone-water-scene">
+          <div class="zone-water-header">
             <button class="scene-back-btn" onclick="Game.switchScene('city')">&#8592; 返回</button>
-            <span class="sub-scene-title">⚓ 选择捕鱼区域</span>
+            <span class="zone-water-title">⚓ 水域图</span>
           </div>
-          <div class="zone-grid" id="zone-grid"></div>
+          <div class="zone-water-map" id="zone-water-map">
+            <!-- JS-generated zone blobs -->
+          </div>
         </div>
       </div>
 
@@ -281,6 +283,7 @@
           <div class="sub-scene-header">
             <button class="scene-back-btn" onclick="Game.switchScene('city')">&#8592; 返回</button>
             <span class="sub-scene-title">📋 赏金猎人</span>
+            <div class="scene-timer">任务刷新 <span id="bounty-refresh-timer">--:--:--</span></div>
           </div>
           <div class="bounty-layout">
             <div class="bounty-npc">
