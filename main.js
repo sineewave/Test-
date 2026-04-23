@@ -692,6 +692,21 @@ function assignColorVariant(rarity) {
   return 'normal';
 }
 
+// 繁育花色遗传：60%继承其中一个亲本，25%继承另一个，15%突变
+function breedColorVariant(fishA, fishB, resultTypeId) {
+  const vA=fishA.colorVariant||'normal', vB=fishB.colorVariant||'normal';
+  const r=Math.random();
+  if(r<0.45) return vA;           // inherit dominant parent
+  if(r<0.70) return vB;           // inherit other parent
+  if(r<0.85){                     // blend: pick rarer of the two
+    const order=['normal','stripe','spot','albino','melanistic','gradient','sparkle','iridescent','skeleton'];
+    return order.indexOf(vA)>order.indexOf(vB)?vA:vB;
+  }
+  // mutation: completely random for result fish's rarity
+  const def=FISH_TYPES[resultTypeId];
+  return def?assignColorVariant(def.rarity):'normal';
+}
+
 function drawColorVariantOverlay(ctx, fish, w, h) {
   const v = fish.colorVariant;
   if (!v || v==='normal') return;
@@ -1367,9 +1382,11 @@ const UIManager = {
   },
   _selectedBreed:{a:null,b:null},
   selectBreed(col,idx){
-    this._selectedBreed[col]=idx;
+    if(this._selectedBreed[col]===idx){this._selectedBreed[col]=null;}
+    else{this._selectedBreed[col]=idx;}
     document.querySelectorAll(`[data-bcol="${col}"]`).forEach(e=>e.classList.remove('selected'));
-    document.querySelector(`[data-bcol="${col}"][data-bidx="${idx}"]`)?.classList.add('selected');
+    if(this._selectedBreed[col]!==null)
+      document.querySelector(`[data-bcol="${col}"][data-bidx="${this._selectedBreed[col]}"]`)?.classList.add('selected');
   },
   _breed(gs){
     const el=this._c('breed'); let html='';
@@ -1387,12 +1404,19 @@ const UIManager = {
       html+='<div class="breed-header">选择两条鱼繁育</div><div class="breed-select">';
       ['a','b'].forEach(col=>{
         html+=`<div class="breed-col"><div class="breed-col-title">鱼 ${col.toUpperCase()}</div>`;
-        html+=tankable.map((f,i)=>`<div class="breed-fish-option" data-bcol="${col}" data-bidx="${i}" onclick="UIManager.selectBreed('${col}',${i})"><span class="bf-name">${f.def.name}</span><span style="color:${RARITY_COLORS[f.def.rarity]}">●</span></div>`).join('');
+        html+=tankable.map((f,i)=>{
+          const vbadge=f.colorVariant&&f.colorVariant!=='normal'?`<span class="variant-badge variant-${f.colorVariant}" style="font-size:8px;padding:1px 4px">${COLOR_VARIANT_LABELS[f.colorVariant]||f.colorVariant}</span>`:'';
+          return `<div class="breed-fish-option" data-bcol="${col}" data-bidx="${i}" onclick="UIManager.selectBreed('${col}',${i})"><span class="bf-name">${f.def.name}</span><span style="display:flex;align-items:center;gap:3px">${vbadge}<span style="color:${RARITY_COLORS[f.def.rarity]}">●</span></span></div>`;
+        }).join('');
         html+='</div>'; if(col==='a')html+='<div class="breed-divider">×</div>';
       });
       html+='</div><button class="btn-breed" onclick="Game.breed()">开始繁育</button>';
     }
     el.innerHTML=html;
+    ['a','b'].forEach(col=>{
+      if(this._selectedBreed[col]!==null)
+        document.querySelector(`[data-bcol="${col}"][data-bidx="${this._selectedBreed[col]}"]`)?.classList.add('selected');
+    });
   },
   _codex(gs){
     const el=this._c('codex');
@@ -2158,17 +2182,33 @@ const Game = {
 
   goToZone(zoneId){
     if(!this.state.unlockedZones.includes(zoneId)){this.notify('该区域尚未解锁','warning');return;}
-    // Animate boat toward target zone then switch
     const targetPos=ZONE_MAP_POS[zoneId];
+    const curPos=ZONE_MAP_POS[this.state.currentZone];
     const boat=document.getElementById('zone-boat-global');
-    if(boat&&targetPos){
-      boat.style.transition='left 0.65s cubic-bezier(.4,0,.2,1),top 0.55s cubic-bezier(.4,0,.2,1)';
-      boat.style.left=`${targetPos.x+targetPos.w/2}%`;
-      boat.style.top=`${targetPos.y+targetPos.h/2}%`;
-    }
     this.state.currentZone=zoneId;
     AudioManager.sfxButton();
-    setTimeout(()=>this.switchScene('fishing'), boat&&targetPos ? 680 : 0);
+    if(!boat||!targetPos||!curPos){this.switchScene('fishing');return;}
+    // JS cubic-bezier animation that arcs through open-water hub (56%,38%)
+    // avoids zone blobs which cluster left/right/bottom
+    boat.style.transition='none';
+    const x0=curPos.x+curPos.w/2,   y0=curPos.y+curPos.h/2;
+    const x3=targetPos.x+targetPos.w/2, y3=targetPos.y+targetPos.h/2;
+    const hubX=56, hubY=38; // open water between all zones
+    const cp1x=x0*0.45+hubX*0.55, cp1y=y0*0.45+hubY*0.55;
+    const cp2x=x3*0.45+hubX*0.55, cp2y=y3*0.45+hubY*0.55;
+    const DURATION=2400;
+    const t0=performance.now();
+    const tick=()=>{
+      const raw=Math.min((performance.now()-t0)/DURATION,1);
+      const t=raw<0.5?2*raw*raw:(4-2*raw)*raw-1; // ease-in-out
+      const u=1-t;
+      const x=u*u*u*x0+3*u*u*t*cp1x+3*u*t*t*cp2x+t*t*t*x3;
+      const y=u*u*u*y0+3*u*u*t*cp1y+3*u*t*t*cp2y+t*t*t*y3;
+      boat.style.left=`${x}%`; boat.style.top=`${y}%`;
+      if(raw<1){requestAnimationFrame(tick);}
+      else{setTimeout(()=>this.switchScene('fishing'),80);}
+    };
+    requestAnimationFrame(tick);
   },
 
   buyFish(typeId){
@@ -2255,8 +2295,9 @@ const Game = {
     for(const b of done){
       this.state.breedQueue=this.state.breedQueue.filter(x=>x!==b);
       const baby=new Fish(b.resultType,'basket'); baby.age=0;
+      baby.colorVariant=breedColorVariant(b.fishA,b.fishB,b.resultType);
       this.state.basket.push(baby);
-      const pearlRewBr=this.state.addCollection(b.resultType, baby.colorVariant||'normal');
+      const pearlRewBr=this.state.addCollection(b.resultType, baby.colorVariant);
       if(pearlRewBr>0){ this.state.pearls=(this.state.pearls||0)+pearlRewBr; this.notify(`✨ 图鉴完成！+${pearlRewBr}🐚`,'achievement'); }
       this.state.stats.bred++;
       const unlocked=this.state.checkAchievements();
