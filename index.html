@@ -87,113 +87,191 @@
       <div id="city-view" style="display:none">
         <svg class="city-map-svg" viewBox="0 0 700 420" xmlns="http://www.w3.org/2000/svg">
           <defs>
-            <radialGradient id="oceanGrad" cx="70%" cy="75%" r="80%">
-              <stop offset="0%" stop-color="#1e6090"/>
-              <stop offset="100%" stop-color="#091828"/>
+            <radialGradient id="oceanGrad" cx="55%" cy="85%" r="90%">
+              <stop offset="0%"   stop-color="#1e7aaa"/>
+              <stop offset="40%"  stop-color="#0e4870"/>
+              <stop offset="100%" stop-color="#04101e"/>
             </radialGradient>
-            <linearGradient id="landGrad" x1="0" y1="0" x2="0.3" y2="1">
-              <stop offset="0%" stop-color="#507a38"/>
-              <stop offset="55%" stop-color="#3e6028"/>
-              <stop offset="100%" stop-color="#2c4a1c"/>
+            <linearGradient id="landGrad" x1="0.1" y1="0" x2="0.4" y2="1">
+              <stop offset="0%"   stop-color="#527a3a"/>
+              <stop offset="45%"  stop-color="#3e6228"/>
+              <stop offset="100%" stop-color="#2a4a1a"/>
+            </linearGradient>
+            <linearGradient id="landShad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%"   stop-color="rgba(0,0,0,0.25)"/>
+              <stop offset="100%" stop-color="rgba(0,0,0,0)"/>
             </linearGradient>
             <linearGradient id="bayGrad" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stop-color="#1a5070"/>
-              <stop offset="100%" stop-color="#0c2e48"/>
+              <stop offset="0%"   stop-color="#1e6090"/>
+              <stop offset="100%" stop-color="#0a2e50"/>
             </linearGradient>
+            <linearGradient id="riverGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%"   stop-color="#3a90c0"/>
+              <stop offset="100%" stop-color="#1a5878"/>
+            </linearGradient>
+            <linearGradient id="hillGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%"   stop-color="#4a6a38"/>
+              <stop offset="100%" stop-color="#2a3e1e"/>
+            </linearGradient>
+            <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+              <feDropShadow dx="2" dy="3" stdDeviation="4" flood-color="rgba(0,0,0,0.35)"/>
+            </filter>
           </defs>
 
-          <!-- Ocean -->
+          <!-- ── Ocean base ── -->
           <rect fill="url(#oceanGrad)" width="700" height="420"/>
+          <!-- Ocean shimmer / depth bands -->
+          <ellipse cx="520" cy="380" rx="240" ry="80" fill="rgba(30,120,180,0.08)"/>
+          <ellipse cx="60"  cy="370" rx="120" ry="50" fill="rgba(20,90,140,0.07)"/>
           <!-- Wave lines -->
-          <g opacity="0.13" stroke="#8ad4f0" stroke-width="1.3" fill="none">
-            <path d="M0,342 Q87,330 175,342 T350,342 T525,342 T700,342"/>
-            <path d="M0,362 Q87,350 175,362 T350,362 T525,362 T700,362"/>
-            <path d="M0,382 Q87,370 175,382 T350,382 T525,382 T700,382"/>
-            <path d="M0,402 Q87,392 175,402 T350,402 T525,402 T700,402"/>
+          <g fill="none" stroke="#78c8e8" stroke-width="1.2">
+            <path d="M0,332 Q105,320 210,332 T420,332 T630,332 T700,332" opacity="0.10"/>
+            <path d="M0,348 Q87,338 175,348 T350,348 T525,348 T700,348" opacity="0.12"/>
+            <path d="M0,364 Q105,354 210,364 T420,364 T630,364 T700,364" opacity="0.10"/>
+            <path d="M0,382 Q87,372 175,382 T350,382 T525,382 T700,382" opacity="0.09"/>
+            <path d="M0,400 Q105,392 210,400 T420,400 T630,400 T700,400" opacity="0.08"/>
           </g>
+          <!-- Foam near coast -->
+          <path d="M135,338 Q160,328 185,340 Q210,350 236,338" stroke="rgba(200,240,255,0.18)" stroke-width="2" fill="none"/>
+          <path d="M165,358 Q196,346 228,360" stroke="rgba(200,240,255,0.13)" stroke-width="1.5" fill="none"/>
 
-          <!-- Main land mass -->
-          <path fill="url(#landGrad)" stroke="#1e3a14" stroke-width="1.5" d="
-            M 55,0 L 700,0 L 700,295
-            C 676,300 648,284 616,294
-            C 582,307 558,334 526,340
-            C 492,347 468,326 436,336
-            C 402,347 384,374 352,381
-            C 320,388 290,374 262,382
-            C 232,390 205,420 178,420
-            L 108,420
-            C 82,400 65,365 42,348
-            C 16,328 0,338 0,310
-            L 0,55 Z
+          <!-- ── Main land mass ── -->
+          <path fill="url(#landGrad)" filter="url(#shadow)" stroke="#1a3210" stroke-width="1.5" d="
+            M 58,0 L 700,0 L 700,300
+            C 672,306 645,288 612,298
+            C 578,310 554,338 522,344
+            C 488,350 464,328 432,338
+            C 398,350 380,378 348,385
+            C 314,392 286,376 258,386
+            C 228,394 200,420 174,420
+            L 106,420
+            C 80,402 62,368 40,350
+            C 14,330 0,340 0,312
+            L 0,58 Z
+          "/>
+          <!-- Land edge shadow (depth) -->
+          <path fill="url(#landShad)" opacity="0.35" d="
+            M 58,0 L 120,0 L 120,420 L 106,420
+            C 80,402 62,368 40,350 C 14,330 0,340 0,312 L 0,58 Z
+          "/>
+          <!-- Terrain highlights (lighter hills) -->
+          <path fill="url(#hillGrad)" opacity="0.45" d="
+            M 200,40 C 240,20 300,28 340,48 C 380,68 390,90 370,100
+            C 350,110 300,95 260,88 C 210,78 180,60 200,40 Z
+          "/>
+          <path fill="url(#hillGrad)" opacity="0.30" d="
+            M 480,60 C 520,40 580,50 610,72 C 640,94 630,120 600,125
+            C 565,130 520,108 495,92 C 468,76 458,78 480,60 Z
           "/>
 
-          <!-- Harbor bay (water inlet on left coast) -->
-          <path fill="url(#bayGrad)" d="
-            M 0,298 C 24,273 64,262 96,280
-            C 130,300 134,354 103,380
-            C 76,403 36,400 14,378
-            C -3,358 0,325 0,298 Z
+          <!-- ── River from mountains to harbor ── -->
+          <path stroke="url(#riverGrad)" stroke-width="6" fill="none" opacity="0.55"
+            d="M 260,0 C 238,30 222,60 210,100 C 198,140 195,170 160,200 C 128,228 104,252 92,276"/>
+          <path stroke="rgba(120,200,240,0.22)" stroke-width="10" fill="none"
+            d="M 260,0 C 238,30 222,60 210,100 C 198,140 195,170 160,200 C 128,228 104,252 92,276"/>
+
+          <!-- ── Harbor bay ── -->
+          <path fill="url(#bayGrad)" stroke="#1a4a6a" stroke-width="1" d="
+            M 0,300 C 22,274 62,264 94,282
+            C 128,302 132,356 101,382
+            C 74,405 34,402 12,380
+            C -4,360 0,326 0,300 Z
           "/>
-
-          <!-- Sandy beach at harbor -->
-          <path fill="#c8a050" opacity="0.5" d="
-            M 88,280 C 116,266 146,282 152,312
-            C 147,342 120,366 94,360
-            C 114,342 118,304 88,280 Z
+          <!-- Harbor water shimmer -->
+          <ellipse cx="52" cy="335" rx="40" ry="26" fill="rgba(80,160,220,0.12)"/>
+          <!-- Sandy beach -->
+          <path fill="#c8a858" opacity="0.42" d="
+            M 86,282 C 114,268 144,284 150,314
+            C 145,344 118,368 92,362
+            C 112,344 116,306 86,282 Z
           "/>
+          <!-- Pier / dock planks -->
+          <rect x="74" y="272" width="36" height="8" rx="2" fill="#8a6030" opacity="0.75"/>
+          <rect x="76" y="265" width="6" height="14" rx="1" fill="#6a4820" opacity="0.7"/>
+          <rect x="88" y="265" width="6" height="14" rx="1" fill="#6a4820" opacity="0.7"/>
+          <rect x="100" y="265" width="6" height="14" rx="1" fill="#6a4820" opacity="0.7"/>
+          <!-- Boat at dock -->
+          <ellipse cx="68" cy="280" rx="14" ry="5" fill="#c87030" opacity="0.6"/>
+          <path d="M 56,278 L 80,278 L 74,272 L 60,272 Z" fill="#d48040" opacity="0.55"/>
 
-          <!-- Roads (dashed) -->
-          <!-- Home ↔ Shop -->
-          <line x1="156" y1="148" x2="426" y2="94" stroke="#b8a068" stroke-width="4" stroke-dasharray="11,7" opacity="0.65"/>
-          <!-- Home ↔ Dock (curves around bay) -->
-          <path d="M 142,170 C 116,214 96,248 92,272" stroke="#b8a068" stroke-width="4" stroke-dasharray="11,7" fill="none" opacity="0.65"/>
-          <!-- Shop ↔ Aqua -->
-          <line x1="456" y1="110" x2="504" y2="232" stroke="#b8a068" stroke-width="4" stroke-dasharray="11,7" opacity="0.65"/>
-          <!-- Dock ↔ Bounty -->
-          <line x1="104" y1="276" x2="286" y2="322" stroke="#b8a068" stroke-width="4" stroke-dasharray="11,7" opacity="0.65"/>
-          <!-- Bounty ↔ Aqua -->
-          <line x1="322" y1="324" x2="496" y2="246" stroke="#b8a068" stroke-width="4" stroke-dasharray="11,7" opacity="0.65"/>
+          <!-- ── Lighthouse ── -->
+          <rect x="28" y="250" width="9" height="22" rx="1" fill="#e8e0c0" opacity="0.7"/>
+          <polygon points="28,250 37,250 32.5,242" fill="#c04040" opacity="0.75"/>
+          <rect x="29" y="248" width="7" height="3" rx="1" fill="#ffd060" opacity="0.8"/>
+          <circle cx="32.5" cy="247" r="3.5" fill="rgba(255,220,80,0.4)"/>
 
-          <!-- Mountain range (north) -->
-          <polygon fill="#6a7860" points="192,18 216,0 240,18" opacity="0.88"/>
-          <polygon fill="#5a6850" points="226,26 254,0 282,26" opacity="0.82"/>
-          <polygon fill="#6a7860" points="268,18 292,0 316,18" opacity="0.82"/>
-          <polygon fill="#5a6850" points="300,23 326,0 352,23" opacity="0.74"/>
+          <!-- ── Roads ── -->
+          <!-- Main road texture: double line for main roads -->
+          <path d="M 142,172 C 116,216 98,250 94,274" stroke="#c8b070" stroke-width="5" stroke-dasharray="13,8" fill="none" opacity="0.55"/>
+          <line x1="158" y1="150" x2="428" y2="96" stroke="#c8b070" stroke-width="5" stroke-dasharray="13,8" opacity="0.55"/>
+          <line x1="458" y1="112" x2="506" y2="234" stroke="#c8b070" stroke-width="5" stroke-dasharray="13,8" opacity="0.55"/>
+          <line x1="106" y1="278" x2="288" y2="324" stroke="#c8b070" stroke-width="5" stroke-dasharray="13,8" opacity="0.55"/>
+          <line x1="324" y1="326" x2="498" y2="248" stroke="#c8b070" stroke-width="5" stroke-dasharray="13,8" opacity="0.55"/>
+
+          <!-- ── Mountain range ── -->
+          <!-- Back row (darker, smaller) -->
+          <polygon fill="#485a3a" points="172,24 194,4 216,24" opacity="0.65"/>
+          <polygon fill="#3e5030" points="356,20 380,2 404,20" opacity="0.55"/>
+          <!-- Main peaks -->
+          <polygon fill="#6a7a58" points="196,22 222,0 248,22" opacity="0.90"/>
+          <polygon fill="#5a6a48" points="230,28 260,2 290,28" opacity="0.84"/>
+          <polygon fill="#6a7a58" points="272,20 298,0 324,20" opacity="0.84"/>
+          <polygon fill="#5a6a48" points="306,26 334,2 362,26" opacity="0.76"/>
+          <!-- Mountain shading (shadow side) -->
+          <polygon fill="rgba(0,0,0,0.18)" points="222,0 248,22 235,22"/>
+          <polygon fill="rgba(0,0,0,0.18)" points="260,2 290,28 275,28"/>
+          <polygon fill="rgba(0,0,0,0.18)" points="298,0 324,20 311,20"/>
+          <polygon fill="rgba(0,0,0,0.18)" points="334,2 362,26 348,26"/>
           <!-- Snow caps -->
-          <polygon fill="rgba(238,248,255,0.88)" points="202,14 216,0 230,14"/>
-          <polygon fill="rgba(238,248,255,0.88)" points="242,18 254,0 266,18"/>
-          <polygon fill="rgba(238,248,255,0.88)" points="282,13 292,0 302,13"/>
-          <polygon fill="rgba(238,248,255,0.82)" points="314,17 326,0 338,17"/>
+          <polygon fill="rgba(238,248,255,0.90)" points="205,17 222,0 239,17"/>
+          <polygon fill="rgba(238,248,255,0.88)" points="246,20 260,2 274,20"/>
+          <polygon fill="rgba(238,248,255,0.88)" points="285,14 298,0 311,14"/>
+          <polygon fill="rgba(238,248,255,0.84)" points="320,18 334,2 348,18"/>
 
-          <!-- Forest 1 (center-north) -->
-          <circle cx="378" cy="94" r="17" fill="#285e1e" opacity="0.78"/>
-          <circle cx="398" cy="86" r="14" fill="#306626" opacity="0.72"/>
-          <circle cx="387" cy="74" r="12" fill="#285e1e" opacity="0.68"/>
-          <circle cx="360" cy="82" r="11" fill="#306626" opacity="0.72"/>
-          <rect x="376" y="110" width="4" height="7" fill="#5a3a18" opacity="0.5"/>
+          <!-- ── Forests ── -->
+          <!-- Forest cluster 1 (center-north valley) -->
+          <circle cx="376" cy="96" r="18" fill="#225818" opacity="0.80"/>
+          <circle cx="396" cy="88" r="15" fill="#2a6220" opacity="0.74"/>
+          <circle cx="386" cy="76" r="13" fill="#225818" opacity="0.70"/>
+          <circle cx="358" cy="84" r="12" fill="#2a6220" opacity="0.74"/>
+          <circle cx="408" cy="100" r="11" fill="#1e5016" opacity="0.66"/>
+          <rect x="374" y="112" width="4" height="8" fill="#5a3820" opacity="0.45"/>
+          <!-- Forest cluster 2 (east highlands) -->
+          <circle cx="590" cy="184" r="15" fill="#225818" opacity="0.72"/>
+          <circle cx="608" cy="176" r="12" fill="#2a6220" opacity="0.66"/>
+          <circle cx="598" cy="165" r="11" fill="#225818" opacity="0.63"/>
+          <circle cx="574" cy="192" r="10" fill="#2a6220" opacity="0.60"/>
+          <!-- Forest cluster 3 (south-center) -->
+          <circle cx="280" cy="204" r="12" fill="#225818" opacity="0.60"/>
+          <circle cx="296" cy="196" r="10" fill="#2a6220" opacity="0.56"/>
+          <circle cx="264" cy="212" r="9"  fill="#225818" opacity="0.54"/>
 
-          <!-- Forest 2 (east coast) -->
-          <circle cx="592" cy="182" r="14" fill="#285e1e" opacity="0.7"/>
-          <circle cx="610" cy="174" r="11" fill="#306626" opacity="0.64"/>
-          <circle cx="600" cy="163" r="10" fill="#285e1e" opacity="0.62"/>
+          <!-- ── Rocks & coastal detail ── -->
+          <ellipse cx="36" cy="288" rx="22" ry="11" fill="#3a3a2a" opacity="0.40"/>
+          <ellipse cx="20" cy="295" rx="12" ry="6"  fill="#2e2e20" opacity="0.35"/>
+          <ellipse cx="155" cy="368" rx="16" ry="8" fill="#3a3a2a" opacity="0.36"/>
 
-          <!-- Coastal rocks -->
-          <ellipse cx="38" cy="285" rx="20" ry="10" fill="#3e3e2e" opacity="0.42"/>
-          <ellipse cx="158" cy="365" rx="14" ry="7" fill="#3e3e2e" opacity="0.38"/>
+          <!-- ── Town district shading ── -->
+          <!-- Residential block hint -->
+          <rect x="136" y="130" width="28" height="22" rx="3" fill="#4a5a38" opacity="0.22"/>
+          <!-- Market district hint -->
+          <rect x="430" y="74" width="40" height="26" rx="3" fill="#4a5a38" opacity="0.18"/>
+          <!-- Harbor district -->
+          <rect x="280" y="304" width="50" height="28" rx="3" fill="#3a4a30" opacity="0.18"/>
 
-          <!-- Ocean depth labels (nautical) -->
-          <text x="636" y="360" fill="rgba(160,220,255,0.2)" font-size="10" text-anchor="middle" font-style="italic">深海</text>
-          <text x="40" y="398" fill="rgba(160,220,255,0.18)" font-size="9" text-anchor="middle">～</text>
-          <text x="30" y="355" fill="rgba(160,220,255,0.18)" font-size="9" text-anchor="middle">～</text>
+          <!-- ── Nautical labels ── -->
+          <text x="620" y="375" fill="rgba(140,210,255,0.22)" font-size="11" text-anchor="middle" font-style="italic" letter-spacing="2">深  海</text>
+          <text x="640" y="395" fill="rgba(140,210,255,0.14)" font-size="9"  text-anchor="middle" font-style="italic">～ ～ ～</text>
+          <text x="38"  cy="398" fill="rgba(140,210,255,0.18)" font-size="9" text-anchor="middle">～</text>
 
-          <!-- Compass rose -->
-          <g transform="translate(658,388)" opacity="0.38">
-            <circle r="14" fill="rgba(255,255,255,0.04)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
-            <polygon points="0,-12 2.5,-4 0,-6 -2.5,-4" fill="rgba(255,90,90,0.85)"/>
-            <polygon points="0,12 2.5,4 0,6 -2.5,4" fill="rgba(255,255,255,0.65)"/>
-            <polygon points="-12,0 -4,-2.5 -6,0 -4,2.5" fill="rgba(255,255,255,0.65)"/>
-            <polygon points="12,0 4,-2.5 6,0 4,2.5" fill="rgba(255,255,255,0.65)"/>
-            <text x="0" y="-17" text-anchor="middle" fill="rgba(255,255,255,0.65)" font-size="8">N</text>
+          <!-- ── Compass rose ── -->
+          <g transform="translate(656,386)" opacity="0.45">
+            <circle r="15" fill="rgba(255,255,255,0.04)" stroke="rgba(200,220,240,0.35)" stroke-width="1.2"/>
+            <polygon points="0,-13 3,-5 0,-7 -3,-5" fill="rgba(255,80,80,0.88)"/>
+            <polygon points="0,13 3,5 0,7 -3,5"   fill="rgba(220,230,240,0.72)"/>
+            <polygon points="-13,0 -5,-3 -7,0 -5,3" fill="rgba(220,230,240,0.72)"/>
+            <polygon points="13,0 5,-3 7,0 5,3"    fill="rgba(220,230,240,0.72)"/>
+            <text x="0" y="-18" text-anchor="middle" fill="rgba(220,230,240,0.72)" font-size="8" font-weight="600">N</text>
           </g>
         </svg>
 

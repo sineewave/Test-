@@ -125,6 +125,17 @@ const FISHING_ZONES = [
   { id:'tropical', name:'热带海域', sub:'敬请期待',         icon:'🐠', unlockScore:9999, locked:true,  spawnFactor:1.0,  bgTop:'#062030', bgMid:'#0a5040', fishPool:[] },
 ];
 
+/* Zone positions on the water map (% of 700×420 container) — non-overlapping */
+const ZONE_MAP_POS = {
+  river:    {x:4,  y:20, w:20, h:28},
+  coastal:  {x:66, y:10, w:24, h:22},
+  ocean:    {x:40, y:56, w:26, h:30},
+  polar:    {x:72, y:44, w:18, h:22},
+  mangrove: {x:2,  y:60, w:16, h:26},
+  tropical: {x:38, y:4,  w:18, h:18},
+  deep:     {x:30, y:34, w:14, h:16},
+};
+
 /* ============================================
    SHOP ITEMS  (商场)
    ============================================ */
@@ -1337,10 +1348,12 @@ const UIManager = {
       const tankBtn=f.def.tankable
         ?`<button class="btn-small" onclick="Game.toTank(${i})">放入鱼缸</button>`
         :`<span class="income-hint">普通鱼·仅可出售</span>`;
+      const vl=f.colorVariant&&f.colorVariant!=='normal'
+        ?`<span class="variant-badge variant-${f.colorVariant}">${COLOR_VARIANT_LABELS[f.colorVariant]||f.colorVariant}</span>`:'';
       return `<div class="basket-fish">
         <div class="fish-icon" style="box-shadow:0 0 10px ${f.def.glow}">${this._fishThumb(f.type)}</div>
         <div class="fish-info">
-          <div class="fish-name">${f.def.name}<span class="fish-age-badge ${stage.badgeClass}">${stage.label}</span></div>
+          <div class="fish-name">${f.def.name}${vl}<span class="fish-age-badge ${stage.badgeClass}">${stage.label}</span></div>
           <div class="fish-rarity" style="color:${RARITY_COLORS[f.def.rarity]}">● ${f.def.rarity}</div>
           <div class="fish-sell-price">售价 ${price}🪙</div>
         </div>
@@ -1577,44 +1590,38 @@ const UIManager = {
 
   _refreshZoneView(gs){
     const map=document.getElementById('zone-water-map'); if(!map)return;
-    const ZONE_POS={
-      river:    {x:12,y:25,w:26,h:32},
-      coastal:  {x:60,y:16,w:25,h:24},
-      ocean:    {x:42,y:56,w:28,h:26},
-      polar:    {x:74,y:44,w:20,h:20},
-      mangrove: {x:10,y:62,w:18,h:22},
-      tropical: {x:76,y:12,w:18,h:18},
-      deep:     {x:45,y:32,w:12,h:16},
-    };
     const ZONE_THEMES={
-      river:   {bg:'linear-gradient(135deg,#1e6b30 0%,#0e3018 100%)',border:'#38d47a',glow:'rgba(56,212,122,0.45)',icon:'🌿'},
-      coastal: {bg:'linear-gradient(135deg,#1a5c7a 0%,#0d3050 100%)',border:'#4ab8e8',glow:'rgba(74,184,232,0.45)',icon:'🏖️'},
-      ocean:   {bg:'linear-gradient(135deg,#0c1e50 0%,#020814 100%)',border:'#3a8ccf',glow:'rgba(58,140,207,0.55)',icon:'🌊'},
-      polar:   {bg:'linear-gradient(135deg,#1a3558 0%,#0a1828 100%)',border:'#90cef0',glow:'rgba(144,206,240,0.4)',icon:'🧊'},
-      mangrove:{bg:'linear-gradient(135deg,#0a2512 0%,#040d06 100%)',border:'#2ecc71',glow:'rgba(46,204,113,0.3)',icon:'🌴'},
-      tropical:{bg:'linear-gradient(135deg,#063040 0%,#021520 100%)',border:'#1abc9c',glow:'rgba(26,188,156,0.45)',icon:'🐠'},
-      deep:    {bg:'linear-gradient(135deg,#120728 0%,#04020c 100%)',border:'#9b59b6',glow:'rgba(155,89,182,0.4)',icon:'🔦'},
+      river:   {bg:'linear-gradient(150deg,#1e7a34 0%,#0e3a18 60%,#061408 100%)',border:'#3de87a',glow:'rgba(61,232,122,0.5)',icon:'🌿', br:'44% 56% 52% 48% / 50% 44% 56% 50%'},
+      coastal: {bg:'linear-gradient(150deg,#1e6e8a 0%,#0d3e60 60%,#041828 100%)',border:'#4ac8f0',glow:'rgba(74,200,240,0.5)',icon:'🏖️', br:'48% 52% 46% 54% / 42% 58% 42% 58%'},
+      ocean:   {bg:'linear-gradient(150deg,#0e2460 0%,#040e30 60%,#010510 100%)',border:'#3a9ce0',glow:'rgba(58,156,224,0.6)',icon:'🌊', br:'40% 60% 55% 45% / 52% 48% 52% 48%'},
+      polar:   {bg:'linear-gradient(150deg,#1e3e68 0%,#0e2040 60%,#060c1e 100%)',border:'#a0d8f8',glow:'rgba(160,216,248,0.45)',icon:'🧊', br:'52% 48% 50% 50% / 46% 54% 46% 54%'},
+      mangrove:{bg:'linear-gradient(150deg,#0e3018 0%,#061808 60%,#020804 100%)',border:'#38d068',glow:'rgba(56,208,104,0.35)',icon:'🌴', br:'46% 54% 48% 52% / 54% 46% 54% 46%'},
+      tropical:{bg:'linear-gradient(150deg,#0e3840 0%,#041e28 60%,#021018 100%)',border:'#22d4b0',glow:'rgba(34,212,176,0.5)',icon:'🐠', br:'50% 50% 54% 46% / 48% 52% 48% 52%'},
+      deep:    {bg:'linear-gradient(150deg,#180a38 0%,#0a0420 60%,#04020e 100%)',border:'#b060e8',glow:'rgba(176,96,232,0.45)',icon:'🔦', br:'48% 52% 46% 54% / 50% 50% 52% 48%'},
     };
-    map.innerHTML=FISHING_ZONES.map(z=>{
-      const pos=ZONE_POS[z.id]; const th=ZONE_THEMES[z.id]; if(!pos||!th)return'';
+    let html=FISHING_ZONES.map(z=>{
+      const pos=ZONE_MAP_POS[z.id]; const th=ZONE_THEMES[z.id]; if(!pos||!th)return'';
       const comingSoon=z.locked;
       const unlocked=!comingSoon&&gs.unlockedZones.includes(z.id);
       const isCurrent=unlocked&&z.id===gs.currentZone;
       const onclick=unlocked?`onclick="Game.goToZone('${z.id}')"`
         :!comingSoon?`onclick="Game.notify('需要 ${z.unlockScore} 探索分解锁','warning')"`:'' ;
-      const borderCol=(comingSoon||!unlocked)?'rgba(80,80,80,0.25)':th.border;
-      const glowVal=isCurrent?`0 0 22px ${th.glow},0 0 40px ${th.glow}`:`0 0 8px rgba(0,0,0,0.5)`;
-      const fishDots=unlocked&&z.fishPool.length
-        ?z.fishPool.slice(0,5).map(id=>FISH_TYPES[id]).filter(Boolean)
-          .map(d=>`<span style="color:${RARITY_COLORS[d.rarity]};font-size:7px;opacity:0.85" title="${d.name}">●</span>`).join(''):'';
-      return `<div class="zone-blob${isCurrent?' zone-blob-current':''}${!unlocked?' zone-blob-locked':''}" style="left:${pos.x}%;top:${pos.y}%;width:${pos.w}%;height:${pos.h}%;background:${th.bg};border-color:${borderCol};box-shadow:${glowVal}" ${onclick}>
-        ${isCurrent?'<div class="zone-boat">⛵</div>':''}
+      const borderCol=(comingSoon||!unlocked)?'rgba(70,70,70,0.2)':th.border;
+      const glowVal=unlocked&&!comingSoon?`0 0 12px ${th.glow},0 0 24px ${th.glow}`:'none';
+      const fishTags=unlocked&&z.fishPool.length
+        ?z.fishPool.slice(0,4).map(id=>FISH_TYPES[id]).filter(Boolean)
+          .map(d=>`<span class="zbfish" style="color:${RARITY_COLORS[d.rarity]}" title="${d.name}">●</span>`).join(''):'';
+      return `<div class="zone-blob${isCurrent?' zone-blob-current':''}${!unlocked?' zone-blob-locked':''}" style="left:${pos.x}%;top:${pos.y}%;width:${pos.w}%;height:${pos.h}%;background:${th.bg};border-color:${borderCol};box-shadow:${glowVal};border-radius:${th.br}" ${onclick}>
         <div class="zone-blob-icon">${th.icon}</div>
         <div class="zone-blob-name">${z.name}</div>
-        <div class="zone-blob-sub">${comingSoon?'即将开放':!unlocked?`🔒 ${z.unlockScore}分`:z.sub}</div>
-        ${fishDots?`<div class="zone-blob-fish">${fishDots}</div>`:''}
+        <div class="zone-blob-sub">${comingSoon?'即将开放':!unlocked?`🔒 ${z.unlockScore}`:z.sub}</div>
+        ${fishTags?`<div class="zone-blob-fish">${fishTags}</div>`:''}
       </div>`;
     }).join('');
+    // Global sailing boat positioned at current zone
+    const curPos=ZONE_MAP_POS[gs.currentZone];
+    if(curPos) html+=`<div id="zone-boat-global" style="left:${curPos.x+curPos.w/2}%;top:${curPos.y+curPos.h/2}%">⛵</div>`;
+    map.innerHTML=html;
   },
 
   // ── Shop scene ────────────────────────────────────────────
@@ -2151,9 +2158,17 @@ const Game = {
 
   goToZone(zoneId){
     if(!this.state.unlockedZones.includes(zoneId)){this.notify('该区域尚未解锁','warning');return;}
+    // Animate boat toward target zone then switch
+    const targetPos=ZONE_MAP_POS[zoneId];
+    const boat=document.getElementById('zone-boat-global');
+    if(boat&&targetPos){
+      boat.style.transition='left 0.65s cubic-bezier(.4,0,.2,1),top 0.55s cubic-bezier(.4,0,.2,1)';
+      boat.style.left=`${targetPos.x+targetPos.w/2}%`;
+      boat.style.top=`${targetPos.y+targetPos.h/2}%`;
+    }
     this.state.currentZone=zoneId;
     AudioManager.sfxButton();
-    this.switchScene('fishing');
+    setTimeout(()=>this.switchScene('fishing'), boat&&targetPos ? 680 : 0);
   },
 
   buyFish(typeId){
