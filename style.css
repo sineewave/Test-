@@ -1653,6 +1653,14 @@ html, body {
   background: rgba(0,0,0,0.25);
 }
 
+.gender-badge {
+  font-size: 10px; font-weight: 700;
+  padding: 0 3px; border-radius: 3px;
+  margin-left: 2px; vertical-align: middle;
+}
+.gender-badge.gender-M { color: #74c0fc; }
+.gender-badge.gender-F { color: #ff9acc; }
+
 .npc-portrait {
   width: 80px; height: 110px;
   object-fit: contain; object-position: bottom;
