@@ -25,6 +25,16 @@ const ASSETS = {
     fish_18: 'assets/images/fish/fish_18.png',  // 花罗汉
     fish_19: 'assets/images/fish/fish_19.png',  // 红龙鱼
     fish_20: 'assets/images/fish/fish_20.png',  // 翻车鱼（传说）
+    fish_21: 'assets/images/fish/fish_21.png',  // 金枪鱼
+    fish_22: 'assets/images/fish/fish_22.png',  // 蝠鲼
+    fish_23: 'assets/images/fish/fish_23.png',  // 海参
+    fish_24: 'assets/images/fish/fish_24.png',  // 草海马
+    fish_25: 'assets/images/fish/fish_25.png',  // 鳕鱼
+    fish_26: 'assets/images/fish/fish_26.png',  // 比目鱼
+    fish_27: 'assets/images/fish/fish_27.png',  // 深海鮟鱇
+    fish_28: 'assets/images/fish/fish_28.png',  // 弓箭鱼
+    fish_29: 'assets/images/fish/fish_29.png',  // 鲑鱼
+    fish_30: 'assets/images/fish/fish_30.png',  // 旗鱼
   },
   backgrounds: {
     tank_bg_1:      'tankbg01.png',
@@ -118,6 +128,17 @@ const FISH_TYPES = {
   // ── 传说 (legendary) ── 繁育专属
   12: { id:12, name:'幻彩鱼',   rarity:'legendary', desc:'传说品种，只能通过繁育获得',           catchRate:0,    size:{w:95, h:92},  tankable:true,  basePrice:200, body:'#06d6a0', fin:'#118ab2', eye:'#ffd166', glow:'rgba(6,214,160,0.75)',  speed:1.2, shape:'disc',      catchable:false },
   20: { id:20, name:'翻车鱼',   rarity:'legendary', desc:'神秘巨圆，只能通过繁育获得',           catchRate:0,    size:{w:110,h:110}, tankable:true,  basePrice:500, body:'#6e8ea8', fin:'#b0c4d8', eye:'#2c3e50', glow:'rgba(110,142,168,0.7)', speed:0.6, shape:'mola',      catchable:false },
+  // ── 新增鱼种 ──
+  21: { id:21, name:'金枪鱼',   rarity:'rare',      desc:'大洋高速掠食者，肉质鲜美',             catchRate:0.025, size:{w:130,h:50}, tankable:false, basePrice:110, body:'#2c4a7a', fin:'#c8d8e8', eye:'#aac8e8', glow:'rgba(44,74,122,0.65)',  speed:2.2, shape:'torpedo',  catchable:true  },
+  22: { id:22, name:'蝠鲼',     rarity:'rare',      desc:'海洋中的巨型滑翔机，温柔的庞然大物',   catchRate:0.02,  size:{w:160,h:70}, tankable:false, basePrice:130, body:'#1e2e3e', fin:'#e0e0e0', eye:'#888',    glow:'rgba(30,46,62,0.7)',    speed:0.7, shape:'ray',      catchable:true  },
+  23: { id:23, name:'海参',     rarity:'uncommon',  desc:'深海清道夫，药用价值极高',             catchRate:0.08,  size:{w:75,h:28},  tankable:false, basePrice:28,  body:'#6a4020', fin:'#9a6a3a', eye:'#3a2010', glow:'rgba(106,64,32,0.4)',   speed:0.3, shape:'slug',     catchable:true  },
+  24: { id:24, name:'草海马',   rarity:'rare',      desc:'世界上唯一雄性生育的鱼，如海草伪装',   catchRate:0.03,  size:{w:38,h:88},  tankable:true,  basePrice:95,  body:'#5a8a2a', fin:'#8aca40', eye:'#1a1a1a', glow:'rgba(90,138,42,0.6)',   speed:0.4, shape:'seahorse', catchable:true  },
+  25: { id:25, name:'鳕鱼',     rarity:'common',    desc:'北极冷水区最常见的食用鱼，下颌有须',   catchRate:1.2,   size:{w:95,h:46},  tankable:false, basePrice:4,   body:'#8a7a5a', fin:'#6a5a3a', eye:'#333',    glow:'rgba(138,122,90,0.35)', speed:1.1, shape:'koi',      catchable:true  },
+  26: { id:26, name:'比目鱼',   rarity:'uncommon',  desc:'两眼长在同侧，底栖伏击高手',           catchRate:0.15,  size:{w:100,h:58}, tankable:false, basePrice:22,  body:'#9a8a62', fin:'#7a6a42', eye:'#5a4a28', glow:'rgba(154,138,98,0.4)',  speed:0.8, shape:'flat',     catchable:true  },
+  27: { id:27, name:'深海鮟鱇', rarity:'rare',      desc:'用生物光诱惑猎物，深渊中的渔翁',       catchRate:0.025, size:{w:88,h:82},  tankable:true,  basePrice:98,  body:'#140810', fin:'#2e1020', eye:'#00ff80', glow:'rgba(0,255,128,0.7)',   speed:0.5, shape:'disc',     catchable:true  },
+  28: { id:28, name:'弓箭鱼',   rarity:'uncommon',  desc:'能用水柱射击猎物，红树林的神射手',     catchRate:0.18,  size:{w:76,h:40},  tankable:true,  basePrice:24,  body:'#c8c060', fin:'#1a1a10', eye:'#333',    glow:'rgba(200,192,96,0.45)', speed:1.5, shape:'oval',     catchable:true  },
+  29: { id:29, name:'鲑鱼',     rarity:'uncommon',  desc:'洄游勇士，逆流而上完成使命',           catchRate:0.12,  size:{w:112,h:46}, tankable:false, basePrice:20,  body:'#c87858', fin:'#7a4030', eye:'#333',    glow:'rgba(200,120,88,0.45)', speed:1.4, shape:'torpedo',  catchable:true  },
+  30: { id:30, name:'旗鱼',     rarity:'rare',      desc:'海中最快的鱼，背鳍如帆般高耸',         catchRate:0.022, size:{w:155,h:58}, tankable:false, basePrice:115, body:'#1a3a6a', fin:'#3a80c0', eye:'#a0c8e8', glow:'rgba(26,58,106,0.65)',  speed:2.5, shape:'arowana',  catchable:true  },
 };
 
 const RARITY_COLORS = { common:'#95d5b2', uncommon:'#74c0fc', rare:'#da77f2', legendary:'#ffd43b' };
@@ -137,13 +158,13 @@ const BREED_CHART = {
    FISHING ZONES  (捕鱼区域)
    ============================================ */
 const FISHING_ZONES = [
-  { id:'river',    name:'河川',     sub:'淡水鱼的家园',       icon:'🌿', unlockScore:0,    locked:false, spawnFactor:0.8,  bgTop:'#0e2818', bgMid:'#1a5c30', fishPool:[1,7,9,13,14,15] },
-  { id:'coastal',  name:'浅海滩涂', sub:'小海鱼与珊瑚鱼',     icon:'🏖️', unlockScore:200,  locked:false, spawnFactor:1.0,  bgTop:'#0b2e44', bgMid:'#1a6a8a', fishPool:[2,3,4,5,6,16,17] },
-  { id:'mangrove', name:'红树林',   sub:'热带丛林的秘境',     icon:'🌴', unlockScore:600,  locked:false, spawnFactor:1.1,  bgTop:'#0a1808', bgMid:'#1a4a20', fishPool:[9,16,17,19,6,8] },
-  { id:'ocean',    name:'开放海洋', sub:'深海大鱼的领域',     icon:'🌊', unlockScore:800,  locked:false, spawnFactor:1.45, bgTop:'#060e20', bgMid:'#0a3060', fishPool:[8,10,11,18,19] },
-  { id:'tropical', name:'热带海域', sub:'珊瑚礁中的宝藏',     icon:'🐠', unlockScore:1200, locked:false, spawnFactor:1.3,  bgTop:'#051520', bgMid:'#0a5040', fishPool:[2,4,5,6,8,17,18] },
-  { id:'polar',    name:'极地冰川', sub:'冰封之下的猎物',     icon:'🧊', unlockScore:1800, locked:false, spawnFactor:1.6,  bgTop:'#051525', bgMid:'#1a4060', fishPool:[3,10,11,18,19] },
-  { id:'deep',     name:'深海',     sub:'黑暗深渊，顶级猎场', icon:'🔦', unlockScore:2500, locked:false, spawnFactor:2.0,  bgTop:'#010206', bgMid:'#020818', fishPool:[8,9,10,11,18,19] },
+  { id:'river',    name:'河川',     sub:'淡水鱼的家园',           icon:'🌿', unlockScore:0,    locked:false, spawnFactor:0.8,  bgTop:'#0e2818', bgMid:'#1a5c30', fishPool:[1,7,8,9,13,14,15,19] },
+  { id:'coastal',  name:'浅海滩涂', sub:'浅礁与珊瑚的乐园',       icon:'🏖️', unlockScore:200,  locked:false, spawnFactor:1.0,  bgTop:'#0b2e44', bgMid:'#1a6a8a', fishPool:[2,3,4,6,24,25,26] },
+  { id:'mangrove', name:'红树林',   sub:'热带丛林的秘境',         icon:'🌴', unlockScore:600,  locked:false, spawnFactor:1.1,  bgTop:'#0a1808', bgMid:'#1a4a20', fishPool:[9,13,16,17,19,28] },
+  { id:'ocean',    name:'开放海洋', sub:'大洋深处的猎场',         icon:'🌊', unlockScore:800,  locked:false, spawnFactor:1.45, bgTop:'#060e20', bgMid:'#0a3060', fishPool:[3,11,21,29,30] },
+  { id:'tropical', name:'热带海域', sub:'珊瑚礁中的七彩宝藏',     icon:'🐠', unlockScore:1200, locked:false, spawnFactor:1.3,  bgTop:'#051520', bgMid:'#0a5040', fishPool:[2,4,5,6,18,22,24] },
+  { id:'polar',    name:'极地冰川', sub:'冰封之下的冷水精灵',     icon:'🧊', unlockScore:1800, locked:false, spawnFactor:1.6,  bgTop:'#051525', bgMid:'#1a4060', fishPool:[25,26,29] },
+  { id:'deep',     name:'深海',     sub:'黑暗深渊，顶级猎场',     icon:'🔦', unlockScore:2500, locked:false, spawnFactor:2.0,  bgTop:'#010206', bgMid:'#020818', fishPool:[10,21,23,27,30] },
 ];
 
 /* Zone positions on the water map (% of 700×420 container) — non-overlapping */
@@ -674,11 +695,74 @@ function _shapeMola(ctx, def, w, h, fish) {
   _noglow(ctx); _eye(ctx, r*0.5, wy-r*0.16, h*0.085, def.eye);
 }
 
+/* 13. ray — 蝠鲼：宽扁菱形双翼，细长尾 */
+function _shapeRay(ctx, def, w, h, fish) {
+  const wy=fish.wobble*3, bw=w*0.52, bh=h*0.5;
+  _glow(ctx, def, fish.glowPulse);
+  // 翼身
+  ctx.beginPath();
+  ctx.moveTo(bw*0.9, wy);
+  ctx.bezierCurveTo(bw*0.5, wy-bh, -bw*0.7, wy-bh*0.6, -bw*0.7, wy);
+  ctx.bezierCurveTo(-bw*0.7, wy+bh*0.6, bw*0.5, wy+bh, bw*0.9, wy);
+  ctx.fillStyle=def.body; ctx.fill();
+  // 腹部浅色
+  ctx.beginPath(); ctx.ellipse(0, wy, bw*0.35, bh*0.35, 0, 0, Math.PI*2);
+  ctx.fillStyle=def.fin; ctx.globalAlpha=0.35; ctx.fill(); ctx.globalAlpha=1;
+  // 尾
+  ctx.beginPath();
+  ctx.moveTo(-bw*0.7, wy-h*0.06); ctx.lineTo(-bw*1.08, wy); ctx.lineTo(-bw*0.7, wy+h*0.06);
+  ctx.fillStyle=def.body; ctx.fill();
+  _noglow(ctx); _eye(ctx, bw*0.55, wy-bh*0.18, h*0.07, def.eye);
+}
+
+/* 14. slug — 海参：厚实圆柱体，两端圆钝 */
+function _shapeSlug(ctx, def, w, h, fish) {
+  const wy=fish.wobble*1.5, bw=w*0.52, bh=h*0.55;
+  _glow(ctx, def, fish.glowPulse);
+  ctx.beginPath(); ctx.ellipse(0, wy, bw/2, bh/2, 0, 0, Math.PI*2);
+  ctx.fillStyle=def.body; ctx.fill();
+  // 背部疣突
+  for(let i=0;i<5;i++){
+    const px=-bw*0.35+i*bw*0.17, py=wy-bh*0.42;
+    ctx.beginPath(); ctx.ellipse(px, py, bw*0.05, bh*0.1, 0, 0, Math.PI*2);
+    ctx.fillStyle=def.fin; ctx.globalAlpha=0.65; ctx.fill();
+  }
+  ctx.globalAlpha=1; _noglow(ctx);
+}
+
+/* 15. seahorse — 草海马：S形身体，垂直姿态，管状吻 */
+function _shapeSeahorse(ctx, def, w, h, fish) {
+  const wy=0, bw=w*0.55, bh=h*0.5, wob=fish.wobble*4;
+  _glow(ctx, def, fish.glowPulse);
+  // 头部
+  ctx.beginPath(); ctx.ellipse(bw*0.15, -bh*0.7+wy, bw*0.38, bh*0.28, -0.3, 0, Math.PI*2);
+  ctx.fillStyle=def.body; ctx.fill();
+  // 吻管
+  ctx.beginPath();
+  ctx.moveTo(bw*0.28, -bh*0.82+wy); ctx.lineTo(bw*0.72, -bh*0.9+wy);
+  ctx.lineTo(bw*0.72, -bh*0.76+wy); ctx.lineTo(bw*0.28, -bh*0.72+wy);
+  ctx.fillStyle=def.body; ctx.fill();
+  // 躯干
+  ctx.beginPath();
+  ctx.moveTo(-bw*0.28, -bh*0.3+wy);
+  ctx.bezierCurveTo(-bw*0.55, bh*0.1+wy+wob, bw*0.55, bh*0.15+wy+wob, bw*0.28, bh*0.4+wy);
+  ctx.bezierCurveTo(bw*0.5, bh*0.48+wy, bw*0.42, bh*0.58+wy, 0, bh*0.52+wy);
+  ctx.bezierCurveTo(-bw*0.48, bh*0.46+wy, -bw*0.5, bh*0.18+wy, -bw*0.28, -bh*0.3+wy);
+  ctx.fillStyle=def.body; ctx.fill();
+  // 背鳍
+  ctx.beginPath();
+  ctx.moveTo(-bw*0.12, -bh*0.1+wy);
+  ctx.bezierCurveTo(-bw*0.42, -bh*0.28+wy, -bw*0.5, -bh*0.18+wy, -bw*0.32, -bh*0.05+wy);
+  ctx.fillStyle=def.fin; ctx.globalAlpha=0.7; ctx.fill(); ctx.globalAlpha=1;
+  _noglow(ctx); _eye(ctx, bw*0.18, -bh*0.76+wy, h*0.055, def.eye);
+}
+
 const FISH_SHAPES = {
   round: _shapeRound, oval: _shapeOval, flat: _shapeFlat,
   tall: _shapeTall, disc: _shapeDisc, betta: _shapeBetta,
   butterfly: _shapeButterfly, koi: _shapeKoi, eel: _shapeEel, torpedo: _shapeTorpedo,
   parrot: _shapeParrot, arowana: _shapeArowana, mola: _shapeMola,
+  ray: _shapeRay, slug: _shapeSlug, seahorse: _shapeSeahorse,
 };
 
 /* ============================================
