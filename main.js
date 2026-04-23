@@ -1410,7 +1410,7 @@ const UIManager = {
         if(!avail) return `<span class="vdot vdot-na" title="${COLOR_VARIANT_LABELS[v]||v}"></span>`;
         return `<span class="vdot ${lit?'vdot-lit':'vdot-dim'}" style="${lit?`background:${col};box-shadow:0 0 5px ${col}`:''}" title="${COLOR_VARIANT_LABELS[v]||v}"></span>`;
       }).join('');
-      html+=`<div class="codex-species-card ${got?'':'card-locked'} ${isComplete?'card-complete':''}">
+      html+=`<div class="codex-species-card ${got?'':'card-locked'} ${isComplete?'card-complete':''}" ${got?`onclick="UIManager._codexDetail(${id})"`:''}>
         ${isComplete?'<div class="species-complete-badge">✦ 全收集</div>':''}
         <div class="codex-species-thumb">${got?this._fishThumb(id):'<span class="species-silhouette">?</span>'}</div>
         <div class="codex-species-name" style="${got?`color:${RARITY_COLORS[def.rarity]}`:'color:#444'}">${got?def.name:'???'}</div>
@@ -1419,6 +1419,63 @@ const UIManager = {
       </div>`;
     }
     el.innerHTML=html+'</div>';
+  },
+  _codexDetail(typeId){
+    const gs=Game.state; if(!gs)return;
+    const def=FISH_TYPES[typeId]; if(!def)return;
+    const el=this._c('codex');
+    const cv=gs.collectionVariants||{};
+    const cs=gs.completedSpecies||{};
+    const isComplete=!!cs[typeId];
+    const available=getVariantsForRarity(def.rarity);
+
+    const variantPanels=Object.keys(_CV_WEIGHTS).map(v=>{
+      const lit=!!cv[`${typeId}_${v}`];
+      const avail=available.includes(v);
+      const col=VARIANT_DOT_COLORS[v]||'#888';
+      const label=COLOR_VARIANT_LABELS[v]||v;
+      if(!avail) return `<div class="variant-panel variant-na"><div class="vp-dot" style="background:#222;border:1px dashed #333"></div><div class="vp-label" style="color:#333">${label}</div></div>`;
+      return `<div class="variant-panel ${lit?'variant-found':'variant-missing'}">
+        <div class="vp-preview ${lit?'':'vp-silhouette'}" style="${lit?`box-shadow:0 0 8px ${col}`:''}">
+          <canvas id="cdx-fish-${typeId}-${v}" width="60" height="48"></canvas>
+          ${!lit?'<div class="vp-fog"></div>':''}
+        </div>
+        <div class="vp-dot" style="background:${lit?col:'#1a1a1a'};border:1px solid ${lit?col:'#333'};${lit?`box-shadow:0 0 4px ${col}`:''}"></div>
+        <div class="vp-label" style="color:${lit?col:'#444'}">${label}</div>
+        ${lit?'':`<div class="vp-unknown">?</div>`}
+      </div>`;
+    }).join('');
+
+    el.innerHTML=`<div class="codex-detail">
+      <button class="codex-back-btn" onclick="UIManager.refresh('codex')">← 返回</button>
+      <div class="codex-detail-header">
+        <div class="codex-detail-thumb">${this._fishThumb(typeId)}</div>
+        <div class="codex-detail-info">
+          <div class="codex-detail-name" style="color:${RARITY_COLORS[def.rarity]}">${def.name}</div>
+          <div class="codex-detail-rarity">● ${def.rarity}</div>
+          <div class="codex-detail-desc">${def.desc}</div>
+          ${isComplete?'<div class="codex-detail-badge">✦ 全收集完成</div>':''}
+        </div>
+      </div>
+      <div class="codex-detail-subtitle">花纹收集 <span style="color:var(--accent-cyan)">${available.filter(v=>cv[`${typeId}_${v}`]).length}/${available.length}</span></div>
+      <div class="codex-variant-grid">${variantPanels}</div>
+    </div>`;
+
+    // Render fish into canvases for found variants
+    requestAnimationFrame(()=>{
+      for(const v of Object.keys(_CV_WEIGHTS)){
+        if(!cv[`${typeId}_${v}`]) continue;
+        const c=document.getElementById(`cdx-fish-${typeId}-${v}`); if(!c)continue;
+        const ctx=c.getContext('2d'), W=c.width, H=c.height;
+        ctx.clearRect(0,0,W,H);
+        const bg=ctx.createRadialGradient(W/2,H*0.4,0,W/2,H/2,W*0.6);
+        bg.addColorStop(0,'rgba(12,30,60,0.92)'); bg.addColorStop(1,'rgba(4,8,24,0.98)');
+        ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
+        const f=new Fish(typeId); f.colorVariant=v; f.birthScale=1; f.age=99999;
+        f.x=W/2; f.y=H/2; f.baseY=H/2; f.wobble=0; f.wobblePhase=0; f.glowPulse=Math.PI;
+        f.facing=1; drawFish(ctx,f,0);
+      }
+    });
   },
   _save(gs){
     const el=this._c('save'), saves=SaveSystem.getAll(); let html='';
@@ -1683,7 +1740,7 @@ const UIManager = {
   // ── Bounty scene ─────────────────────────────────────────
   _renderBounty(gs){
     const board=document.getElementById('bounty-board'); if(!board)return;
-    const orders=_getDailyBounties(gs);
+    const orders=_getBounties(gs);
     const speech=document.getElementById('npc-speech');
     if(speech){
       const complete=orders.filter(o=>o.status==='complete').length;
@@ -1691,12 +1748,26 @@ const UIManager = {
       speech.textContent=claimed===3?'今天的赏金都领完了，明天再来！':
         complete?`已有${complete}个任务完成，快来领奖！`:'今日悬赏已贴出，手脚快点！';
     }
+    // Refresh countdown
+    const timerEl=document.getElementById('bounty-refresh-timer');
+    if(timerEl&&gs.bounties?.refreshAt){
+      const rem=Math.max(0,gs.bounties.refreshAt-Date.now());
+      const h=Math.floor(rem/3600000),m=Math.floor((rem%3600000)/60000),s=Math.floor((rem%60000)/1000);
+      timerEl.textContent=`${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+    }
     board.innerHTML=orders.map((order,i)=>{
       const def=FISH_TYPES[order.fishTypeId];
-      const prog=order.progress||0, total=order.count;
+      const prog=order.progress||0,total=order.count;
       const pct=Math.min(100,Math.round(prog/total*100));
       const isClaimed=order.status==='claimed', isComplete=order.status==='complete';
-      return `<div class="wanted-poster${isClaimed?' poster-claimed':isComplete?' poster-complete':''}">
+      const isAccepted=order.status==='accepted', isAvailable=order.status==='available';
+      const isHard=def.rarity==='rare'||def.rarity==='legendary';
+      let actionHTML;
+      if(isClaimed) actionHTML='<div class="poster-claimed-stamp">已领取</div>';
+      else if(isComplete) actionHTML=`<button class="btn-small poster-claim-btn" onclick="Game.claimBounty(${i})">领取赏金</button>`;
+      else if(isAccepted) actionHTML=`<div class="poster-accepted-tag">执行中</div><button class="btn-tiny poster-cancel-btn" onclick="Game.cancelBounty(${i})">取消</button>`;
+      else actionHTML=`<button class="btn-small poster-accept-btn" onclick="Game.acceptBounty(${i})">接取任务</button>`;
+      return `<div class="wanted-poster${isClaimed?' poster-claimed':isComplete?' poster-complete':isAccepted?' poster-accepted':''}">
         <div class="poster-stamp-area">
           <div class="poster-title">悬 赏 令</div>
           <div class="poster-wanted">WANTED</div>
@@ -1704,14 +1775,12 @@ const UIManager = {
         <div class="poster-portrait">${this._fishThumb(def.id)}</div>
         <div class="poster-fish-name">${def.name}</div>
         <div class="poster-qty">×${total} 条</div>
-        <div class="poster-reward">赏金 ${order.reward}🪙${(def.rarity==='rare'||def.rarity==='legendary')?' +1🐚':''}</div>
+        <div class="poster-reward">赏金 ${order.reward}🪙${isHard?' +1🐚':''}</div>
         <div class="poster-prog">
           <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
           <span class="poster-prog-txt">${prog}/${total}</span>
         </div>
-        ${isClaimed?'<div class="poster-claimed-stamp">已领取</div>':
-          isComplete?`<button class="btn-small poster-claim-btn" onclick="Game.claimBounty(${i})">领取赏金</button>`:
-          '<div class="poster-active-status">进行中…</div>'}
+        ${actionHTML}
       </div>`;
     }).join('');
   },
@@ -1724,6 +1793,12 @@ const UIManager = {
     const h=Math.floor(rem/3600000), m=Math.floor((rem%3600000)/60000), s=Math.floor((rem%60000)/1000);
     const str=`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
     ['shop-timer','aqua-timer'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent=str;});
+    const bt=document.getElementById('bounty-refresh-timer');
+    if(bt&&Game.state?.bounties?.refreshAt){
+      const rem2=Math.max(0,Game.state.bounties.refreshAt-Date.now());
+      const bh=Math.floor(rem2/3600000),bm=Math.floor((rem2%3600000)/60000),bs=Math.floor((rem2%60000)/1000);
+      bt.textContent=`${bh}:${String(bm).padStart(2,'0')}:${String(bs).padStart(2,'0')}`;
+    }
   },
 };
 
@@ -2065,9 +2140,9 @@ const Game = {
   },
 
   _checkBountyProgress(fish){
-    const orders=_getDailyBounties(this.state);
+    const orders=_getBounties(this.state);
     for(const order of orders){
-      if(order.status==='active'&&order.fishTypeId===fish.type){
+      if((order.status==='available'||order.status==='accepted')&&order.fishTypeId===fish.type){
         order.progress=(order.progress||0)+1;
         if(order.progress>=order.count){order.status='complete'; this.notify('📋 悬赏完成！去赏金猎人领奖吧','achievement');}
       }
@@ -2115,7 +2190,7 @@ const Game = {
   },
 
   claimBounty(idx){
-    const orders=_getDailyBounties(this.state);
+    const orders=_getBounties(this.state);
     const order=orders[idx]; if(!order||order.status!=='complete')return;
     this.state.coins+=order.reward; order.status='claimed';
     this.state.score+=Math.ceil(order.reward/10); UIManager.updateCityUI();
@@ -2127,6 +2202,25 @@ const Game = {
     this.notify(`赏金领取！+${order.reward}🪙${pearlBonus?` +${pearlBonus}🐚`:''}  `, 'success');
     UIManager.updateHUD();
     if(UIManager.activeCityPanel==='bounty') UIManager._cityBounty(this.state);
+  },
+
+  acceptBounty(idx){
+    const orders=_getBounties(this.state);
+    const order=orders[idx]; if(!order||order.status!=='available')return;
+    order.status='accepted';
+    AudioManager.sfxButton();
+    this.notify('已接取任务，不会在刷新时被替换','success');
+    UIManager.updateHUD();
+    UIManager._renderBounty(this.state);
+  },
+
+  cancelBounty(idx){
+    const orders=_getBounties(this.state);
+    const order=orders[idx]; if(!order||order.status!=='accepted')return;
+    order.status='available'; order.progress=0;
+    AudioManager.sfxButton();
+    this.notify('已取消任务','info');
+    UIManager._renderBounty(this.state);
   },
 
   breed(){

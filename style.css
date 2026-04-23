@@ -1730,3 +1730,130 @@ html, body {
 }
 
 button.disabled { opacity: 0.38 !important; cursor: not-allowed !important; }
+
+/* ── Zone water map ─────────────────────────────── */
+.zone-water-scene {
+  position:relative; width:100%; height:100%;
+  background: radial-gradient(ellipse at 50% 40%, #061828 0%, #020810 100%);
+  overflow:hidden;
+}
+.zone-water-header {
+  position:absolute; top:0; left:0; right:0; z-index:10;
+  display:flex; align-items:center; gap:10px;
+  padding:8px 12px;
+  background:linear-gradient(to bottom,rgba(2,8,20,0.9),transparent);
+}
+.zone-water-title {
+  font-size:13px; font-weight:700; color:var(--accent-cyan); letter-spacing:2px;
+}
+.zone-water-map {
+  position:absolute; inset:0; overflow:hidden;
+}
+/* Animated water shimmer */
+.zone-water-map::before {
+  content:''; position:absolute; inset:0;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0px, rgba(40,100,160,0.04) 2px,
+    transparent 4px, rgba(40,100,160,0.02) 80px
+  );
+  animation: waterShimmer 6s linear infinite;
+}
+.zone-water-map::after {
+  content:''; position:absolute; inset:0;
+  background: repeating-linear-gradient(
+    170deg,
+    transparent 0px, rgba(20,80,140,0.03) 1px,
+    transparent 3px, transparent 60px
+  );
+  animation: waterShimmer 9s linear infinite reverse;
+}
+@keyframes waterShimmer {
+  0%   { transform: translateX(-2%) translateY(-1%); }
+  100% { transform: translateX(2%)  translateY(1%);  }
+}
+
+.zone-blob {
+  position:absolute;
+  border-radius: 42% 58% 54% 46% / 48% 42% 58% 52%;
+  border:2px solid;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
+  cursor:pointer; transition:all 0.25s; overflow:hidden;
+  backdrop-filter:blur(2px);
+}
+.zone-blob:not(.zone-blob-locked):hover {
+  transform:scale(1.06) translateY(-2px);
+  filter:brightness(1.2);
+}
+.zone-blob.zone-blob-locked {
+  opacity:0.32; cursor:default; filter:grayscale(0.7);
+}
+.zone-blob.zone-blob-current {
+  animation: blobPulse 2.5s ease-in-out infinite;
+}
+@keyframes blobPulse {
+  0%,100% { filter:brightness(1); }
+  50%     { filter:brightness(1.25); }
+}
+.zone-boat {
+  position:absolute; top:-10px; right:4px;
+  font-size:18px; animation:boatRock 3s ease-in-out infinite;
+}
+@keyframes boatRock {
+  0%,100% { transform:rotate(-8deg) translateY(0); }
+  50%     { transform:rotate(6deg) translateY(-3px); }
+}
+.zone-blob-icon { font-size:18px; line-height:1; }
+.zone-blob-name { font-size:10px; font-weight:700; color:#e8f4ff; text-shadow:0 1px 4px rgba(0,0,0,0.8); }
+.zone-blob-sub  { font-size:8px; color:rgba(200,220,240,0.65); text-align:center; padding:0 4px; }
+.zone-blob-fish { display:flex; flex-wrap:wrap; justify-content:center; gap:1px; margin-top:1px; }
+
+/* ── Bounty accept/cancel ────────────────────────── */
+.poster-accepted { border-color:#2ecc71 !important; box-shadow: 3px 4px 0 rgba(0,0,0,0.45), 0 0 8px rgba(46,204,113,0.3) !important; }
+.poster-accepted-tag { font-size:9px;color:#2ecc71;font-weight:700;letter-spacing:1px;margin-bottom:2px; }
+.poster-accept-btn { font-size:9px !important; padding:3px 8px !important; }
+.poster-cancel-btn { font-size:8px !important; padding:2px 6px !important; background:rgba(200,50,50,0.15) !important; border-color:rgba(200,50,50,0.5) !important; color:#e88 !important; }
+.btn-tiny { display:inline-block;padding:2px 6px;border:1px solid var(--border-subtle);border-radius:4px;background:transparent;color:var(--text-dim);font-size:9px;cursor:pointer; }
+
+/* ── Codex detail view ───────────────────────────── */
+.codex-back-btn {
+  background:transparent; border:1px solid var(--border-subtle); color:var(--text-dim);
+  padding:4px 10px; border-radius:6px; font-size:11px; cursor:pointer; margin-bottom:8px;
+}
+.codex-back-btn:hover { background:rgba(79,195,199,0.08); color:var(--accent-cyan); }
+.codex-detail-header {
+  display:flex; gap:12px; align-items:flex-start; margin-bottom:10px;
+  padding:10px; background:rgba(255,255,255,0.03); border-radius:8px;
+  border:1px solid var(--border-subtle);
+}
+.codex-detail-thumb { width:60px; height:50px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.codex-detail-thumb img { width:100%; height:100%; object-fit:contain; }
+.codex-detail-name  { font-size:14px; font-weight:700; }
+.codex-detail-rarity{ font-size:10px; margin:2px 0; }
+.codex-detail-desc  { font-size:10px; color:var(--text-dim); line-height:1.4; }
+.codex-detail-badge { font-size:10px; color:#ffd740; margin-top:4px; }
+.codex-detail-subtitle { font-size:10px; color:var(--text-dim); margin-bottom:6px; letter-spacing:1px; }
+
+.codex-variant-grid {
+  display:grid; grid-template-columns:repeat(3,1fr); gap:6px;
+}
+.variant-panel {
+  display:flex; flex-direction:column; align-items:center; gap:3px;
+  padding:6px 4px; border-radius:8px; border:1px solid var(--border-subtle);
+  background:rgba(255,255,255,0.02);
+}
+.variant-panel.variant-found { border-color:rgba(79,195,199,0.25); }
+.variant-panel.variant-na   { opacity:0.25; }
+.vp-preview {
+  position:relative; width:60px; height:48px;
+  border-radius:6px; overflow:hidden; background:rgba(4,8,24,0.95);
+}
+.vp-preview canvas { position:absolute; inset:0; }
+.vp-silhouette canvas { filter: brightness(0.15) contrast(2); }
+.vp-fog {
+  position:absolute; inset:0; background:rgba(4,8,24,0.65);
+  display:flex; align-items:center; justify-content:center;
+}
+.vp-dot  { width:8px; height:8px; border-radius:50%; }
+.vp-label{ font-size:9px; color:var(--text-dim); }
+.vp-unknown { font-size:16px; color:#222; position:absolute; }
