@@ -29,9 +29,24 @@ const ASSETS = {
   backgrounds: {
     tank_bg_1:      'tankbg01.png',
     tank_overlay_1: 'assets/images/backgrounds/tank_overlay_1.png',
-    fishing_bg_1:   'assets/images/backgrounds/fishing_bg_1.png',
     zone_map_bg:    'assets/images/backgrounds/zone_map_bg.png',
     city_map:       'assets/images/city_map.png',
+    // per-zone fishing backgrounds (drawn behind fish)
+    fishing_bg_river:    'assets/images/fishing/bg_river.png',
+    fishing_bg_coastal:  'assets/images/fishing/bg_coastal.png',
+    fishing_bg_ocean:    'assets/images/fishing/bg_ocean.png',
+    fishing_bg_polar:    'assets/images/fishing/bg_polar.png',
+    fishing_bg_mangrove: 'assets/images/fishing/bg_mangrove.png',
+    fishing_bg_deep:     'assets/images/fishing/bg_deep.png',
+    fishing_bg_tropical: 'assets/images/fishing/bg_tropical.png',
+    // per-zone fishing foregrounds (drawn on top of fish, semi-transparent)
+    fishing_fg_river:    'assets/images/fishing/fg_river.png',
+    fishing_fg_coastal:  'assets/images/fishing/fg_coastal.png',
+    fishing_fg_ocean:    'assets/images/fishing/fg_ocean.png',
+    fishing_fg_polar:    'assets/images/fishing/fg_polar.png',
+    fishing_fg_mangrove: 'assets/images/fishing/fg_mangrove.png',
+    fishing_fg_deep:     'assets/images/fishing/fg_deep.png',
+    fishing_fg_tropical: 'assets/images/fishing/fg_tropical.png',
   },
   npc: {
     captain:    'assets/images/npc/npc_captain.png',
@@ -870,6 +885,7 @@ function preloadAll() {
   Object.values(ASSETS.fish).forEach(loadImg);
   Object.values(ASSETS.backgrounds).forEach(loadImg);
   Object.values(ASSETS.npc).forEach(loadImg);
+
 }
 function imgReady(src) { const i=_imgs[src]; return i&&i.complete&&i.naturalWidth>0; }
 
@@ -1259,11 +1275,13 @@ class FishingScene {
     const ctx=this.ctx, W=this.canvas.width, H=this.canvas.height;
     this.update(dt);
     const _rz=FISHING_ZONES.find(z=>z.id===(this.gs.currentZone||'river'))||FISHING_ZONES[0];
-    const bgSrc=ASSETS.backgrounds.fishing_bg_1;
+    const bgSrc=ASSETS.backgrounds[`fishing_bg_${_rz.id}`];
+    const fgSrc=ASSETS.backgrounds[`fishing_fg_${_rz.id}`];
     if(imgReady(bgSrc)){ctx.drawImage(_imgs[bgSrc],0,0,W,H);}
     else { this._drawZoneBg(ctx,_rz,W,H); }
     for(const f of this.wildFish){if(!f.captured)drawFish(ctx,f,dt);}
     for(const b of this.bubbles)this._drawBubble(ctx,b);
+    if(imgReady(fgSrc)){ctx.globalAlpha=0.82;ctx.drawImage(_imgs[fgSrc],0,0,W,H);ctx.globalAlpha=1;}
     if(this.charging){
       const s=Math.min((Date.now()-this.chargeStart)/1000,3),r=12+s*22,cx=this.chargeX,cy=H-46;
       ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.strokeStyle=`rgba(170,225,255,${0.4+s*0.2})`; ctx.lineWidth=2; ctx.stroke();
