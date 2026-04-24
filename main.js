@@ -189,6 +189,13 @@ const SHOP_ITEMS = [
   { id:'deluxe_tank', name:'豪华鱼缸', icon:'🏠', desc:'鱼缸额外容量+8（只购一次）',           price:800, maxOwn:1 },
 ];
 
+const SHOP_ITEMS_PEARL = [
+  { id:'breed_boost',  name:'繁育催化剂', icon:'⚗️',  desc:'下次繁育时间减半（单次有效）',         price:3,  maxOwn:5 },
+  { id:'lucky_gene',   name:'幸运基因液', icon:'🧬',  desc:'下次繁育突变概率×3（单次有效）',       price:5,  maxOwn:3 },
+  { id:'golden_tank',  name:'黄金鱼缸',   icon:'🏆',  desc:'鱼缸容量永久+10',                       price:25, maxOwn:1 },
+  { id:'skin_slot',    name:'外观皮肤',   icon:'🎨',  desc:'敬请期待',                              price:15, maxOwn:0 },
+];
+
 /* ============================================
    EXPLORATION SYSTEM  (探索等级 & 分数)
    ============================================ */
@@ -260,6 +267,26 @@ function _getDailyAquaStock(gs) {
     return {fishTypeId:def.id, colorVariant:variant};
   });
   gs.aquaStock={date:today, items};
+  return items;
+}
+
+function _getDailyPearlStock(gs) {
+  const today=new Date().toDateString();
+  if(gs.aquaStock?.pearlDate===today) return gs.aquaStock.pearlItems||[];
+  const rng=_seededRand((today+'P').split('').reduce((a,c)=>a*31+c.charCodeAt(0),37));
+  // 1 legendary fish + 1 rare fish with guaranteed fancy variant
+  const legendaries=Object.values(FISH_TYPES).filter(f=>f.rarity==='legendary'&&f.tankable);
+  const rares=Object.values(FISH_TYPES).filter(f=>f.rarity==='rare'&&f.tankable);
+  const fancyVariants=['sparkle','iridescent','gradient','skeleton'];
+  const lIdx=Math.floor(rng()*legendaries.length);
+  const rIdx=Math.floor(rng()*rares.length);
+  const vIdx=Math.floor(rng()*fancyVariants.length);
+  const items=[
+    {fishTypeId:legendaries[lIdx]?.id||12, colorVariant:'iridescent', pricePearl:40},
+    {fishTypeId:rares[rIdx]?.id||8,         colorVariant:fancyVariants[vIdx], pricePearl:12},
+  ].filter(x=>FISH_TYPES[x.fishTypeId]);
+  if(!gs.aquaStock) gs.aquaStock={date:today,items:[]};
+  gs.aquaStock.pearlDate=today; gs.aquaStock.pearlItems=items;
   return items;
 }
 
@@ -1815,9 +1842,24 @@ const UIManager = {
           onclick="Game.buyShopItem('${item.id}')">${full?'已满':canAfford?'购买':'不足'}</button>
       </div>`;
     };
+    const pearlItemHTML=item=>{
+      const owned=gs.inventory[item.id]||0, full=item.maxOwn===0||(item.maxOwn>0&&owned>=item.maxOwn);
+      const canAfford=(gs.pearls||0)>=item.price;
+      const comingSoon=item.maxOwn===0;
+      return `<div class="shelf-item shelf-item-pearl${full?' shelf-full':''}${comingSoon?' shelf-coming':''}">
+        <div class="shelf-item-icon">${item.icon}</div>
+        <div class="shelf-item-name">${item.name}${owned&&!comingSoon?`<span class="owned-tag">×${owned}</span>`:''}</div>
+        <div class="shelf-item-price" style="color:#ffd43b">${item.price}🐚</div>
+        <div class="shelf-item-desc">${item.desc}</div>
+        <button class="btn-small${full||!canAfford||comingSoon?' disabled':''}" ${full||!canAfford||comingSoon?'disabled':''}
+          onclick="Game.buyShopItemPearl('${item.id}')">${comingSoon?'敬请期待':full?'已购':canAfford?'购买':'不足'}</button>
+      </div>`;
+    };
     shelves.innerHTML=`
       <div class="shelf-row">${row1.map(itemHTML).join('')}<div class="shelf-plank"></div></div>
-      <div class="shelf-row">${row2.map(itemHTML).join('')}<div class="shelf-plank"></div></div>`;
+      <div class="shelf-row">${row2.map(itemHTML).join('')}<div class="shelf-plank"></div></div>
+      <div class="pearl-shelf-divider"><span>🐚 珍珠商品</span></div>
+      <div class="shelf-row shelf-row-pearl">${SHOP_ITEMS_PEARL.map(pearlItemHTML).join('')}<div class="shelf-plank shelf-plank-pearl"></div></div>`;
     const speech=document.getElementById('shopkeeper-speech');
     if(speech){
       const owned=Object.values(gs.inventory).reduce((a,b)=>a+b,0);
@@ -1855,6 +1897,27 @@ const UIManager = {
         </div>
       </div>`;
     }).join('');
+    const pearlStock=_getDailyPearlStock(gs);
+    const pearlSection=pearlStock.map(item=>{
+      const def=FISH_TYPES[item.fishTypeId]; if(!def)return'';
+      const vlab=COLOR_VARIANT_LABELS[item.colorVariant]||item.colorVariant;
+      const canAfford=(gs.pearls||0)>=item.pricePearl;
+      return `<div class="fish-bag-card fish-bag-pearl-card">
+        <div class="fish-bag" style="border-color:rgba(255,212,59,0.5);background:rgba(30,20,5,0.8)">
+          <div class="fish-bag-tie" style="background:#ffd43b"></div>
+          <canvas id="aqua-fish-p${def.id}" class="fish-bag-canvas" width="108" height="82"></canvas>
+          <div class="bag-variant variant-${item.colorVariant}">${vlab}</div>
+        </div>
+        <div class="fish-bag-info">
+          <div class="fish-bag-name">${def.name}</div>
+          <div class="fish-bag-rarity" style="color:${RARITY_COLORS[def.rarity]}">● ${def.rarity}</div>
+          <div class="fish-bag-price" style="color:#ffd43b">${item.pricePearl}🐚</div>
+          <button class="btn-small${canAfford?'':' disabled'}" ${canAfford?'':'disabled'}
+            onclick="Game.buyPearlFish(${def.id},'${item.colorVariant}')">${canAfford?'购买':'不足'}</button>
+        </div>
+      </div>`;
+    }).join('');
+    if(pearlSection) floor.innerHTML+=`<div class="aqua-pearl-divider"><span>🐚 珍珠专属</span></div>${pearlSection}`;
     this._startAquaPreview(gs);
     this._updateTimers();
   },
@@ -2243,7 +2306,7 @@ const Game = {
   toTank(idx){
     const f=this.state.basket[idx]; if(!f)return;
     if(!f.def.tankable){this.notify('普通鱼不能放入鱼缸，只能出售或放生','warning');return;}
-    const cap=12+(this.state.inventory?.tank_light||0)*2+(this.state.inventory?.deluxe_tank||0)*8;
+    const cap=12+(this.state.inventory?.tank_light||0)*2+(this.state.inventory?.deluxe_tank||0)*8+(this.state.inventory?.golden_tank||0)*10;
     if(this.state.tankFish.length>=cap){this.notify('鱼缸已满！','warning');return;}
     const fish=new Fish(f.type); fish.age=f.age||0;
     fish.x=120+Math.random()*480; fish.baseY=100+Math.random()*220; fish.y=fish.baseY;
@@ -2394,6 +2457,38 @@ const Game = {
     this.notify(`购买了 ${item.name}！`,'success');
     UIManager.updateHUD();
     if(UIManager.activeCityPanel==='shop') UIManager._cityShop(this.state);
+  },
+
+  buyShopItemPearl(itemId){
+    const item=SHOP_ITEMS_PEARL.find(x=>x.id===itemId); if(!item||item.maxOwn===0)return;
+    const owned=this.state.inventory[itemId]||0;
+    if(owned>=item.maxOwn){this.notify('已达购买上限','warning');return;}
+    if((this.state.pearls||0)<item.price){this.notify(`珍珠不足（需要 ${item.price}🐚）`,'warning');return;}
+    this.state.pearls-=item.price; this.state.inventory[itemId]=(owned+1);
+    // 黄金鱼缸立即生效
+    if(itemId==='golden_tank') this.notify('黄金鱼缸已激活！鱼缸容量+10 🏆','achievement');
+    else this.notify(`购买了 ${item.name}！`,'success');
+    AudioManager.sfxCoin();
+    UIManager.updateHUD();
+    UIManager._renderShop(this.state);
+  },
+
+  buyPearlFish(typeId, colorVariant){
+    const stock=_getDailyPearlStock(this.state);
+    const item=stock.find(x=>x.fishTypeId===typeId&&x.colorVariant===colorVariant);
+    if(!item){this.notify('该鱼今日已售出','warning');return;}
+    if((this.state.pearls||0)<item.pricePearl){this.notify(`珍珠不足（需要 ${item.pricePearl}🐚）`,'warning');return;}
+    this.state.pearls-=item.pricePearl;
+    const fish=new Fish(typeId,'basket'); fish.age=0; fish.colorVariant=colorVariant;
+    fish.gender=Math.random()<0.5?'M':'F';
+    this.state.basket.push(fish);
+    this.state.addCollection(typeId, colorVariant);
+    // remove from today's pearl stock so can't buy twice
+    this.state.aquaStock.pearlItems=this.state.aquaStock.pearlItems.filter(x=>!(x.fishTypeId===typeId&&x.colorVariant===colorVariant));
+    AudioManager.sfxCoin();
+    this.notify(`购入了 ${FISH_TYPES[typeId]?.name}（${COLOR_VARIANT_LABELS[colorVariant]||colorVariant}）！`,'achievement');
+    UIManager.updateHUD();
+    UIManager._renderAqua(this.state);
   },
 
   claimBounty(idx){

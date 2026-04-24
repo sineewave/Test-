@@ -1542,6 +1542,37 @@ html, body {
 }
 .shelf-item:hover { background: rgba(255,220,160,0.12); border-color: rgba(200,160,80,0.5); transform: translateY(-2px); }
 .shelf-item.shelf-full { opacity: 0.45; }
+.shelf-item.shelf-coming { opacity: 0.5; filter: grayscale(0.4); }
+
+.shelf-item-pearl {
+  background: rgba(255,212,59,0.05);
+  border-color: rgba(255,212,59,0.2);
+}
+.shelf-item-pearl:hover { background: rgba(255,212,59,0.1); border-color: rgba(255,212,59,0.4); }
+
+.pearl-shelf-divider {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 4px 4px; color: #ffd43b; font-size: 11px; font-weight: 700; letter-spacing: 1px;
+}
+.pearl-shelf-divider::before, .pearl-shelf-divider::after {
+  content: ''; flex: 1; height: 1px; background: rgba(255,212,59,0.25);
+}
+
+.shelf-plank-pearl {
+  background: linear-gradient(to bottom, #6a5010, #4a3808) !important;
+  box-shadow: 0 4px 10px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,212,59,0.25) !important;
+}
+
+.aqua-pearl-divider {
+  width: 100%; display: flex; align-items: center; gap: 8px;
+  padding: 10px 4px 4px; color: #ffd43b; font-size: 11px; font-weight: 700; letter-spacing: 1px;
+  flex-shrink: 0;
+}
+.aqua-pearl-divider::before, .aqua-pearl-divider::after {
+  content: ''; flex: 1; height: 1px; background: rgba(255,212,59,0.25);
+}
+
+.fish-bag-pearl-card .fish-bag-price { color: #ffd43b !important; }
 
 .shelf-item-icon { font-size: 28px; line-height: 1; }
 .shelf-item-name { font-size: 11px; font-weight: 600; color: #f0d090; text-align: center; }
