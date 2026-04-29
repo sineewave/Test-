@@ -317,11 +317,11 @@ function _getDailyPearlStock(gs) {
   return items;
 }
 
-function getBreedResult(a, b) {
+function getBreedResult(a, b, mutMult=1) {
   const key = `${Math.min(a,b)}-${Math.max(a,b)}`;
   if (BREED_CHART[key]) return BREED_CHART[key];
   const r = Math.random();
-  if (r < 0.10) {
+  if (r < Math.min(0.10 * mutMult, 0.80)) {
     // 突变：随机可繁育物种，稀有度越高概率越低
     const pool = Object.values(FISH_TYPES).filter(f => f.tankable);
     const wt = { common:8, uncommon:5, rare:2, legendary:1 };
@@ -2682,10 +2682,19 @@ const Game = {
     const tankable=this.state.tankFish.filter(f=>f.def.tankable);
     const fA=tankable[a], fB=tankable[b]; if(!fA||!fB)return;
     if((fA.gender||'M')===(fB.gender||'M')){this.notify('需要一雄(♂)一雌(♀)才能繁育','warning');return;}
-    const result=getBreedResult(fA.type,fB.type), duration=30000+Math.random()*30000;
+    const inv=this.state.inventory;
+    const useBoost=!!(inv.breed_boost>0);
+    const useGene=!!(inv.lucky_gene>0);
+    if(useBoost) inv.breed_boost--;
+    if(useGene)  inv.lucky_gene--;
+    const mutMult=useGene?3:1;
+    const result=getBreedResult(fA.type,fB.type,mutMult);
+    let duration=30000+Math.random()*30000;
+    if(useBoost) duration*=0.5;
     this.state.breedQueue.push({fishA:fA,fishB:fB,resultType:result,startTime:Date.now(),duration});
     UIManager._selectedBreed={a:null,b:null}; UIManager.refresh('breed');
-    this.notify(`开始繁育：${fA.def.name} × ${fB.def.name}`,'success');
+    const extras=[useBoost?'⚗️时间减半':'', useGene?'🧬突变×3':''].filter(Boolean).join(' ');
+    this.notify(`开始繁育：${fA.def.name} × ${fB.def.name}${extras?' ('+extras+')':''}`, 'success');
   },
 
   _checkBreed(){
