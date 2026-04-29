@@ -141,6 +141,20 @@ const FISH_TYPES = {
   30: { id:30, name:'旗鱼',     rarity:'rare',      desc:'海中最快的鱼，背鳍如帆般高耸',         catchRate:0.022, size:{w:155,h:58}, tankable:false, basePrice:115, body:'#1a3a6a', fin:'#3a80c0', eye:'#a0c8e8', glow:'rgba(26,58,106,0.65)',  speed:2.5, shape:'arowana',  catchable:true  },
 };
 
+const WEATHER_TYPES = {
+  sunny:  { name:'晴天',   icon:'☀️',  rareMult:1.0, commonMult:1.0 },
+  cloudy: { name:'多云',   icon:'⛅',  rareMult:1.2, commonMult:1.1 },
+  rainy:  { name:'阵雨',   icon:'🌧️', rareMult:1.5, commonMult:0.75 },
+  storm:  { name:'暴风雨', icon:'⛈️', rareMult:2.0, commonMult:0.4 },
+  night:  { name:'深夜',   icon:'🌙',  rareMult:1.7, commonMult:0.6 },
+  fog:    { name:'浓雾',   icon:'🌫️', rareMult:2.4, commonMult:0.25 },
+};
+const WEATHER_SEQ = ['sunny','sunny','sunny','cloudy','cloudy','rainy','rainy','storm','night','night','fog'];
+function getCurrentWeather() {
+  const h=Math.floor(Date.now()/7200000); // changes every 2 hours
+  return WEATHER_SEQ[h%WEATHER_SEQ.length];
+}
+
 const RARITY_COLORS = { common:'#95d5b2', uncommon:'#74c0fc', rare:'#da77f2', legendary:'#ffd43b' };
 
 const BREED_CHART = {
@@ -187,6 +201,9 @@ const SHOP_ITEMS = [
   { id:'lucky_bait',  name:'幸运鱼饵', icon:'🪱', desc:'捕捞场鱼出现更频繁（上限3个）',       price:120, maxOwn:3 },
   { id:'rare_rod',    name:'精英鱼竿', icon:'🎣', desc:'稀有鱼出现概率+20%',                   price:500, maxOwn:1 },
   { id:'deluxe_tank', name:'豪华鱼缸', icon:'🏠', desc:'鱼缸额外容量+8（只购一次）',           price:800, maxOwn:1 },
+  { id:'deco_plant',  name:'翠绿水草', icon:'🌿', desc:'鱼缸被动收益+8%（最多3株）',           price:160, maxOwn:3 },
+  { id:'deco_stone',  name:'奇幻礁石', icon:'🪨', desc:'鱼缸被动收益+12%（最多2块）',          price:300, maxOwn:2 },
+  { id:'deco_coral',  name:'珊瑚丛',   icon:'🪸', desc:'鱼缸被动收益+18%（最多2株）',          price:480, maxOwn:2 },
 ];
 
 const SHOP_ITEMS_PEARL = [
@@ -199,6 +216,16 @@ const SHOP_ITEMS_PEARL = [
 /* ============================================
    EXPLORATION SYSTEM  (探索等级 & 分数)
    ============================================ */
+const LOGIN_REWARDS = [
+  {day:1, coins:80,  pearls:0, item:null,          label:'金币 ×80'},
+  {day:2, coins:0,   pearls:2, item:null,          label:'珍珠 ×2'},
+  {day:3, coins:150, pearls:0, item:'lucky_bait',  label:'金币×150 + 幸运鱼饵×1'},
+  {day:4, coins:0,   pearls:3, item:null,          label:'珍珠 ×3'},
+  {day:5, coins:300, pearls:0, item:null,          label:'金币 ×300'},
+  {day:6, coins:0,   pearls:5, item:null,          label:'珍珠 ×5'},
+  {day:7, coins:500, pearls:10,item:'breed_boost', label:'金币×500 + 珍珠×10 + 催化剂 🎊'},
+];
+
 const SCORE_RARITY = { common:5, uncommon:15, rare:30, legendary:100 };
 const EXPLORATION_LEVELS = [
   { level:1, name:'海岸漫步者', minScore:0    },
@@ -948,6 +975,7 @@ const SaveSystem = {
         collectionVariants: gs.collectionVariants||{},
         completedSpecies:   gs.completedSpecies||{},
         lastLoginDate:      gs.lastLoginDate||null,
+        loginStreak:        gs.loginStreak||0,
       },
     };
     localStorage.setItem(this.KEY, JSON.stringify(saves));
@@ -1087,10 +1115,65 @@ function drawFish(ctx, fish, dt) {
 /* ============================================
    TANK SCENE  (含被动收益计算)
    ============================================ */
+function _drawTankDecorations(ctx, inv, W, H, t) {
+  const plants=inv.deco_plant||0, stones=inv.deco_stone||0, corals=inv.deco_coral||0;
+  if(!plants&&!stones&&!corals) return;
+  ctx.save();
+  for(let p=0;p<plants;p++){
+    const bx=W*(0.12+p*0.28), by=H-12;
+    const sway=Math.sin(t*0.9+p*1.4)*8;
+    for(let s=0;s<3;s++){
+      const sw=Math.sin(t*0.7+p+s)*6+sway;
+      ctx.beginPath();
+      ctx.moveTo(bx+s*8-8,by);
+      ctx.bezierCurveTo(bx+s*8-8+sw*0.3,by-22,bx+s*8-4+sw*0.7,by-38,bx+s*8+sw,by-52-s*8);
+      ctx.strokeStyle=`rgba(${60+s*20},${160+s*15},${60+s*10},0.75)`;
+      ctx.lineWidth=3-s*0.5; ctx.lineCap='round'; ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(bx+s*8+sw,by-52-s*8,5,3,Math.PI*0.3,0,Math.PI*2);
+      ctx.fillStyle=`rgba(80,${170+s*12},70,0.65)`; ctx.fill();
+    }
+  }
+  for(let s=0;s<stones;s++){
+    const bx=W*(0.55+s*0.22), by=H-18;
+    const g=ctx.createRadialGradient(bx-8,by-10,2,bx,by,30);
+    g.addColorStop(0,'rgba(160,160,170,0.9)'); g.addColorStop(1,'rgba(70,75,85,0.8)');
+    ctx.beginPath();
+    ctx.moveTo(bx-22,by); ctx.bezierCurveTo(bx-26,by-14,bx-12,by-28,bx,by-26);
+    ctx.bezierCurveTo(bx+14,by-24,bx+22,by-10,bx+20,by);
+    ctx.closePath(); ctx.fillStyle=g; ctx.fill();
+    ctx.strokeStyle='rgba(50,55,65,0.4)'; ctx.lineWidth=1; ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(bx-8,by-16,6,4,0.5,0,Math.PI*2);
+    ctx.fillStyle='rgba(220,220,230,0.3)'; ctx.fill();
+  }
+  for(let c=0;c<corals;c++){
+    const bx=W*(0.78+c*0.12), by=H-10;
+    const drawBranch=(x,y,len,angle,depth)=>{
+      if(depth<0||len<4) return;
+      const sw=Math.sin(t*0.8+c+depth)*3;
+      const ex=x+Math.sin(angle+sw*0.04)*len, ey=y-Math.cos(angle)*len;
+      const hue=angle>0?16:340;
+      ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(ex,ey);
+      ctx.strokeStyle=`hsla(${hue},75%,${50+depth*8}%,0.82)`;
+      ctx.lineWidth=depth+1; ctx.lineCap='round'; ctx.stroke();
+      if(depth===0){
+        ctx.beginPath(); ctx.arc(ex,ey,3+Math.sin(t*1.5+c)*0.8,0,Math.PI*2);
+        ctx.fillStyle=`hsla(${hue},85%,75%,0.9)`; ctx.fill();
+      }
+      drawBranch(ex,ey,len*0.7,angle-0.45,depth-1);
+      drawBranch(ex,ey,len*0.65,angle+0.5,depth-1);
+    };
+    drawBranch(bx,by,22,0,3);
+    drawBranch(bx-6,by,18,-0.3,2);
+    drawBranch(bx+6,by,18,0.3,2);
+  }
+  ctx.restore();
+}
+
 class TankScene {
   constructor(canvas, gs) {
     this.canvas=canvas; this.ctx=canvas.getContext('2d'); this.gs=gs; this.t=0;
-    this.bubbles=[]; this.lastBubble=0;
+    this.bubbles=[]; this.clickBubbles=[]; this.lastBubble=0;
+    this._bindTankClick();
     this.rays = Array.from({length:5},(_,i)=>({
       x:(i+0.5)/5*canvas.width+(Math.random()-0.5)*50,
       w:18+Math.random()*28, phase:Math.random()*Math.PI*2, alpha:0.035+Math.random()*0.03,
@@ -1100,6 +1183,38 @@ class TankScene {
   _spawnBubble() {
     this.bubbles.push({ x:50+Math.random()*(this.canvas.width-100), y:this.canvas.height-10,
       r:2+Math.random()*4, vy:0.6+Math.random()*0.5, drift:0.6+Math.random()*1.2, alpha:0 });
+  }
+
+  _bindTankClick(){
+    const c=this.canvas;
+    const getPos=e=>{
+      const r=c.getBoundingClientRect();
+      const cx=e.touches?e.touches[0].clientX:e.clientX;
+      const cy=e.touches?e.touches[0].clientY:e.clientY;
+      return {x:(cx-r.left)*(c.width/r.width), y:(cy-r.top)*(c.height/r.height)};
+    };
+    const onTap=e=>{
+      if(e.touches) e.preventDefault();
+      const {x,y}=getPos(e);
+      let hit=false;
+      for(const f of this.gs.tankFish){
+        const dx=f.x-x, dy=f.y-y;
+        if(Math.sqrt(dx*dx+dy*dy)<55){
+          // flee
+          f.vx=(dx>0?1:-1)*f.def.speed*3.5; f.fleeTimer=1.6;
+          f.targetFacing=f.vx>0?1:-1; f.flipT=0;
+          // burst bubbles
+          for(let i=0;i<5;i++) this.clickBubbles.push({
+            x:f.x+(Math.random()-0.5)*20, y:f.y+(Math.random()-0.5)*10,
+            r:1.5+Math.random()*2.5, vy:0.9+Math.random()*0.8,
+            drift:(Math.random()-0.5)*2, alpha:0.9, life:1,
+          });
+          hit=true; break;
+        }
+      }
+    };
+    c.addEventListener('click', onTap);
+    c.addEventListener('touchstart', onTap, {passive:false});
   }
 
   update(dt) {
@@ -1118,20 +1233,27 @@ class TankScene {
       // 被动收益
       if (now >= f.nextIncome && this.gs.dailyIncome < PASSIVE_DAILY_CAP) {
         const rate=INCOME_RATES[f.def.rarity];
-        const earn=Math.min(rate.amount, PASSIVE_DAILY_CAP-this.gs.dailyIncome);
+        const _inv=this.gs.inventory;
+        const decoMult=1+(_inv.deco_plant||0)*0.08+(_inv.deco_stone||0)*0.12+(_inv.deco_coral||0)*0.18;
+        const earn=Math.min(Math.ceil(rate.amount*decoMult), PASSIVE_DAILY_CAP-this.gs.dailyIncome);
         this.gs.coins += earn; this.gs.dailyIncome += earn;
         f.nextIncome = now + rate.interval*1000;
         AudioManager.sfxCoin();
         Game.notify(`+${earn}🪙 来自 ${f.def.name}`, 'info');
         UIManager.updateHUD();
       }
+      // 逃跑计时
+      if(f.fleeTimer>0){ f.fleeTimer-=dt; if(f.fleeTimer<=0){f.fleeTimer=0; f.vx=(Math.random()>0.5?1:-1)*f.def.speed;} }
       // 游动
       f.phase+=dt; f.y=f.baseY+Math.sin(f.phase*0.85+f.id*0.7)*22; f.x+=f.vx*dt*60;
       const m=75;
       if (f.x<m&&f.vx<0) { f.vx=Math.abs(f.vx); f.targetFacing=1;  f.flipT=0; }
       if (f.x>W-m&&f.vx>0) { f.vx=-Math.abs(f.vx); f.targetFacing=-1; f.flipT=0; }
-      if (Math.random()<dt*0.25) { f.baseY+=(Math.random()-0.5)*28; f.baseY=Math.max(65,Math.min(H-85,f.baseY)); }
+      if (!f.fleeTimer&&Math.random()<dt*0.25) { f.baseY+=(Math.random()-0.5)*28; f.baseY=Math.max(65,Math.min(H-85,f.baseY)); }
     }
+    // click bubble update
+    this.clickBubbles=this.clickBubbles.filter(b=>b.life>0);
+    for(const b of this.clickBubbles){ b.y-=b.vy*dt*60; b.x+=b.drift; b.life-=dt*1.2; b.alpha=b.life*0.9; }
   }
 
   render(dt) {
@@ -1158,11 +1280,18 @@ class TankScene {
       ctx.fillStyle=rg; ctx.beginPath(); ctx.moveTo(rx-ray.w/2,0); ctx.lineTo(rx+ray.w/2,0);
       ctx.lineTo(rx+ray.w*1.6,H); ctx.lineTo(rx-ray.w*0.4,H); ctx.fill();
     }
+    _drawTankDecorations(ctx, this.gs.inventory, W, H, this.t);
     for (const f of this.gs.tankFish) drawFish(ctx,f,dt);
     for (const b of this.bubbles) {
       ctx.globalAlpha=b.alpha*0.65;
       ctx.beginPath(); ctx.arc(b.x,b.y,b.r,0,Math.PI*2); ctx.strokeStyle='rgba(180,230,255,0.8)'; ctx.lineWidth=0.8; ctx.stroke();
       ctx.beginPath(); ctx.arc(b.x-b.r*0.3,b.y-b.r*0.3,b.r*0.22,0,Math.PI*2); ctx.fillStyle='rgba(255,255,255,0.5)'; ctx.fill();
+      ctx.globalAlpha=1;
+    }
+    for(const b of this.clickBubbles){
+      ctx.globalAlpha=b.alpha*0.75;
+      ctx.beginPath(); ctx.arc(b.x,b.y,b.r,0,Math.PI*2); ctx.strokeStyle='rgba(180,240,255,0.9)'; ctx.lineWidth=0.7; ctx.stroke();
+      ctx.beginPath(); ctx.arc(b.x-b.r*0.3,b.y-b.r*0.35,b.r*0.2,0,Math.PI*2); ctx.fillStyle='rgba(255,255,255,0.6)'; ctx.fill();
       ctx.globalAlpha=1;
     }
     if (imgReady(ASSETS.backgrounds.tank_overlay_1)) ctx.drawImage(_imgs[ASSETS.backgrounds.tank_overlay_1],0,0,W,H);
@@ -1214,10 +1343,12 @@ class FishingScene {
       : Object.values(FISH_TYPES).filter(f=>f.catchable);
     // Rare rod boosts rare fish catchRate
     const rareBoost=1+(this.gs.inventory?.rare_rod||0)*0.2;
+    const wt=WEATHER_TYPES[getCurrentWeather()]||WEATHER_TYPES.sunny;
+    const ro={common:0,uncommon:1,rare:2,legendary:3};
     const pool=eligible.map(f=>({...f, catchRate:f.catchRate*(f.rarity==='rare'||f.rarity==='legendary'?rareBoost:1)}));
-    const total=pool.reduce((s,f)=>s+f.catchRate,0);
+    const total=pool.reduce((s,f)=>s+(f.catchRate*(ro[f.rarity]>=2?wt.rareMult:wt.commonMult)),0);
     let r=Math.random()*total, def=pool[0];
-    for(const f of pool){ r-=f.catchRate; if(r<=0){def=f;break;} }
+    for(const f of pool){ r-=f.catchRate*(ro[f.rarity]>=2?wt.rareMult:wt.commonMult); if(r<=0){def=f;break;} }
     const fromRight=Math.random()>0.5, f=new Fish(def.id,'wild');
     f.x=fromRight?this.canvas.width+60:-60; f.y=70+Math.random()*(this.canvas.height-180);
     f.baseY=f.y; f.vx=(fromRight?-1:1)*def.speed*1.3; f.facing=fromRight?-1:1; f.targetFacing=f.facing;
@@ -1437,6 +1568,15 @@ class FishingScene {
       ctx.beginPath(); ctx.arc(cx,cy,r+9,-Math.PI/2,-Math.PI/2+Math.PI*2*(s/3)); ctx.strokeStyle='rgba(100,200,255,0.55)'; ctx.lineWidth=2.5; ctx.stroke();
     }
     for(const p of this.particles){ctx.globalAlpha=p.alpha;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle=p.c;ctx.fill();ctx.globalAlpha=1;}
+    // weather indicator
+    const _wk=getCurrentWeather(), _wt=WEATHER_TYPES[_wk];
+    ctx.save();
+    ctx.fillStyle='rgba(0,0,0,0.35)'; ctx.beginPath();
+    ctx.roundRect?ctx.roundRect(W-88,8,80,28,8):ctx.rect(W-88,8,80,28);
+    ctx.fill();
+    ctx.font='13px sans-serif'; ctx.textAlign='right'; ctx.fillStyle='rgba(255,255,255,0.9)';
+    ctx.fillText(`${_wt.icon} ${_wt.name}`, W-10, 27);
+    ctx.restore();
   }
 }
 
@@ -1457,6 +1597,7 @@ class GameState {
     this.collectionVariants={}; // key: "typeId_variant"
     this.completedSpecies={};   // key: typeId → true
     this.lastLoginDate=null;
+    this.loginStreak=0;
   }
   addCollection(typeId, variant='normal'){
     this.collection[typeId]=(this.collection[typeId]||0)+1;
@@ -2221,6 +2362,7 @@ const Game = {
     this.state.collectionVariants = d.collectionVariants||{};
     this.state.completedSpecies   = d.completedSpecies||{};
     this.state.lastLoginDate      = d.lastLoginDate||null;
+    this.state.loginStreak        = d.loginStreak||0;
     this._startGame(); UIManager.closePanel(); this.notify(`已读取存档：${sv.name}`,'success');
   },
 
@@ -2240,13 +2382,21 @@ const Game = {
     });
     document.getElementById('game-shell').dataset.scene='tank';
     document.querySelectorAll('.scene-tab').forEach(t=>t.classList.toggle('active',t.dataset.scene==='tank'));
-    // Daily login pearl
+    // 7-day login streak
     const _today=new Date().toDateString();
     if(this.state.lastLoginDate!==_today){
       this.state.lastLoginDate=_today;
-      if(this.state.score>0||Object.keys(this.state.collection).length>0){
-        this.state.pearls=(this.state.pearls||0)+1;
-        setTimeout(()=>this.notify('🎁 每日签到 +1🐚','achievement'),800);
+      const streak=((this.state.loginStreak||0)%7)+1;
+      this.state.loginStreak=streak;
+      const rw=LOGIN_REWARDS[streak-1];
+      if(rw){
+        if(rw.coins) this.state.coins+=rw.coins;
+        if(rw.pearls) this.state.pearls=(this.state.pearls||0)+rw.pearls;
+        if(rw.item) this.state.inventory[rw.item]=(this.state.inventory[rw.item]||0)+1;
+        setTimeout(()=>{
+          this.notify(`🎁 第${streak}天签到：${rw.label}`,'achievement');
+          UIManager.updateHUD();
+        }, 900);
       }
     }
     UIManager.updateHUD(); UIManager.updateCityUI();
