@@ -90,12 +90,32 @@ function getGrowthStage(ageSec) {
   return stage;
 }
 
+const MARKET_CATS = {
+  freshwater: { name:'淡水鱼', icon:'🌿', ids:new Set([1,7,8,9,13,14,15,16,17,19,28,29]) },
+  marine:     { name:'海水鱼', icon:'🐡', ids:new Set([2,3,4,5,6,10,11,18,21,22,24,25,26,30]) },
+  deep:       { name:'深海鱼', icon:'🔦', ids:new Set([23,27]) },
+};
+function getMarketCatFactor(catKey) {
+  const s = new Date().toDateString() + catKey;
+  let h = 0;
+  for(let i=0;i<s.length;i++) h = Math.imul(31,h)+s.charCodeAt(i)|0;
+  const r = ((h>>>0)%1000)/1000;
+  return Math.round((0.6 + r*1.4)*100)/100;
+}
+function getMarketFactor(typeId) {
+  for(const [k,c] of Object.entries(MARKET_CATS)) { if(c.ids.has(typeId)) return getMarketCatFactor(k); }
+  return getMarketCatFactor('marine');
+}
+const FISH_XP_THRESHOLDS = [10, 30, 70, 150]; // XP to reach Lv2/3/4/5
+const FISH_LEVEL_MULT = [1.0, 1.3, 1.7, 2.2, 3.0]; // sell price multiplier per level
 function getSellPrice(fish) {
   const stage = getGrowthStage(fish.age || 0);
   const bs = fish.birthScale || 0.6;
   const gs = bs + (1-bs)*Math.min((fish.age||0)/7200, 1);
   const vm = COLOR_VARIANT_PRICE_MULT[fish.colorVariant] || 1.0;
-  return Math.ceil((fish.def.basePrice || 5) * stage.mult * gs * vm);
+  const lm = FISH_LEVEL_MULT[(fish.level||1)-1] || 1.0;
+  const mf = getMarketFactor(fish.type);
+  return Math.ceil((fish.def.basePrice || 5) * stage.mult * gs * vm * lm * mf);
 }
 
 /* ============================================
@@ -962,8 +982,8 @@ const SaveSystem = {
     saves[slotId] = {
       name: name||`存档${slotId}`, date: new Date().toLocaleString('zh-CN'), ts: Date.now(),
       data: {
-        tankFish:     gs.tankFish.map(f=>({ type:f.type, age:f.age||0, birthScale:f.birthScale, colorVariant:f.colorVariant, gender:f.gender })),
-        basket:       gs.basket.map(f=>({ type:f.type, age:f.age||0, birthScale:f.birthScale, colorVariant:f.colorVariant, gender:f.gender })),
+        tankFish:     gs.tankFish.map(f=>({ type:f.type, age:f.age||0, birthScale:f.birthScale, colorVariant:f.colorVariant, gender:f.gender, level:f.level||1, xp:f.xp||0 })),
+        basket:       gs.basket.map(f=>({ type:f.type, age:f.age||0, birthScale:f.birthScale, colorVariant:f.colorVariant, gender:f.gender, level:f.level||1, xp:f.xp||0 })),
         collection:   gs.collection, achievements: gs.achievements,
         stats:        gs.stats, coins: gs.coins,
         dailyIncome:  gs.dailyIncome, dailyDate: gs.dailyDate,
@@ -1019,10 +1039,18 @@ class Fish {
 
     // 性别 (M=雄 F=雌)
     this.gender = Math.random() < 0.5 ? 'M' : 'F';
+    this.level = 1;
+    this.xp    = 0;
 
     // 被动收益时间戳
     const rate = INCOME_RATES[this.def.rarity];
     this.nextIncome = Date.now() + rate.interval*1000;
+  }
+  gainXp(amount) {
+    if(this.level >= 5) return false;
+    this.xp = (this.xp||0) + amount;
+    if(this.xp >= FISH_XP_THRESHOLDS[this.level-1]) { this.level++; this.xp=0; return true; }
+    return false;
   }
 }
 
@@ -2339,8 +2367,8 @@ const Game = {
     const sv=SaveSystem.load(slotId); if(!sv){this.notify('存档不存在','error');return;}
     _stopTitleAnim(); _fishId=0; this.state=new GameState();
     const d=sv.data;
-    this.state.tankFish    = d.tankFish.map(f=>{ const fi=new Fish(f.type); fi.age=f.age||0; if(f.birthScale)fi.birthScale=f.birthScale; if(f.colorVariant)fi.colorVariant=f.colorVariant; if(f.gender)fi.gender=f.gender; return fi; });
-    this.state.basket      = d.basket.map(f=>{ const fi=new Fish(f.type,'basket'); fi.age=f.age||0; if(f.birthScale)fi.birthScale=f.birthScale; if(f.colorVariant)fi.colorVariant=f.colorVariant; if(f.gender)fi.gender=f.gender; return fi; });
+    this.state.tankFish    = d.tankFish.map(f=>{ const fi=new Fish(f.type); fi.age=f.age||0; if(f.birthScale)fi.birthScale=f.birthScale; if(f.colorVariant)fi.colorVariant=f.colorVariant; if(f.gender)fi.gender=f.gender; fi.level=f.level||1; fi.xp=f.xp||0; return fi; });
+    this.state.basket      = d.basket.map(f=>{ const fi=new Fish(f.type,'basket'); fi.age=f.age||0; if(f.birthScale)fi.birthScale=f.birthScale; if(f.colorVariant)fi.colorVariant=f.colorVariant; if(f.gender)fi.gender=f.gender; fi.level=f.level||1; fi.xp=f.xp||0; return fi; });
     this.state.collection  = d.collection||{};
     this.state.achievements= d.achievements||{};
     this.state.stats       = d.stats||{caught:0,bred:0,released:0};
@@ -2405,6 +2433,9 @@ const Game = {
       this._checkBreed(); UIManager.updateHUD();
       if(UIManager.active==='breed') UIManager.refresh('breed');
       UIManager._updateTimers();
+      for(const f of this.state.tankFish){
+        if(f.gainXp(0.025)){ this.notify(`${f.def.name} 升到 Lv.${f.level}！ 💪`,'achievement'); setTimeout(()=>AudioManager.sfxAchievement(),100); }
+      }
     }, 1000);
     this.last=performance.now(); this._loop();
   },
