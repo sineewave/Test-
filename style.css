@@ -1929,3 +1929,86 @@ button.disabled { opacity: 0.38 !important; cursor: not-allowed !important; }
 .vp-dot  { width:8px; height:8px; border-radius:50%; }
 .vp-label{ font-size:9px; color:var(--text-dim); }
 .vp-unknown { font-size:16px; color:#222; position:absolute; }
+
+/* Fish level badge */
+.level-badge {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 5px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  background: linear-gradient(135deg, #ffd43b, #ff922b);
+  color: #1a0a00;
+  vertical-align: middle;
+}
+
+/* XP progress bar in library */
+.fish-xp-bar {
+  height: 3px;
+  background: rgba(255,255,255,0.1);
+  border-radius: 2px;
+  margin-top: 3px;
+  overflow: hidden;
+}
+.fish-xp-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #ffd43b, #ff922b);
+  border-radius: 2px;
+  transition: width 0.4s;
+}
+
+/* Flash bounty card */
+.flash-bounty-card {
+  background: linear-gradient(135deg, rgba(255,180,0,0.08), rgba(255,80,0,0.06));
+  border: 1px solid rgba(255,180,0,0.35);
+  border-radius: 10px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+.flash-bounty-card.flash-done {
+  border-color: rgba(255,180,0,0.7);
+  box-shadow: 0 0 12px rgba(255,160,0,0.3);
+}
+.flash-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffd43b;
+  margin-bottom: 8px;
+}
+.flash-timer {
+  font-size: 10px;
+  color: var(--text-dim);
+  font-weight: 400;
+}
+.flash-body {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.flash-fish { flex-shrink: 0; }
+.flash-info { flex: 1; min-width: 0; }
+.flash-name { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.flash-reward { font-size: 11px; color: #ffd43b; margin: 2px 0 4px; }
+
+/* Aqua market board */
+.aqua-market-board {
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px;
+  background: rgba(0,0,0,0.3);
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+  flex-shrink: 0;
+}
+.market-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 11px;
+  color: var(--text-dim);
+  gap: 2px;
+  flex: 1;
+}

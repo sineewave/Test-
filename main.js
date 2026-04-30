@@ -301,6 +301,24 @@ function _refreshBounties(gs, now) {
   gs.bounties={refreshAt:nextRefresh,orders:newOrders};
 }
 
+function _getFlashBounty(gs) {
+  const now = Date.now();
+  const period = Math.floor(now / (4*3600*1000));
+  if(gs.flashBounty?.period === period && gs.flashBounty.status !== 'expired') return gs.flashBounty;
+  const rng = _seededRand((period * 137 + 53) & 0x7fffffff);
+  const pool = Object.values(FISH_TYPES).filter(f => f.catchable && (f.rarity==='uncommon'||f.rarity==='rare'));
+  const fish = pool[Math.floor(rng() * pool.length)];
+  const count = fish.rarity==='uncommon' ? 2+Math.floor(rng()*2) : 1;
+  gs.flashBounty = {
+    period, fishTypeId:fish.id, count,
+    reward: Math.ceil(fish.basePrice * count * 5),
+    pearls: fish.rarity==='rare' ? 2 : 1,
+    progress: 0, status:'available',
+    expiresAt: (period+1) * 4*3600*1000,
+  };
+  return gs.flashBounty;
+}
+
 function _getDailyAquaStock(gs) {
   const today=new Date().toDateString();
   if(gs.aquaStock?.date===today) return gs.aquaStock.items;
@@ -996,6 +1014,7 @@ const SaveSystem = {
         completedSpecies:   gs.completedSpecies||{},
         lastLoginDate:      gs.lastLoginDate||null,
         loginStreak:        gs.loginStreak||0,
+        flashBounty:        gs.flashBounty||null,
       },
     };
     localStorage.setItem(this.KEY, JSON.stringify(saves));
@@ -1626,6 +1645,7 @@ class GameState {
     this.completedSpecies={};   // key: typeId → true
     this.lastLoginDate=null;
     this.loginStreak=0;
+    this.flashBounty = null;
   }
   addCollection(typeId, variant='normal'){
     this.collection[typeId]=(this.collection[typeId]||0)+1;
@@ -1710,7 +1730,7 @@ const UIManager = {
       return `<div class="basket-fish">
         <div class="fish-icon" style="box-shadow:0 0 10px ${f.def.glow}">${this._fishThumb(f.type)}</div>
         <div class="fish-info">
-          <div class="fish-name">${f.def.name}${vl}<span class="gender-badge gender-${f.gender||'M'}">${f.gender==='F'?'♀':'♂'}</span><span class="fish-age-badge ${stage.badgeClass}">${stage.label}</span></div>
+          <div class="fish-name">${f.def.name}${vl}<span class="gender-badge gender-${f.gender||'M'}">${f.gender==='F'?'♀':'♂'}</span><span class="fish-age-badge ${stage.badgeClass}">${stage.label}</span>${f.level>1?`<span class="level-badge">Lv.${f.level}</span>`:''}</div>
           <div class="fish-rarity" style="color:${RARITY_COLORS[f.def.rarity]}">● ${f.def.rarity}</div>
           <div class="fish-sell-price">售价 ${price}🪙</div>
         </div>
@@ -1926,7 +1946,8 @@ const UIManager = {
           acts+=`<button class="btn-sell" onclick="Game.sellFish(${idx})">卖 ${price}🪙</button>`;
           acts+=`<button class="btn-small btn-secondary" onclick="Game.release(${idx})">放生</button>`;
         }
-        return `<div class="lib-fish-row"><div class="fish-icon" style="box-shadow:0 0 8px ${f.def.glow}">${this._fishThumb(f.type)}</div><div class="fish-info"><div class="fish-name">${f.def.name}${vl}<span class="fish-age-badge ${stage.badgeClass}">${stage.label}</span>${ll}</div><div class="fish-rarity" style="color:${RARITY_COLORS[f.def.rarity]}">● ${f.def.rarity}</div><div class="fish-sell-price">体型 ${pct}% · 售价 ${price}🪙</div></div><div class="fish-actions">${acts}</div></div>`;
+        const lvXp=f.level<5?`<div class="fish-xp-bar"><div class="fish-xp-fill" style="width:${Math.round((f.xp||0)/FISH_XP_THRESHOLDS[f.level-1]*100)}%"></div></div>`:'';
+        return `<div class="lib-fish-row"><div class="fish-icon" style="box-shadow:0 0 8px ${f.def.glow}">${this._fishThumb(f.type)}</div><div class="fish-info"><div class="fish-name">${f.def.name}${vl}<span class="fish-age-badge ${stage.badgeClass}">${stage.label}</span>${ll}${f.level>1||loc==='tank'?`<span class="level-badge">Lv.${f.level}</span>`:''}</div><div class="fish-rarity" style="color:${RARITY_COLORS[f.def.rarity]}">● ${f.def.rarity}</div><div class="fish-sell-price">体型 ${pct}% · 售价 ${price}🪙</div>${loc==='tank'?lvXp:''}</div><div class="fish-actions">${acts}</div></div>`;
       }).join('');
       html+=`</div>`;
       if(gs.basket.length>0){
@@ -2042,6 +2063,15 @@ const UIManager = {
 
   _renderAqua(gs){
     const floor=document.getElementById('aqua-floor'); if(!floor)return;
+    const marketBoard=document.getElementById('aqua-market-board');
+    if(marketBoard){
+      marketBoard.innerHTML=Object.entries(MARKET_CATS).map(([key,cat])=>{
+        const f=getMarketCatFactor(key);
+        const arrow=f>1.2?'🔺':f<0.85?'🔻':'➡️';
+        const col=f>1.2?'#ff8787':f<0.85?'#74c0fc':'#adb5bd';
+        return `<div class="market-row"><span>${cat.icon} ${cat.name}</span><span style="color:${col};font-weight:700">${arrow} ×${f.toFixed(2)}</span></div>`;
+      }).join('');
+    }
     const stock=_getDailyAquaStock(gs);
     const PRICES={common:15,uncommon:45,rare:150};
     floor.innerHTML=stock.map(item=>{
@@ -2169,7 +2199,20 @@ const UIManager = {
       const h=Math.floor(rem/3600000),m=Math.floor((rem%3600000)/60000),s=Math.floor((rem%60000)/1000);
       timerEl.textContent=`${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
     }
-    board.innerHTML=orders.map((order,i)=>{
+    const fb=_getFlashBounty(gs);
+    const fbHtml=(()=>{
+      if(!fb||fb.status==='claimed') return '';
+      const def=FISH_TYPES[fb.fishTypeId]; if(!def) return '';
+      const now=Date.now(), rem=Math.max(0,fb.expiresAt-now);
+      const hh=Math.floor(rem/3600000), mm=Math.floor((rem%3600000)/60000);
+      const prog=fb.progress||0, pct=Math.min(100,Math.round(prog/fb.count*100));
+      const isDone=fb.status==='complete';
+      const flashAction=isDone
+        ?`<button class="btn-small poster-claim-btn" onclick="Game.claimFlashBounty()">领取奖励</button>`
+        :`<div class="poster-accepted-tag">进行中</div>`;
+      return `<div class="flash-bounty-card${isDone?' flash-done':''}"><div class="flash-header"><span>⚡ 紧急委托</span><span class="flash-timer">${hh}h${String(mm).padStart(2,'0')}m 后刷新</span></div><div class="flash-body"><div class="flash-fish">${this._fishThumb(def.id)}</div><div class="flash-info"><div class="flash-name">${def.name} ×${fb.count}</div><div class="flash-reward">+${fb.reward}🪙 +${fb.pearls}🐚</div><div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div><div style="font-size:10px;color:var(--text-dim)">${prog}/${fb.count}</div></div>${flashAction}</div></div>`;
+    })();
+    board.innerHTML=fbHtml+orders.map((order,i)=>{
       const def=FISH_TYPES[order.fishTypeId];
       const prog=order.progress||0,total=order.count;
       const pct=Math.min(100,Math.round(prog/total*100));
@@ -2391,6 +2434,7 @@ const Game = {
     this.state.completedSpecies   = d.completedSpecies||{};
     this.state.lastLoginDate      = d.lastLoginDate||null;
     this.state.loginStreak        = d.loginStreak||0;
+    this.state.flashBounty        = d.flashBounty||null;
     this._startGame(); UIManager.closePanel(); this.notify(`已读取存档：${sv.name}`,'success');
   },
 
@@ -2574,6 +2618,11 @@ const Game = {
         if(order.progress>=order.count){order.status='complete'; this.notify('📋 悬赏完成！去赏金猎人领奖吧','achievement');}
       }
     }
+    const fb=_getFlashBounty(this.state);
+    if(fb&&fb.status==='available'&&fb.fishTypeId===fish.type){
+      fb.progress=(fb.progress||0)+1;
+      if(fb.progress>=fb.count){fb.status='complete'; this.notify('⚡ 紧急委托完成！快去领奖！','achievement');}
+    }
   },
 
   goToZone(zoneId){
@@ -2703,6 +2752,18 @@ const Game = {
     order.status='available'; order.progress=0;
     AudioManager.sfxButton();
     this.notify('已取消任务','info');
+    UIManager._renderBounty(this.state);
+  },
+
+  claimFlashBounty(){
+    const fb=_getFlashBounty(this.state);
+    if(!fb||fb.status!=='complete') return;
+    this.state.coins+=fb.reward;
+    this.state.pearls=(this.state.pearls||0)+fb.pearls;
+    fb.status='claimed';
+    AudioManager.sfxSell();
+    this.notify(`⚡ 紧急委托奖励！+${fb.reward}🪙 +${fb.pearls}🐚`,'success');
+    UIManager.updateHUD();
     UIManager._renderBounty(this.state);
   },
 
