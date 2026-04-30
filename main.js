@@ -1605,6 +1605,8 @@ class FishingScene {
     const fgSrc=ASSETS.backgrounds[`fishing_fg_${_rz.id}`];
     if(imgReady(bgSrc)){ctx.drawImage(_imgs[bgSrc],0,0,W,H);}
     else { this._drawZoneBg(ctx,_rz,W,H); }
+    // weather visual overlay
+    this._drawWeatherFx(ctx, W, H);
     for(const f of this.wildFish){if(!f.captured){drawFish(ctx,f,dt);_drawFishSparkles(ctx,f,this.t);}}
     for(const b of this.bubbles)this._drawBubble(ctx,b);
     if(imgReady(fgSrc)){ctx.globalAlpha=0.82;ctx.drawImage(_imgs[fgSrc],0,0,W,H);ctx.globalAlpha=1;}
@@ -1615,14 +1617,73 @@ class FishingScene {
       ctx.beginPath(); ctx.arc(cx,cy,r+9,-Math.PI/2,-Math.PI/2+Math.PI*2*(s/3)); ctx.strokeStyle='rgba(100,200,255,0.55)'; ctx.lineWidth=2.5; ctx.stroke();
     }
     for(const p of this.particles){ctx.globalAlpha=p.alpha;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle=p.c;ctx.fill();ctx.globalAlpha=1;}
-    // weather indicator
-    const _wk=getCurrentWeather(), _wt=WEATHER_TYPES[_wk];
+    // weather badge
+    this._drawWeatherBadge(ctx, W);
+  }
+
+  _drawWeatherFx(ctx, W, H) {
+    const wk=getCurrentWeather(), t=this.t;
+    if(wk==='rainy'||wk==='storm'){
+      const intensity=wk==='storm'?1.8:1;
+      ctx.save(); ctx.globalAlpha=0.18*intensity; ctx.strokeStyle='#aad4f0'; ctx.lineWidth=1;
+      for(let i=0;i<28*intensity;i++){
+        const x=((i*97+t*180)%W), y=((i*53+t*260)%(H+40))-40;
+        ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x-6,y+22); ctx.stroke();
+      }
+      ctx.restore();
+      // storm: occasional lightning flash
+      if(wk==='storm'&&Math.sin(t*0.7)*Math.sin(t*1.3)>0.95){
+        ctx.save(); ctx.globalAlpha=0.07; ctx.fillStyle='#fff8cc'; ctx.fillRect(0,0,W,H); ctx.restore();
+      }
+    }
+    if(wk==='night'){
+      ctx.save(); ctx.globalAlpha=0.22; ctx.fillStyle='#0a0a2e'; ctx.fillRect(0,0,W,H); ctx.restore();
+      ctx.save();
+      for(let i=0;i<22;i++){
+        const sx=(i*137+23)%W, sy=(i*73+11)%(H*0.6);
+        const twinkle=0.4+Math.sin(t*2.1+i*1.4)*0.4;
+        ctx.globalAlpha=twinkle*0.7; ctx.fillStyle='#fff';
+        ctx.beginPath(); ctx.arc(sx,sy,0.9+Math.sin(t+i)*0.4,0,Math.PI*2); ctx.fill();
+      }
+      ctx.restore();
+    }
+    if(wk==='fog'){
+      ctx.save();
+      for(let i=0;i<5;i++){
+        const fx=((i*211+t*12)%( W+200))-100, fy=H*0.15+i*H*0.14;
+        const fg=ctx.createRadialGradient(fx,fy,0,fx,fy,120+i*30);
+        fg.addColorStop(0,'rgba(200,220,230,0.13)'); fg.addColorStop(1,'rgba(200,220,230,0)');
+        ctx.fillStyle=fg; ctx.fillRect(0,0,W,H);
+      }
+      ctx.restore();
+    }
+    if(wk==='cloudy'){
+      ctx.save(); ctx.globalAlpha=0.06; ctx.fillStyle='#8090a0'; ctx.fillRect(0,0,W,H); ctx.restore();
+    }
+  }
+
+  _drawWeatherBadge(ctx, W) {
+    const wk=getCurrentWeather(), wt=WEATHER_TYPES[wk];
+    // Time until next 2-hour slot
+    const msLeft=7200000-(Date.now()%7200000);
+    const mLeft=Math.floor(msLeft/60000), sLeft=Math.floor((msLeft%60000)/1000);
+    const timeStr=`${mLeft}:${String(sLeft).padStart(2,'0')}`;
+    // Rare mult hint
+    const rm=wt.rareMult, line2=rm>1?`稀有鱼 ×${rm.toFixed(1)} ↑`:rm<1?`稀有鱼 ×${rm.toFixed(1)} ↓`:'';
+    const badgeW=108, badgeH=line2?46:28, badgeX=W-badgeW-8, badgeY=8;
     ctx.save();
-    ctx.fillStyle='rgba(0,0,0,0.35)'; ctx.beginPath();
-    ctx.roundRect?ctx.roundRect(W-88,8,80,28,8):ctx.rect(W-88,8,80,28);
+    ctx.fillStyle='rgba(0,0,0,0.45)';
+    if(ctx.roundRect) ctx.roundRect(badgeX,badgeY,badgeW,badgeH,8); else ctx.rect(badgeX,badgeY,badgeW,badgeH);
     ctx.fill();
-    ctx.font='13px sans-serif'; ctx.textAlign='right'; ctx.fillStyle='rgba(255,255,255,0.9)';
-    ctx.fillText(`${_wt.icon} ${_wt.name}`, W-10, 27);
+    ctx.font='bold 13px sans-serif'; ctx.textAlign='left'; ctx.fillStyle='rgba(255,255,255,0.95)';
+    ctx.fillText(`${wt.icon} ${wt.name}`, badgeX+8, badgeY+18);
+    ctx.font='10px sans-serif'; ctx.fillStyle='rgba(180,200,220,0.75)';
+    ctx.fillText(`⏱ ${timeStr}`, badgeX+badgeW-44, badgeY+18);
+    if(line2){
+      const col=rm>1?'#74c0fc':rm<1?'#ff8787':'#aaa';
+      ctx.font='bold 10px sans-serif'; ctx.fillStyle=col;
+      ctx.fillText(line2, badgeX+8, badgeY+36);
+    }
     ctx.restore();
   }
 }
