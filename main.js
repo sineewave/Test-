@@ -382,6 +382,26 @@ function getBreedResult(a, b, mutMult=1) {
    替换为真实图片后自动切换（见 drawFish）
    ============================================ */
 
+// Color helpers for gradient bodies
+function _hexLighten(hex, amt) {
+  const n=parseInt((hex||'#888').replace('#',''),16);
+  const r=Math.min(255,(n>>16)+amt), g=Math.min(255,((n>>8)&0xff)+amt), b=Math.min(255,(n&0xff)+amt);
+  return `rgb(${r},${g},${b})`;
+}
+function _hexDarken(hex, amt) {
+  const n=parseInt((hex||'#888').replace('#',''),16);
+  const r=Math.max(0,(n>>16)-amt), g=Math.max(0,((n>>8)&0xff)-amt), b=Math.max(0,(n&0xff)-amt);
+  return `rgb(${r},${g},${b})`;
+}
+// Radial gradient for a body ellipse: light top-left → base → dark bottom-right
+function _bodyGrad(ctx, hex, cx, cy, rx, ry) {
+  const gr=ctx.createRadialGradient(cx-rx*0.28, cy-ry*0.32, ry*0.05, cx, cy, Math.max(rx,ry)*0.95);
+  gr.addColorStop(0, _hexLighten(hex, 52));
+  gr.addColorStop(0.42, hex);
+  gr.addColorStop(1, _hexDarken(hex, 38));
+  return gr;
+}
+
 // 共用小工具
 function _glow(ctx, def, t) {
   ctx.shadowColor = def.glow;
@@ -402,7 +422,7 @@ function _shapeRound(ctx, def, w, h, fish) {
   const wy = fish.wobble*3.5, bw=w*0.52, bh=h*0.6;
   _glow(ctx, def, fish.glowPulse);
   ctx.beginPath(); ctx.ellipse(bw*0.04, wy, bw/2, bh/2, 0, 0, Math.PI*2);
-  ctx.fillStyle=def.body; ctx.fill();
+  ctx.fillStyle=_bodyGrad(ctx,def.body,bw*0.04,wy,bw/2,bh/2); ctx.fill();
   ctx.beginPath(); ctx.ellipse(0, wy-bh*0.1, bw*0.15, bh*0.1, -0.4, 0, Math.PI*2);
   ctx.fillStyle='rgba(255,255,255,0.2)'; ctx.fill();
   // 三叶飘尾
@@ -426,7 +446,7 @@ function _shapeOval(ctx, def, w, h, fish) {
   const wy=fish.wobble*4, bw=w*0.62, bh=h*0.52;
   _glow(ctx, def, fish.glowPulse);
   ctx.beginPath(); ctx.ellipse(0, wy, bw/2, bh/2, 0, 0, Math.PI*2);
-  ctx.fillStyle=def.body; ctx.fill();
+  ctx.fillStyle=_bodyGrad(ctx,def.body,0,wy,bw/2,bh/2); ctx.fill();
   ctx.beginPath(); ctx.ellipse(-bw*0.06, wy-bh*0.1, bw*0.16, bh*0.11, -0.4, 0, Math.PI*2);
   ctx.fillStyle='rgba(255,255,255,0.18)'; ctx.fill();
   const tw=fish.wobble*6; ctx.fillStyle=def.fin; ctx.globalAlpha=0.85;
@@ -499,7 +519,7 @@ function _shapeTall(ctx, def, w, h, fish) {
 function _shapeDisc(ctx, def, w, h, fish) {
   const wy=fish.wobble*2, r=Math.min(w,h)*0.42;
   _glow(ctx, def, fish.glowPulse);
-  ctx.beginPath(); ctx.arc(0, wy, r, 0, Math.PI*2); ctx.fillStyle=def.body; ctx.fill();
+  ctx.beginPath(); ctx.arc(0, wy, r, 0, Math.PI*2); ctx.fillStyle=_bodyGrad(ctx,def.body,0,wy,r,r); ctx.fill();
   // 同心圆波纹（七彩神仙特征）
   for (let i=1; i<=5; i++) {
     ctx.beginPath(); ctx.arc(0, wy, r*(0.22+i*0.14), 0, Math.PI*2);
@@ -529,7 +549,7 @@ function _shapeBetta(ctx, def, w, h, fish) {
   const wy=fish.wobble*3, bw=w*0.48, bh=h*0.46;
   _glow(ctx, def, fish.glowPulse);
   ctx.beginPath(); ctx.ellipse(bw*0.04, wy, bw/2, bh/2, 0, 0, Math.PI*2);
-  ctx.fillStyle=def.body; ctx.fill();
+  ctx.fillStyle=_bodyGrad(ctx,def.body,0,wy,bw/2,bh/2); ctx.fill();
   ctx.beginPath(); ctx.ellipse(0, wy-bh*0.1, bw*0.14, bh*0.1, -0.3, 0, Math.PI*2);
   ctx.fillStyle='rgba(255,255,255,0.2)'; ctx.fill();
   // 长尾彩带射线
@@ -582,7 +602,7 @@ function _shapeKoi(ctx, def, w, h, fish) {
   ctx.bezierCurveTo(-bw*0.74, wy-bh*0.26, -bw*0.8, wy, -bw*0.8, wy);
   ctx.bezierCurveTo(-bw*0.8, wy, -bw*0.74, wy+bh*0.26, -bw*0.52, wy+bh*0.38);
   ctx.bezierCurveTo(bw*0.1, wy+bh/2, bw/2, wy+bh/2, bw/2, wy);
-  ctx.fillStyle=def.body; ctx.fill();
+  ctx.fillStyle=_bodyGrad(ctx,def.body,0,wy,bw/2,bh/2); ctx.fill();
   // 花斑纹
   [[-bw*0.08, wy-bh*0.14, bw*0.22, bh*0.22, 0.5],
    [bw*0.22, wy+bh*0.1, bw*0.15, bh*0.18, -0.3]].forEach(([ex,ey,ew,eh,ang])=>{
@@ -655,7 +675,7 @@ function _shapeTorpedo(ctx, def, w, h, fish) {
   ctx.bezierCurveTo(-bw*0.76, wy-bh*0.16, -bw*0.82, wy, -bw*0.82, wy);
   ctx.bezierCurveTo(-bw*0.82, wy, -bw*0.76, wy+bh*0.16, -bw*0.52, wy+bh*0.28);
   ctx.bezierCurveTo(0, wy+bh/2, bw/2, wy+bh/2, bw/2, wy);
-  ctx.fillStyle=def.body; ctx.fill();
+  ctx.fillStyle=_bodyGrad(ctx,def.body,0,wy,bw/2,bh/2); ctx.fill();
   // 腹部浅色
   ctx.beginPath(); ctx.moveTo(bw*0.3, wy+bh*0.06);
   ctx.bezierCurveTo(0, wy+bh*0.5, -bw*0.4, wy+bh*0.42, -bw*0.66, wy+bh*0.2);
