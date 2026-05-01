@@ -161,6 +161,175 @@ const FISH_TYPES = {
   30: { id:30, name:'旗鱼',     rarity:'rare',      desc:'海中最快的鱼，背鳍如帆般高耸',         catchRate:0.022, size:{w:155,h:58}, tankable:false, basePrice:115, body:'#1a3a6a', fin:'#3a80c0', eye:'#a0c8e8', glow:'rgba(26,58,106,0.65)',  speed:2.5, shape:'arowana',  catchable:true  },
 };
 
+/* ============================================
+   GENE SYSTEM  (4 loci, diploid)
+   ============================================ */
+const GENE_DEFS = {
+  color: {
+    label:'体色', short:'色',
+    alleles: {
+      r: { label:'赤红', hex:'#e74c3c', dom:6 },
+      o: { label:'暖橙', hex:'#e67e22', dom:5 },
+      y: { label:'明黄', hex:'#f1c40f', dom:4 },
+      g: { label:'碧绿', hex:'#27ae60', dom:4 },
+      b: { label:'深蓝', hex:'#2980b9', dom:5 },
+      p: { label:'神紫', hex:'#8e44ad', dom:5 },
+      s: { label:'银灰', hex:'#95a5a6', dom:2 },
+      w: { label:'纯白', hex:'#ecf0f1', dom:1, recessive:true },
+    }
+  },
+  pattern: {
+    label:'花纹', short:'纹',
+    alleles: {
+      N: { label:'素', hex:'#636e72', dom:2 },
+      K: { label:'条', hex:'#e17055', dom:5 },
+      T: { label:'斑', hex:'#fdcb6e', dom:3 },
+      I: { label:'虹', hex:'#a29bfe', dom:7 },
+      G: { label:'渐', hex:'#74b9ff', dom:4 },
+      M: { label:'黑', hex:'#2d3436', dom:1, recessive:true },
+    }
+  },
+  fin: {
+    label:'鳍型', short:'鳍',
+    alleles: {
+      n: { label:'标准', hex:'#81ecec', dom:3 },
+      l: { label:'长鳍', hex:'#a29bfe', dom:5 },
+      f: { label:'扇鳍', hex:'#fd79a8', dom:4 },
+      s: { label:'短鳍', hex:'#55efc4', dom:1 },
+      x: { label:'叉尾', hex:'#fdcb6e', dom:6 },
+    }
+  },
+  glow: {
+    label:'发光', short:'光',
+    alleles: {
+      '0': { label:'无光', hex:'#636e72', dom:2 },
+      G:   { label:'生光', hex:'#00cec9', dom:1, recessive:true },
+    }
+  },
+};
+
+function _resolveAllele(locus, a1, a2) {
+  const defs=GENE_DEFS[locus]?.alleles; if(!defs) return a1;
+  const d1=defs[a1], d2=defs[a2]; if(!d1||!d2) return a1;
+  if(d1.recessive&&d2.recessive&&a1===a2) return a1; // homozygous recessive expresses
+  if(d1.recessive) return a2;
+  if(d2.recessive) return a1;
+  return d1.dom>=d2.dom ? a1 : a2;
+}
+
+function expressGenes(genes) {
+  if(!genes) return {color:'o',pattern:'N',fin:'n',glow:'0'};
+  return {
+    color:   _resolveAllele('color',   genes.color[0],   genes.color[1]),
+    pattern: _resolveAllele('pattern', genes.pattern[0], genes.pattern[1]),
+    fin:     _resolveAllele('fin',     genes.fin[0],     genes.fin[1]),
+    glow:    _resolveAllele('glow',    genes.glow[0],    genes.glow[1]),
+  };
+}
+
+function genesToVariant(genes) {
+  if(!genes) return 'normal';
+  const {color,pattern,fin,glow}=expressGenes(genes);
+  if(genes.color[0]==='w'&&genes.color[1]==='w') return 'albino';
+  if(genes.pattern[0]==='M'&&genes.pattern[1]==='M') return 'melanistic';
+  if(genes.glow[0]==='G'&&genes.glow[1]==='G') return 'sparkle';
+  if(pattern==='I') return 'iridescent';
+  if(pattern==='G') return 'gradient';
+  if(pattern==='K') return 'stripe';
+  if(pattern==='T') return 'spot';
+  if((color==='s'||color==='w')&&fin==='x') return 'skeleton';
+  return 'normal';
+}
+
+function assignGenes(rarity) {
+  const pools={
+    color:{
+      common:   'rrooyyssgg',
+      uncommon: 'rroobbyygp',
+      rare:     'rrbpbpwwyy',
+      legendary:'ppbbrrwwwp',
+    },
+    pattern:{
+      common:   'NNNNNKKTNN',
+      uncommon: 'NNKKTGGKNT',
+      rare:     'KKIIGGTMKI',
+      legendary:'IIIIGMMMKI',
+    },
+    fin:{
+      common:   'nnnnssnnnn',
+      uncommon: 'nnllfnnlnn',
+      rare:     'llfxxlflnx',
+      legendary:'xxxllfxfxx',
+    },
+    glow:{
+      common:   '000000000G',
+      uncommon: '00000G000G',
+      rare:     '00GGG0GG00',
+      legendary:'GGGGGG00GG',
+    },
+  };
+  const r=rarity||'common';
+  const pick=(pool)=>{ const s=pools[pool][r]; return s[Math.floor(Math.random()*s.length)]; };
+  return {
+    color:   [pick('color'),   pick('color')],
+    pattern: [pick('pattern'), pick('pattern')],
+    fin:     [pick('fin'),     pick('fin')],
+    glow:    [pick('glow'),    pick('glow')],
+  };
+}
+
+function breedGenes(genesA, genesB) {
+  const pick=(pair)=>pair[Math.floor(Math.random()*2)];
+  return {
+    color:   [pick(genesA.color),   pick(genesB.color)],
+    pattern: [pick(genesA.pattern), pick(genesB.pattern)],
+    fin:     [pick(genesA.fin),     pick(genesB.fin)],
+    glow:    [pick(genesA.glow),    pick(genesB.glow)],
+  };
+}
+
+function _geneBarHTML(genes, compact=false) {
+  if(!genes) return '';
+  let html=`<div class="gene-bar${compact?' gene-bar-compact':''}">`;
+  for(const [locus,pair] of Object.entries(genes)){
+    const def=GENE_DEFS[locus]; if(!def) continue;
+    const expr=_resolveAllele(locus,pair[0],pair[1]);
+    html+=`<div class="gene-locus" title="${def.label}">`;
+    if(!compact) html+=`<div class="gene-locus-label">${def.short}</div>`;
+    html+=`<div class="gene-chips">`;
+    for(const a of pair){
+      const ad=def.alleles[a]||{label:a,hex:'#666'};
+      const isExpr=(a===expr);
+      html+=`<div class="gene-chip${isExpr?' gene-chip-active':''}" style="background:${ad.hex};${isExpr?'':'opacity:0.45'}" title="${ad.label}">${a}</div>`;
+    }
+    html+=`</div></div>`;
+  }
+  html+=`</div>`;
+  return html;
+}
+
+function _breedVariantPreviewHTML(genesA, genesB) {
+  if(!genesA||!genesB) return '';
+  const counts={};
+  for(let i=0;i<240;i++){
+    const v=genesToVariant(breedGenes(genesA,genesB));
+    counts[v]=(counts[v]||0)+1;
+  }
+  const sorted=Object.entries(counts).sort((a,b)=>b[1]-a[1]);
+  let html='<div class="breed-variant-preview"><div class="bvp-title">后代花色概率</div>';
+  for(const [v,cnt] of sorted){
+    const pct=Math.round(cnt/240*100);
+    const label=COLOR_VARIANT_LABELS[v]||v;
+    html+=`<div class="bvp-row">
+      <span class="variant-badge variant-${v}" style="min-width:44px;text-align:center">${label}</span>
+      <div class="bvp-bar"><div class="bvp-fill" style="width:${pct}%"></div></div>
+      <span class="bvp-pct">${pct}%</span>
+    </div>`;
+  }
+  html+='</div>';
+  return html;
+}
+
 const WEATHER_TYPES = {
   sunny:  { name:'晴天',   icon:'☀️',  rareMult:1.0, commonMult:1.0 },
   cloudy: { name:'多云',   icon:'⛅',  rareMult:1.2, commonMult:1.1 },
@@ -1020,12 +1189,12 @@ const SaveSystem = {
     saves[slotId] = {
       name: name||`存档${slotId}`, date: new Date().toLocaleString('zh-CN'), ts: Date.now(),
       data: {
-        tankFish:     gs.tankFish.map(f=>({ type:f.type, age:f.age||0, birthScale:f.birthScale, colorVariant:f.colorVariant, gender:f.gender, level:f.level||1, xp:f.xp||0 })),
-        basket:       gs.basket.map(f=>({ type:f.type, age:f.age||0, birthScale:f.birthScale, colorVariant:f.colorVariant, gender:f.gender, level:f.level||1, xp:f.xp||0 })),
+        tankFish:     gs.tankFish.map(f=>({ type:f.type, age:f.age||0, birthScale:f.birthScale, colorVariant:f.colorVariant, gender:f.gender, level:f.level||1, xp:f.xp||0, genes:f.genes||null })),
+        basket:       gs.basket.map(f=>({ type:f.type, age:f.age||0, birthScale:f.birthScale, colorVariant:f.colorVariant, gender:f.gender, level:f.level||1, xp:f.xp||0, genes:f.genes||null })),
         collection:   gs.collection, achievements: gs.achievements,
         stats:        gs.stats, coins: gs.coins,
         dailyIncome:  gs.dailyIncome, dailyDate: gs.dailyDate,
-        breedQueue:   gs.breedQueue.map(b=>({ typeA:b.fishA.type, typeB:b.fishB.type, genderA:b.fishA.gender, genderB:b.fishB.gender, resultType:b.resultType, startTime:b.startTime, duration:b.duration })),
+        breedQueue:   gs.breedQueue.map(b=>({ typeA:b.fishA.type, typeB:b.fishB.type, genderA:b.fishA.gender, genderB:b.fishB.gender, genesA:b.fishA.genes||null, genesB:b.fishB.genes||null, resultType:b.resultType, startTime:b.startTime, duration:b.duration, offGenes:b.offGenes||null })),
         score:        gs.score, currentZone: gs.currentZone,
         inventory:    gs.inventory, bounties: gs.bounties, aquaStock: gs.aquaStock,
         unlockedZones:gs.unlockedZones,
@@ -1074,7 +1243,8 @@ class Fish {
     this.birthScale  = 0.45 + Math.random()*0.25; // 0.45~0.70
 
     // 颜色花纹变异
-    this.colorVariant = assignColorVariant(this.def.rarity);
+    this.genes = assignGenes(this.def.rarity);
+    this.colorVariant = genesToVariant(this.genes);
 
     // 性别 (M=雄 F=雌)
     this.gender = Math.random() < 0.5 ? 'M' : 'F';
@@ -1850,11 +2020,18 @@ const UIManager = {
         html+=tankable.map((f,i)=>{
           const vbadge=f.colorVariant&&f.colorVariant!=='normal'?`<span class="variant-badge variant-${f.colorVariant}" style="font-size:8px;padding:1px 4px">${COLOR_VARIANT_LABELS[f.colorVariant]||f.colorVariant}</span>`:'';
           const gicon=`<span class="gender-badge gender-${f.gender||'M'}">${f.gender==='F'?'♀':'♂'}</span>`;
-          return `<div class="breed-fish-option" data-bcol="${col}" data-bidx="${i}" onclick="UIManager.selectBreed('${col}',${i})"><span class="bf-name">${f.def.name}${gicon}</span><span style="display:flex;align-items:center;gap:3px">${vbadge}<span style="color:${RARITY_COLORS[f.def.rarity]}">●</span></span></div>`;
+          return `<div class="breed-fish-option" data-bcol="${col}" data-bidx="${i}" onclick="UIManager.selectBreed('${col}',${i})"><div style="display:flex;justify-content:space-between;align-items:center"><span class="bf-name">${f.def.name}${gicon}</span><span style="display:flex;align-items:center;gap:3px">${vbadge}<span style="color:${RARITY_COLORS[f.def.rarity]}">●</span></span></div>${_geneBarHTML(f.genes,true)}</div>`;
         }).join('');
         html+='</div>'; if(col==='a')html+='<div class="breed-divider">×</div>';
       });
-      html+='</div><button class="btn-breed" onclick="Game.breed()">开始繁育</button>';
+      html+='</div>';
+      const selA=this._selectedBreed.a, selB=this._selectedBreed.b;
+      if(selA!==null&&selB!==null&&tankable[selA]&&tankable[selB]){
+        const gA=tankable[selA].genes||assignGenes(tankable[selA].def.rarity);
+        const gB=tankable[selB].genes||assignGenes(tankable[selB].def.rarity);
+        html+=_breedVariantPreviewHTML(gA,gB);
+      }
+      html+='<button class="btn-breed" onclick="Game.breed()">开始繁育</button>';
     }
     el.innerHTML=html;
     ['a','b'].forEach(col=>{
@@ -2491,8 +2668,8 @@ const Game = {
     const sv=SaveSystem.load(slotId); if(!sv){this.notify('存档不存在','error');return;}
     _stopTitleAnim(); _fishId=0; this.state=new GameState();
     const d=sv.data;
-    this.state.tankFish    = d.tankFish.map(f=>{ const fi=new Fish(f.type); fi.age=f.age||0; if(f.birthScale)fi.birthScale=f.birthScale; if(f.colorVariant)fi.colorVariant=f.colorVariant; if(f.gender)fi.gender=f.gender; fi.level=f.level||1; fi.xp=f.xp||0; return fi; });
-    this.state.basket      = d.basket.map(f=>{ const fi=new Fish(f.type,'basket'); fi.age=f.age||0; if(f.birthScale)fi.birthScale=f.birthScale; if(f.colorVariant)fi.colorVariant=f.colorVariant; if(f.gender)fi.gender=f.gender; fi.level=f.level||1; fi.xp=f.xp||0; return fi; });
+    this.state.tankFish    = d.tankFish.map(f=>{ const fi=new Fish(f.type); fi.age=f.age||0; if(f.birthScale)fi.birthScale=f.birthScale; if(f.colorVariant)fi.colorVariant=f.colorVariant; if(f.gender)fi.gender=f.gender; fi.level=f.level||1; fi.xp=f.xp||0; fi.genes=f.genes||assignGenes(fi.def.rarity); return fi; });
+    this.state.basket      = d.basket.map(f=>{ const fi=new Fish(f.type,'basket'); fi.age=f.age||0; if(f.birthScale)fi.birthScale=f.birthScale; if(f.colorVariant)fi.colorVariant=f.colorVariant; if(f.gender)fi.gender=f.gender; fi.level=f.level||1; fi.xp=f.xp||0; fi.genes=f.genes||assignGenes(fi.def.rarity); return fi; });
     this.state.collection  = d.collection||{};
     this.state.achievements= d.achievements||{};
     this.state.stats       = d.stats||{caught:0,bred:0,released:0};
@@ -2502,7 +2679,8 @@ const Game = {
     this.state.breedQueue  = (d.breedQueue||[]).map(b=>{
       const fA=new Fish(b.typeA), fB=new Fish(b.typeB);
       if(b.genderA)fA.gender=b.genderA; if(b.genderB)fB.gender=b.genderB;
-      return {fishA:fA,fishB:fB,resultType:b.resultType,startTime:b.startTime,duration:b.duration};
+      if(b.genesA)fA.genes=b.genesA; if(b.genesB)fB.genes=b.genesB;
+      return {fishA:fA,fishB:fB,resultType:b.resultType,startTime:b.startTime,duration:b.duration,offGenes:b.offGenes||null};
     });
     this.state.score              = d.score||0;
     this.state.currentZone        = d.currentZone||'river';
@@ -2864,7 +3042,8 @@ const Game = {
     const result=getBreedResult(fA.type,fB.type,mutMult);
     let duration=30000+Math.random()*30000;
     if(useBoost) duration*=0.5;
-    this.state.breedQueue.push({fishA:fA,fishB:fB,resultType:result,startTime:Date.now(),duration});
+    const offGenes=breedGenes(fA.genes||assignGenes(fA.def.rarity), fB.genes||assignGenes(fB.def.rarity));
+    this.state.breedQueue.push({fishA:fA,fishB:fB,resultType:result,startTime:Date.now(),duration,offGenes});
     UIManager._selectedBreed={a:null,b:null}; UIManager.refresh('breed');
     const extras=[useBoost?'⚗️时间减半':'', useGene?'🧬突变×3':''].filter(Boolean).join(' ');
     this.notify(`开始繁育：${fA.def.name} × ${fB.def.name}${extras?' ('+extras+')':''}`, 'success');
@@ -2875,7 +3054,8 @@ const Game = {
     for(const b of done){
       this.state.breedQueue=this.state.breedQueue.filter(x=>x!==b);
       const baby=new Fish(b.resultType,'basket'); baby.age=0;
-      baby.colorVariant=breedColorVariant(b.fishA,b.fishB,b.resultType);
+      baby.genes=b.offGenes||breedGenes(b.fishA.genes||assignGenes(b.fishA.def.rarity), b.fishB.genes||assignGenes(b.fishB.def.rarity));
+      baby.colorVariant=genesToVariant(baby.genes);
       baby.gender=Math.random()<0.5?'M':'F';
       this.state.basket.push(baby);
       const pearlRewBr=this.state.addCollection(b.resultType, baby.colorVariant);
