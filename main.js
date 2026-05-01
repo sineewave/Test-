@@ -1305,6 +1305,24 @@ function _drawFishSparkles(ctx, fish, t) {
 /* ============================================
    DRAW FISH  (图片优先，无图则走形状库)
    ============================================ */
+function _blendHex(h1, h2, t) {
+  const p=s=>parseInt((s||'#888888').replace(/[^0-9a-f]/gi,'').padStart(6,'0').slice(0,6),16);
+  const n1=p(h1), n2=p(h2);
+  const r=Math.round(((n1>>16)*(1-t)+(n2>>16)*t));
+  const g=Math.round((((n1>>8)&0xff)*(1-t)+((n2>>8)&0xff)*t));
+  const b=Math.round(((n1&0xff)*(1-t)+(n2&0xff)*t));
+  return `#${[r,g,b].map(c=>c.toString(16).padStart(2,'0')).join('')}`;
+}
+function _getGeneDef(fish) {
+  const genes=fish.genes; if(!genes) return fish.def;
+  const ph=expressGenes(genes);
+  const ca=GENE_DEFS.color?.alleles?.[ph.color];
+  if(!ca||ph.color==='o') return fish.def;
+  const body=_blendHex(fish.def.body, ca.hex, 0.3);
+  const fin=_blendHex(fish.def.fin, ca.hex, 0.2);
+  const gr=parseInt(ca.hex.slice(1,3),16),gg=parseInt(ca.hex.slice(3,5),16),gb=parseInt(ca.hex.slice(5,7),16);
+  return {...fish.def, body, fin, glow:`rgba(${gr},${gg},${gb},0.6)`};
+}
 function drawFish(ctx, fish, dt) {
   const def = fish.def;
   const { w, h } = def.size;
@@ -1342,7 +1360,7 @@ function drawFish(ctx, fish, dt) {
     ctx.shadowBlur  = 0;
   } else {
     const drawFn = FISH_SHAPES[def.shape] || _shapeOval;
-    drawFn(ctx, def, w, h, fish);
+    drawFn(ctx, _getGeneDef(fish), w, h, fish);
   }
   drawColorVariantOverlay(ctx, fish, w, h);
 
@@ -1557,11 +1575,11 @@ class FishingScene {
   _bindInput() {
     const c=this.canvas;
     const getX=e=>{ const r=c.getBoundingClientRect(),cx=e.touches?e.touches[0].clientX:e.clientX; return (cx-r.left)*(c.width/r.width); };
-    c.addEventListener('mousedown', e=>{ if(!this.active)return; this.charging=true; this.chargeStart=Date.now(); this.chargeX=getX(e); });
+    c.addEventListener('mousedown', e=>{ if(!this.active)return; const conf=this.bubbles.find(b=>b.needsConfirm); if(conf){this._confirmCatch(conf);return;} this.charging=true; this.chargeStart=Date.now(); this.chargeX=getX(e); });
     c.addEventListener('mousemove', e=>{ if(this.charging&&this.active) this.chargeX=getX(e); });
     c.addEventListener('mouseup',   e=>{ if(this.active&&this.charging) this._launch(); });
     c.addEventListener('mouseleave',e=>{ if(this.active&&this.charging) this._launch(); });
-    c.addEventListener('touchstart',e=>{ if(!this.active)return; e.preventDefault(); this.charging=true; this.chargeStart=Date.now(); this.chargeX=getX(e); },{passive:false});
+    c.addEventListener('touchstart',e=>{ if(!this.active)return; e.preventDefault(); const conf=this.bubbles.find(b=>b.needsConfirm); if(conf){this._confirmCatch(conf);return;} this.charging=true; this.chargeStart=Date.now(); this.chargeX=getX(e); },{passive:false});
     c.addEventListener('touchmove', e=>{ if(this.charging&&this.active){e.preventDefault(); this.chargeX=getX(e);} },{passive:false});
     c.addEventListener('touchend',  e=>{ if(this.active&&this.charging){e.preventDefault(); this._launch();} },{passive:false});
   }
@@ -1592,6 +1610,12 @@ class FishingScene {
     f.birthScale=Math.random()<0.03?0.8+Math.random()*0.2:0.35+Math.random()*0.30;
     f.age=0;
     this.wildFish.push(f);
+  }
+
+  _confirmCatch(b) {
+    if(!b||!b.needsConfirm) return;
+    b.needsConfirm=false; b.vy=-170;
+    this._catchParticles(b.x, b.y, b.caught.def.body);
   }
 
   _catchParticles(x,y,color) {
@@ -1627,13 +1651,28 @@ class FishingScene {
     const done=[];
     for(const b of this.bubbles){
       b.life+=dt;
-      if(b.caught){ b.y+=b.vy*dt; b.vy=Math.max(b.vy-15*dt,-160); if(b.y<-b.r*2){this._onCatch(b);done.push(b);} }
-      else {
+      if(b.caught){
+        if(b.needsConfirm){
+          b.escapeTimer-=dt; b.vy=Math.max(b.vy*0.88,-18);
+          b.y+=b.vy*dt;
+          if(b.escapeTimer<=0){
+            b.caught.captured=false; b.caught.vx=(Math.random()>0.5?1:-1)*b.caught.def.speed*2.8; b.caught.fleeTimer=1.8;
+            b.caught=null; b.needsConfirm=false;
+            Game.notify('鱼挣脱了！','warning'); AudioManager.sfxPop(); done.push(b);
+          }
+        } else { b.y+=b.vy*dt; b.vy=Math.max(b.vy-15*dt,-160); if(b.y<-b.r*2){this._onCatch(b);done.push(b);} }
+      } else {
         b.y+=b.vy*dt; b.vy=Math.min(b.vy+25*dt,0);
         for(const f of this.wildFish){
           if(f.captured)continue;
           const dx=f.x-b.x,dy=f.y-b.y;
-          if(Math.sqrt(dx*dx+dy*dy)<b.r+f.def.size.w*0.28){f.captured=true;b.caught=f;b.vy=-130;this._catchParticles(f.x,f.y,f.def.body);break;}
+          if(Math.sqrt(dx*dx+dy*dy)<b.r+f.def.size.w*0.28){
+            f.captured=true; b.caught=f; b.vy=-130; this._catchParticles(f.x,f.y,f.def.body);
+            const rr=f.def.rarity;
+            if(rr==='rare')     { b.needsConfirm=true; b.escapeTimer=1.1; }
+            else if(rr==='uncommon') { b.needsConfirm=true; b.escapeTimer=1.8; }
+            break;
+          }
         }
         if(b.y<-b.r*2||b.life>b.maxLife){AudioManager.sfxPop(); done.push(b);}
       }
@@ -1647,13 +1686,22 @@ class FishingScene {
     ctx.save(); ctx.translate(b.x,b.y);
     if(b.caught){
       const f=b.caught,scale=Math.min(b.r*1.4/f.def.size.w,b.r*1.4/f.def.size.h);
-      ctx.save(); ctx.scale(scale*f.facing,scale); _shapeOval(ctx,f.def,f.def.size.w,f.def.size.h,f); ctx.restore();
+      ctx.save(); ctx.scale(scale*f.facing,scale); _shapeOval(ctx,_getGeneDef(f),f.def.size.w,f.def.size.h,f); ctx.restore();
     }
     const bg=ctx.createRadialGradient(-b.r*0.3,-b.r*0.3,b.r*0.1,0,0,b.r);
     bg.addColorStop(0,'rgba(210,240,255,0.22)'); bg.addColorStop(0.5,'rgba(140,210,255,0.08)'); bg.addColorStop(1,'rgba(90,170,255,0.04)');
     ctx.fillStyle=bg; ctx.beginPath(); ctx.arc(0,0,b.r,0,Math.PI*2); ctx.fill();
     ctx.strokeStyle='rgba(170,225,255,0.65)'; ctx.lineWidth=1.5; ctx.beginPath(); ctx.arc(0,0,b.r,0,Math.PI*2); ctx.stroke();
     ctx.beginPath(); ctx.arc(-b.r*0.36,-b.r*0.36,b.r*0.18,0,Math.PI*2); ctx.fillStyle='rgba(255,255,255,0.35)'; ctx.fill();
+    if(b.needsConfirm&&b.escapeTimer!=null){
+      const maxT=b.caught?.def.rarity==='rare'?1.1:1.8;
+      const frac=Math.max(0,b.escapeTimer/maxT);
+      const col=frac>0.45?'#ffd43b':'#ff4d4d';
+      ctx.beginPath(); ctx.arc(0,0,b.r+5,-Math.PI/2,-Math.PI/2+Math.PI*2*frac); ctx.strokeStyle=col; ctx.lineWidth=3.5; ctx.stroke();
+      ctx.font=`bold ${b.r*0.38}px sans-serif`; ctx.textAlign='center'; ctx.fillStyle=col;
+      ctx.shadowColor=col; ctx.shadowBlur=8;
+      ctx.fillText('点击!',0,b.r+18); ctx.shadowBlur=0;
+    }
     ctx.restore();
   }
 
@@ -2205,7 +2253,7 @@ const UIManager = {
           acts+=`<button class="btn-small btn-secondary" onclick="Game.release(${idx})">放生</button>`;
         }
         const lvXp=f.level<5?`<div class="fish-xp-bar"><div class="fish-xp-fill" style="width:${Math.round((f.xp||0)/FISH_XP_THRESHOLDS[f.level-1]*100)}%"></div></div>`:'';
-        return `<div class="lib-fish-row"><div class="fish-icon" style="box-shadow:0 0 8px ${f.def.glow}">${this._fishThumb(f.type)}</div><div class="fish-info"><div class="fish-name">${f.def.name}${vl}<span class="fish-age-badge ${stage.badgeClass}">${stage.label}</span>${ll}${f.level>1||loc==='tank'?`<span class="level-badge">Lv.${f.level}</span>`:''}</div><div class="fish-rarity" style="color:${RARITY_COLORS[f.def.rarity]}">● ${f.def.rarity}</div><div class="fish-sell-price">体型 ${pct}% · 售价 ${price}🪙</div>${loc==='tank'?lvXp:''}</div><div class="fish-actions">${acts}</div></div>`;
+        return `<div class="lib-fish-row"><div class="fish-icon" style="box-shadow:0 0 8px ${f.def.glow}">${this._fishThumb(f.type)}</div><div class="fish-info"><div class="fish-name">${f.def.name}${vl}<span class="fish-age-badge ${stage.badgeClass}">${stage.label}</span>${ll}${f.level>1||loc==='tank'?`<span class="level-badge">Lv.${f.level}</span>`:''}</div><div class="fish-rarity" style="color:${RARITY_COLORS[f.def.rarity]}">● ${f.def.rarity}</div><div class="fish-sell-price">体型 ${pct}% · 售价 ${price}🪙</div>${loc==='tank'?lvXp:''}${_geneBarHTML(f.genes,true)}</div><div class="fish-actions">${acts}</div></div>`;
       }).join('');
       html+=`</div>`;
       if(gs.basket.length>0){
