@@ -292,19 +292,48 @@ function _geneBarHTML(genes, compact=false) {
   if(!genes) return '';
   let html=`<div class="gene-bar${compact?' gene-bar-compact':''}">`;
   for(const [locus,pair] of Object.entries(genes)){
-    const def=GENE_DEFS[locus]; if(!def) continue;
+    const ld=GENE_DEFS[locus]; if(!ld) continue;
     const expr=_resolveAllele(locus,pair[0],pair[1]);
-    html+=`<div class="gene-locus" title="${def.label}">`;
-    if(!compact) html+=`<div class="gene-locus-label">${def.short}</div>`;
+    // Carrier = heterozygous with at least one recessive allele
+    const hasCarrier=pair.some(a=>ld.alleles[a]?.recessive) && !(pair[0]===pair[1]&&ld.alleles[pair[0]]?.recessive);
+    html+=`<div class="gene-locus${hasCarrier?' gene-locus-carrier':''}" title="${ld.label}${hasCarrier?' · 携带者':''}">`;
+    if(!compact) html+=`<div class="gene-locus-label">${ld.short}${hasCarrier?'<span class="carrier-mark">携</span>':''}</div>`;
     html+=`<div class="gene-chips">`;
     for(const a of pair){
-      const ad=def.alleles[a]||{label:a,hex:'#666'};
+      const ad=ld.alleles[a]||{label:a,hex:'#666'};
       const isExpr=(a===expr);
-      html+=`<div class="gene-chip${isExpr?' gene-chip-active':''}" style="background:${ad.hex};${isExpr?'':'opacity:0.45'}" title="${ad.label}">${a}</div>`;
+      const isCarrierAllele=ad.recessive&&!isExpr;
+      html+=`<div class="gene-chip${isExpr?' gene-chip-active':isCarrierAllele?' gene-chip-carrier':''}" style="background:${ad.hex}" title="${ad.label}">${a}</div>`;
     }
     html+=`</div></div>`;
   }
   html+=`</div>`;
+  return html;
+}
+
+function _breedLocusHTML(genesA, genesB) {
+  if(!genesA||!genesB) return '';
+  let html='<div class="breed-locus-grid">';
+  for(const [locus,ld] of Object.entries(GENE_DEFS)){
+    const [a1,a2]=genesA[locus]||['?','?'], [b1,b2]=genesB[locus]||['?','?'];
+    const combos=[[a1,b1],[a1,b2],[a2,b1],[a2,b2]];
+    const exprCounts={};
+    for(const [ca,cb] of combos){ const e=_resolveAllele(locus,ca,cb); exprCounts[e]=(exprCounts[e]||0)+25; }
+    const chip=(a,mini=false)=>{ const ad=ld.alleles[a]||{hex:'#666',label:a}; return `<span class="blg-chip${mini?' blg-chip-mini':''}" style="background:${ad.hex}" title="${ad.label}">${a}</span>`; };
+    html+=`<div class="blg-row">`;
+    html+=`<span class="blg-locus">${ld.short}</span>`;
+    html+=`<span class="blg-parent">${chip(a1)}${chip(a2)}</span>`;
+    html+=`<span class="blg-x">×</span>`;
+    html+=`<span class="blg-parent">${chip(b1)}${chip(b2)}</span>`;
+    html+=`<span class="blg-arrow">→</span>`;
+    html+=`<span class="blg-outcomes">`;
+    for(const [e,pct] of Object.entries(exprCounts)){
+      const ad=ld.alleles[e]||{hex:'#666',label:e};
+      html+=`<span class="blg-out" style="background:${ad.hex}" title="${ad.label}">${e}<sub>${pct}%</sub></span>`;
+    }
+    html+=`</span></div>`;
+  }
+  html+='</div>';
   return html;
 }
 
@@ -1313,6 +1342,41 @@ function _blendHex(h1, h2, t) {
   const b=Math.round(((n1&0xff)*(1-t)+(n2&0xff)*t));
   return `#${[r,g,b].map(c=>c.toString(16).padStart(2,'0')).join('')}`;
 }
+function _drawFinOverlay(ctx, def, w, h, fish, finGene) {
+  const wy=fish.wobble*4, tw=fish.wobble*14;
+  ctx.save();
+  if(finGene==='l'){
+    ctx.lineCap='round';
+    [-1,1].forEach((s,i)=>{
+      ctx.globalAlpha=0.38-i*0.06; ctx.strokeStyle=def.fin; ctx.lineWidth=2.4-i*0.4;
+      ctx.beginPath();
+      ctx.moveTo(-w*0.38, wy+s*h*0.12);
+      ctx.bezierCurveTo(-w*0.58, wy+s*h*0.28+tw*0.5, -w*0.80, wy+s*h*0.42+tw*0.85, -w*0.78, wy+s*h*0.34+tw*1.05);
+      ctx.stroke();
+    });
+  } else if(finGene==='x'){
+    ctx.fillStyle=def.fin;
+    [-1,1].forEach(s=>{
+      ctx.globalAlpha=0.48;
+      ctx.beginPath();
+      ctx.moveTo(-w*0.38, wy);
+      ctx.bezierCurveTo(-w*0.55, wy+s*h*0.18+tw*0.4, -w*0.72, wy+s*h*0.30+tw*0.6, -w*0.70, wy+s*h*0.26+tw*0.5);
+      ctx.bezierCurveTo(-w*0.65, wy+s*h*0.14, -w*0.52, wy+s*h*0.06, -w*0.38, wy);
+      ctx.fill();
+    });
+  } else if(finGene==='f'){
+    ctx.lineCap='round'; ctx.strokeStyle=def.fin;
+    for(let i=-2;i<=2;i++){
+      ctx.globalAlpha=0.28-Math.abs(i)*0.04; ctx.lineWidth=2.6-Math.abs(i)*0.45;
+      const spread=i*h*0.2;
+      ctx.beginPath();
+      ctx.moveTo(-w*0.4, wy);
+      ctx.bezierCurveTo(-w*0.58, wy+spread*0.5+tw*0.3, -w*0.72, wy+spread+tw*0.55, -w*0.70, wy+spread*0.9+tw*0.5);
+      ctx.stroke();
+    }
+  }
+  ctx.globalAlpha=1; ctx.restore();
+}
 function _getGeneDef(fish) {
   const genes=fish.genes; if(!genes) return fish.def;
   const ph=expressGenes(genes);
@@ -1360,7 +1424,10 @@ function drawFish(ctx, fish, dt) {
     ctx.shadowBlur  = 0;
   } else {
     const drawFn = FISH_SHAPES[def.shape] || _shapeOval;
-    drawFn(ctx, _getGeneDef(fish), w, h, fish);
+    const gd = _getGeneDef(fish);
+    drawFn(ctx, gd, w, h, fish);
+    const finG = fish.genes ? expressGenes(fish.genes).fin : 'n';
+    if(finG!=='n'&&finG!=='s') _drawFinOverlay(ctx, gd, w, h, fish, finG);
   }
   drawColorVariantOverlay(ctx, fish, w, h);
 
@@ -2032,6 +2099,7 @@ const UIManager = {
           <div class="fish-name">${f.def.name}${vl}<span class="gender-badge gender-${f.gender||'M'}">${f.gender==='F'?'♀':'♂'}</span><span class="fish-age-badge ${stage.badgeClass}">${stage.label}</span>${f.level>1?`<span class="level-badge">Lv.${f.level}</span>`:''}</div>
           <div class="fish-rarity" style="color:${RARITY_COLORS[f.def.rarity]}">● ${f.def.rarity}</div>
           <div class="fish-sell-price">售价 ${price}🪙</div>
+          ${_geneBarHTML(f.genes,true)}
         </div>
         <div class="fish-actions">
           ${tankBtn}
@@ -2077,6 +2145,7 @@ const UIManager = {
       if(selA!==null&&selB!==null&&tankable[selA]&&tankable[selB]){
         const gA=tankable[selA].genes||assignGenes(tankable[selA].def.rarity);
         const gB=tankable[selB].genes||assignGenes(tankable[selB].def.rarity);
+        html+=_breedLocusHTML(gA,gB);
         html+=_breedVariantPreviewHTML(gA,gB);
       }
       html+='<button class="btn-breed" onclick="Game.breed()">开始繁育</button>';
