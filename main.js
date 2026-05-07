@@ -2201,7 +2201,9 @@ class GameState {
     this.tankFish=[]; this.basket=[]; this.collection={}; this.achievements={};
     this.stats={ caught:0, bred:0, released:0 };
     this.coins=0; this.pearls=0; this.dailyIncome=0; this.dailyDate=new Date().toDateString();
-    this.breedQueue=[];
+    this.breedRoom={ fishA:null, fishB:null, eggs:[], lastEggTime:0, since:0 };
+    // fishA/fishB: serialized fish data { type, genes, colorVariant, gender, generation, birthScale, age, level, xp, parentA, parentB }
+    // eggs: [{ genes, offType, laidAt, hatchAt, gen }]
     this.score=0; this.currentZone='river';
     this.inventory={};
     this.bounties=null; this.aquaStock=null;
@@ -2325,17 +2327,19 @@ const UIManager = {
           ?`<span class="variant-badge variant-${f.colorVariant}">${COLOR_VARIANT_LABELS[f.colorVariant]||f.colorVariant}</span>`:'';
         return `<div class="basket-fish">
           <div class="fish-icon" style="box-shadow:0 0 10px ${f.def.glow}">${this._fishThumb(f.type)}</div>
-          <div class="fish-info">
-            <div class="fish-name">${f.def.name}${vl}<span class="gender-badge gender-${f.gender||'M'}">${f.gender==='F'?'♀':'♂'}</span><span class="fish-age-badge ${stage.badgeClass}">${stage.label}</span>${f.level>1?`<span class="level-badge">Lv.${f.level}</span>`:''}</div>
-            <div class="fish-rarity" style="color:${RARITY_COLORS[f.def.rarity]}">● ${f.def.rarity}</div>
-            <div class="fish-sell-price">售价 ${price}🪙</div>
-            ${_geneBarHTML(f.genes,true)}
-            ${_fishAncestryHTML(f)}
-          </div>
-          <div class="fish-actions">
-            ${tankBtn}
-            <button class="btn-sell" onclick="Game.sellFish(${i})">卖出 ${price}🪙</button>
-            <button class="btn-small btn-secondary" onclick="Game.release(${i})">放生</button>
+          <div class="fish-body">
+            <div class="fish-info">
+              <div class="fish-name">${f.def.name}${vl}<span class="gender-badge gender-${f.gender||'M'}">${f.gender==='F'?'♀':'♂'}</span><span class="fish-age-badge ${stage.badgeClass}">${stage.label}</span>${f.level>1?`<span class="level-badge">Lv.${f.level}</span>`:''}</div>
+              <div class="fish-rarity" style="color:${RARITY_COLORS[f.def.rarity]}">● ${f.def.rarity}</div>
+              <div class="fish-sell-price">售价 ${price}🪙</div>
+              ${_geneBarHTML(f.genes,true)}
+              ${_fishAncestryHTML(f)}
+            </div>
+            <div class="fish-actions">
+              ${tankBtn}
+              <button class="btn-sell" onclick="Game.sellFish(${i})">卖出 ${price}🪙</button>
+              <button class="btn-small btn-secondary" onclick="Game.release(${i})">放生</button>
+            </div>
           </div>
         </div>`;
       }).join('');
@@ -2344,6 +2348,8 @@ const UIManager = {
   },
   _selectedBreed:{a:null,b:null},
   selectBreed(col,idx){
+    const other=col==='a'?'b':'a';
+    if(this._selectedBreed[other]===idx){ Game.notify('左右两侧不能选同一条鱼','warning'); return; }
     if(this._selectedBreed[col]===idx){this._selectedBreed[col]=null;}
     else{this._selectedBreed[col]=idx;}
     document.querySelectorAll(`[data-bcol="${col}"]`).forEach(e=>e.classList.remove('selected'));
