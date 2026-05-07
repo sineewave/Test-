@@ -208,6 +208,20 @@ const GENE_DEFS = {
   },
 };
 
+function getCurrentSeason() {
+  const m = new Date().getMonth(); // 0=Jan
+  if(m>=2&&m<=4) return 'spring';
+  if(m>=5&&m<=7) return 'summer';
+  if(m>=8&&m<=10) return 'autumn';
+  return 'winter';
+}
+const SEASON_CONFIG = {
+  spring: { name:'春', icon:'🌸', color:'#ffb7c5', intervalMult:0.60, eggMax:4, eggMin:1 },
+  summer: { name:'夏', icon:'☀️',  color:'#7de8ff', intervalMult:0.85, eggMax:3, eggMin:0 },
+  autumn: { name:'秋', icon:'🍂', color:'#ffb347', intervalMult:1.10, eggMax:2, eggMin:0 },
+  winter: { name:'冬', icon:'❄️', color:'#c8e6ff', intervalMult:2.00, eggMax:1, eggMin:0 },
+};
+
 function _resolveAllele(locus, a1, a2) {
   const defs=GENE_DEFS[locus]?.alleles; if(!defs) return a1;
   const d1=defs[a1], d2=defs[a2]; if(!d1||!d2) return a1;
@@ -286,6 +300,122 @@ function breedGenes(genesA, genesB) {
     fin:     [pick(genesA.fin),     pick(genesB.fin)],
     glow:    [pick(genesA.glow),    pick(genesB.glow)],
   };
+}
+
+// ── Gene chromosome canvas helpers ──────────────────────────────────────────
+function _hexToRgb(hex){
+  const n=parseInt((hex||'#888').replace('#',''),16);
+  return [(n>>16)&0xff,(n>>8)&0xff,n&0xff];
+}
+function _chromRRect(ctx,x,y,w,h,r){
+  if(typeof r==='number') r=[r,r,r,r];
+  const[tl,tr,br,bl]=r;
+  ctx.beginPath();
+  ctx.moveTo(x+tl,y); ctx.lineTo(x+w-tr,y); ctx.quadraticCurveTo(x+w,y,x+w,y+tr);
+  ctx.lineTo(x+w,y+h-br); ctx.quadraticCurveTo(x+w,y+h,x+w-br,y+h);
+  ctx.lineTo(x+bl,y+h); ctx.quadraticCurveTo(x,y+h,x,y+h-bl);
+  ctx.lineTo(x,y+tl); ctx.quadraticCurveTo(x,y,x+tl,y);
+  ctx.closePath();
+}
+
+function _drawChromBand(ctx,x,y,w,h,allele,ld,isDominant,caps){
+  const ad=ld.alleles[allele]||{hex:'#556677',label:allele};
+  const[r,g,b]=_hexToRgb(ad.hex||'#556677');
+  ctx.save();
+  // clip to band shape (rounded only at chromosome caps)
+  _chromRRect(ctx,x,y,w,h,caps); ctx.clip();
+  if(isDominant){
+    ctx.shadowColor=ad.hex; ctx.shadowBlur=10;
+    ctx.fillStyle=`rgba(${r},${g},${b},0.92)`; ctx.fillRect(x,y,w,h);
+    ctx.shadowBlur=0;
+    const lg=ctx.createLinearGradient(x,y,x+w,y);
+    lg.addColorStop(0,'rgba(255,255,255,0.28)'); lg.addColorStop(1,'rgba(0,0,0,0.06)');
+    ctx.fillStyle=lg; ctx.fillRect(x,y,w,h);
+  } else {
+    ctx.fillStyle=`rgba(${r},${g},${b},0.13)`; ctx.fillRect(x,y,w,h);
+    // diagonal hatch pattern
+    ctx.strokeStyle=`rgba(${r},${g},${b},0.22)`; ctx.lineWidth=0.8;
+    ctx.beginPath();
+    for(let d=0;d<w+h;d+=5){
+      ctx.moveTo(x+Math.max(0,d-h), y+Math.min(h,d));
+      ctx.lineTo(x+Math.min(w,d),   y+Math.max(0,d-w));
+    }
+    ctx.stroke();
+  }
+  ctx.shadowBlur=0;
+  ctx.fillStyle=isDominant?'rgba(255,255,255,0.92)':'rgba(255,255,255,0.20)';
+  ctx.font=isDominant?'bold 10px monospace':'9px monospace';
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(allele.slice(0,2),x+w/2,y+h/2);
+  ctx.restore();
+  // border (outside clip)
+  if(!isDominant){
+    ctx.save();
+    ctx.strokeStyle=`rgba(${r},${g},${b},0.28)`; ctx.lineWidth=1;
+    _chromRRect(ctx,x+0.5,y+0.5,w-1,h-1,caps); ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function _renderGeneChromCanvas(canvas,genes){
+  if(!canvas) return;
+  const ctx=canvas.getContext('2d'), W=canvas.width, H=canvas.height;
+  ctx.clearRect(0,0,W,H);
+  // dark background
+  ctx.fillStyle='rgba(6,12,28,0.92)'; _chromRRect(ctx,0,0,W,H,10); ctx.fill();
+  if(!genes){
+    ctx.fillStyle='rgba(140,180,220,0.45)'; ctx.font='11px sans-serif';
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText('基因信息未知',W/2,H/2); return;
+  }
+  const LOCI=Object.entries(GENE_DEFS), n=LOCI.length;
+  const CW=32, GAP=28;
+  const CH=Math.round(H*0.76), CY=Math.round(H*0.10);
+  const cx=Math.round(W/2);
+  const xA=cx-GAP/2-CW, xB=cx+GAP/2;
+  const bandH=Math.round(CH/n);
+  const centY=CY+Math.round(CH/2); // centromere pinch
+
+  for(let i=0;i<n;i++){
+    const[locus,ld]=LOCI[i];
+    const pair=genes[locus]||['?','?'];
+    const expressed=_resolveAllele(locus,pair[0],pair[1]);
+    const y=CY+i*bandH;
+    const caps=[i===0?13:0, i===0?13:0, i===n-1?13:0, i===n-1?13:0];
+    _drawChromBand(ctx,xA,y,CW,bandH,pair[0],ld,pair[0]===expressed,caps);
+    _drawChromBand(ctx,xB,y,CW,bandH,pair[1],ld,pair[1]===expressed,caps);
+    // dashed connection
+    const midY=y+bandH/2;
+    ctx.save();
+    ctx.strokeStyle='rgba(120,180,240,0.08)'; ctx.lineWidth=1; ctx.setLineDash([2,5]);
+    ctx.beginPath(); ctx.moveTo(xA+CW,midY); ctx.lineTo(xB,midY); ctx.stroke();
+    ctx.setLineDash([]); ctx.restore();
+    // locus short label between chromosomes
+    ctx.save();
+    ctx.fillStyle='rgba(160,210,255,0.55)'; ctx.font='7px monospace';
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(ld.short,cx,midY); ctx.restore();
+  }
+  // centromere notch
+  [xA,xB].forEach(x=>{
+    ctx.save();
+    ctx.fillStyle='rgba(6,12,28,1)';
+    _chromRRect(ctx,x+5,centY-4,CW-10,8,4); ctx.fill();
+    ctx.fillStyle='rgba(140,200,255,0.30)';
+    ctx.beginPath(); ctx.arc(x+CW/2,centY,3,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  });
+  // centromere bridge
+  ctx.save();
+  ctx.strokeStyle='rgba(140,200,255,0.20)'; ctx.lineWidth=1.5;
+  ctx.beginPath(); ctx.moveTo(xA+CW/2,centY); ctx.lineTo(xB+CW/2,centY); ctx.stroke();
+  ctx.restore();
+  // chromosome labels
+  ctx.save();
+  ctx.fillStyle='rgba(120,170,220,0.40)'; ctx.font='7px monospace';
+  ctx.textAlign='center'; ctx.textBaseline='top';
+  ctx.fillText('A',xA+CW/2,CY+CH+3); ctx.fillText('B',xB+CW/2,CY+CH+3);
+  ctx.restore();
 }
 
 function _geneBarHTML(genes, compact=false) {
@@ -1686,10 +1816,12 @@ class BreedingScene {
   }
 
   _drawOverlay(ctx, W, H, br) {
-    // Top info bar (dark overlay)
+    const season = getCurrentSeason();
+    const sc = SEASON_CONFIG[season];
+    // Top info bar
     if(br.fishA || br.fishB) {
       ctx.save();
-      ctx.fillStyle='rgba(0,0,0,0.5)'; ctx.fillRect(0,0,W,28);
+      ctx.fillStyle='rgba(0,0,0,0.50)'; ctx.fillRect(0,0,W,28);
       ctx.fillStyle='#a0e4ff'; ctx.font='bold 11px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
       const label = br.fishA && br.fishB
         ? `${FISH_TYPES[br.fishA.type]?.name||'?'} ♥ ${FISH_TYPES[br.fishB.type]?.name||'?'}`
@@ -1697,11 +1829,23 @@ class BreedingScene {
       ctx.fillText(label, W/2, 14);
       ctx.restore();
     }
+    // Season badge (top-right)
+    {
+      ctx.save();
+      const bw=70, bh=18, bx=W-bw-6, by=6;
+      ctx.fillStyle='rgba(0,0,0,0.45)';
+      ctx.beginPath(); ctx.roundRect(bx,by,bw,bh,6); ctx.fill();
+      ctx.fillStyle=sc.color; ctx.font='10px sans-serif';
+      ctx.textAlign='center'; ctx.textBaseline='middle';
+      const rateTxt=(1/sc.intervalMult)>1?`×${(1/sc.intervalMult).toFixed(1)}`:`×${(1/sc.intervalMult).toFixed(1)}`;
+      ctx.fillText(`${sc.icon} ${sc.name}  ${rateTxt}`, bx+bw/2, by+bh/2);
+      ctx.restore();
+    }
     // Egg count badge
     if(br.eggs && br.eggs.length > 0) {
       ctx.save();
-      ctx.fillStyle='rgba(0,0,0,0.5)'; ctx.beginPath();
-      ctx.roundRect(W/2-40, H-28, 80, 22, 8); ctx.fill();
+      ctx.fillStyle='rgba(0,0,0,0.50)';
+      ctx.beginPath(); ctx.roundRect(W/2-44,H-28,88,22,8); ctx.fill();
       ctx.fillStyle='#7dd8ff'; ctx.font='11px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
       ctx.fillText(`🥚 ${br.eggs.length} 枚鱼卵`, W/2, H-17);
       ctx.restore();
@@ -3376,6 +3520,22 @@ const Game = {
       ?`<span class="variant-badge variant-${f.colorVariant}">${COLOR_VARIANT_LABELS[f.colorVariant]||f.colorVariant}</span>`:'';
     const gIcon=f.gender==='F'?'♀':'♂';
     const ancestry=_fishAncestryHTML(f);
+    // Gene legend rows
+    const geneLegend = f.genes ? Object.entries(GENE_DEFS).map(([locus,ld])=>{
+      const pair=f.genes[locus]||['?','?'];
+      const expressed=_resolveAllele(locus,pair[0],pair[1]);
+      const chips=pair.map(a=>{
+        const ad=ld.alleles[a]||{hex:'#888',label:a};
+        const isExpr=a===expressed;
+        return `<span class="fds-gc${isExpr?' fds-gc-dom':' fds-gc-rec'}" style="--gc:${ad.hex}" title="${ad.label}">${a}</span>`;
+      }).join('');
+      const exprAd=ld.alleles[expressed]||{label:expressed};
+      return `<div class="fds-gl-row">
+        <span class="fds-gl-locus" title="${ld.label}">${ld.short}</span>
+        <div class="fds-gl-chips">${chips}</div>
+        <span class="fds-gl-label">${exprAd.label}</span>
+      </div>`;
+    }).join('') : '<span style="color:var(--text-dim);font-size:11px">基因未知</span>';
     const html=`
       <div class="fds-header">
         <div class="fds-thumb" style="box-shadow:0 0 18px ${f.def.glow}">${UIManager._fishThumb(f.type)}</div>
@@ -3386,12 +3546,14 @@ const Game = {
         </div>
       </div>
       <div class="fds-divider"></div>
-      <div class="fds-section-title">基因性状</div>
-      ${_geneBarHTML(f.genes, false)}
+      <div class="fds-section-title">基因染色体</div>
+      <canvas id="gene-chrom-canvas" width="280" height="180" style="width:100%;display:block;border-radius:8px;margin-bottom:8px"></canvas>
+      <div class="fds-gene-legend">${geneLegend}</div>
       ${ancestry?`<div class="fds-divider"></div><div class="fds-section-title">血统</div>${ancestry}`:''}
     `;
     document.getElementById('fish-detail-content').innerHTML=html;
     document.getElementById('fish-detail-overlay').classList.remove('hidden');
+    requestAnimationFrame(()=>_renderGeneChromCanvas(document.getElementById('gene-chrom-canvas'),f.genes));
   },
 
   closeFishDetail(){
@@ -3622,27 +3784,33 @@ const Game = {
     const br = this.state.breedRoom;
     if(!br || !br.fishA || !br.fishB) return;
     const now = Date.now();
-    // Egg laying: average one event every 10-15 minutes
+    const season = getCurrentSeason();
+    const sc = SEASON_CONFIG[season];
     const elapsed = now - (br.lastEggTime || br.since || now - 1);
-    const interval = (10 + Math.random()*5)*60*1000;
+    const interval = (10 + Math.random()*5)*60*1000 * sc.intervalMult;
     if(elapsed >= interval){
       br.lastEggTime = now;
-      const count = 1 + Math.floor(Math.random()*3);
-      const genesA = br.fishA.genes || assignGenes(br.fishA.rarity||'uncommon');
-      const genesB = br.fishB.genes || assignGenes(br.fishB.rarity||'uncommon');
-      const mutMult = 1;
-      for(let i=0;i<count;i++){
-        const offType = getBreedResult(br.fishA.type, br.fishB.type, mutMult);
-        const genes = breedGenes(genesA, genesB);
-        br.eggs.push({
-          genes, offType,
-          laidAt: now + i*3000,
-          hatchAt: now + (5 + Math.random()*8)*60*1000 + i*3000,
-          gen: Math.max(br.fishA.generation||1, br.fishB.generation||1) + 1,
-        });
+      const count = sc.eggMin + Math.floor(Math.random()*(sc.eggMax - sc.eggMin + 1));
+      if(count === 0){
+        this.notify(`${sc.icon} ${sc.name}季繁育不活跃，这次没有产卵`, 'info');
+      } else {
+        const genesA = br.fishA.genes || assignGenes(br.fishA.rarity||'uncommon');
+        const genesB = br.fishB.genes || assignGenes(br.fishB.rarity||'uncommon');
+        for(let i=0;i<count;i++){
+          const offType = getBreedResult(br.fishA.type, br.fishB.type, 1);
+          const genes = breedGenes(genesA, genesB);
+          const parentType = FISH_TYPES[offType]?.name;
+          const isMutation = offType!==br.fishA.type && offType!==br.fishB.type;
+          br.eggs.push({
+            genes, offType, isMutation,
+            laidAt: now + i*3000,
+            hatchAt: now + (5 + Math.random()*8)*60*1000 + i*3000,
+            gen: Math.max(br.fishA.generation||1, br.fishB.generation||1) + 1,
+          });
+        }
+        AudioManager.sfxBreed && AudioManager.sfxBreed();
+        this.notify(`${sc.icon} 繁育室发现了 ${count} 枚鱼卵！`, 'achievement');
       }
-      AudioManager.sfxBreed && AudioManager.sfxBreed();
-      this.notify(`🥚 繁育室里发现了 ${count} 枚鱼卵！`, 'achievement');
     }
     // Hatch check
     const hatched = br.eggs.filter(e => !e.hatched && now >= e.hatchAt);
@@ -3661,7 +3829,10 @@ const Game = {
         this.state.stats.bred++;
         const unlocked=this.state.checkAchievements();
         AudioManager.sfxBreed && AudioManager.sfxBreed();
-        this.notify(`🐣 ${FISH_TYPES[egg.offType]?.name} 孵化了！`, 'achievement');
+        const hatchMsg = egg.isMutation
+          ? `🌟 基因突变！意外孵化了 ${FISH_TYPES[egg.offType]?.name}！`
+          : `🐣 ${FISH_TYPES[egg.offType]?.name} 孵化了！`;
+        this.notify(hatchMsg, 'achievement');
         unlocked.forEach((a,i)=>setTimeout(()=>this.notify(`🏆 成就：${a}`,'achievement'),500+i*400));
         // Spawn hatch particles in breeding scene
         if(this.scene==='breed' && this.breeding) {

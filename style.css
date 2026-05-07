@@ -2487,3 +2487,74 @@ button.disabled { opacity: 0.38 !important; cursor: not-allowed !important; }
   cursor: pointer;
 }
 .btn-detail:hover { background: rgba(100,180,255,0.22); }
+
+/* ── Gene chromosome legend (fish detail modal) ── */
+.fds-gene-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 2px;
+}
+.fds-gl-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  background: rgba(255,255,255,0.03);
+  border-radius: 6px;
+}
+.fds-gl-locus {
+  font-size: 10px;
+  font-weight: 700;
+  color: rgba(160,210,255,0.7);
+  width: 16px;
+  text-align: center;
+  flex-shrink: 0;
+  letter-spacing: 0.5px;
+}
+.fds-gl-chips {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+/* Allele chips in gene legend */
+.fds-gc {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  font-size: 9px;
+  font-weight: 700;
+  font-family: monospace;
+  cursor: default;
+}
+.fds-gc-dom {
+  background: var(--gc, #888);
+  color: rgba(255,255,255,0.95);
+  box-shadow: 0 0 7px var(--gc, #888);
+}
+.fds-gc-rec {
+  background: transparent;
+  color: rgba(255,255,255,0.35);
+  border: 1px solid var(--gc, #888);
+  opacity: 0.55;
+  /* diagonal hatch via repeating-linear-gradient */
+  background-image: repeating-linear-gradient(
+    45deg,
+    rgba(255,255,255,0.04) 0px,
+    rgba(255,255,255,0.04) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+}
+.fds-gl-label {
+  font-size: 11px;
+  color: var(--text-main);
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
