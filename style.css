@@ -2003,6 +2003,7 @@ button.disabled { opacity: 0.38 !important; cursor: not-allowed !important; }
 }
 .flash-fish { flex-shrink: 0; }
 .flash-info { flex: 1; min-width: 0; }
+.flash-action { flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
 .flash-name { font-size: 13px; font-weight: 600; color: var(--text-primary); }
 .flash-reward { font-size: 11px; color: #ffd43b; margin: 2px 0 4px; }
 

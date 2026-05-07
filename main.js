@@ -974,39 +974,56 @@ function _shapeKoi(ctx, def, w, h, fish) {
   _noglow(ctx); _eye(ctx, bw*0.35, wy-bh*0.08, h*0.09, def.eye);
 }
 
-/* 9. eel — 海鳗：S形蛇行长体 */
+/* 9. eel — 海鳗：S形蛇行长体（背脊和花纹贴合切线垂线） */
 function _shapeEel(ctx, def, w, h, fish) {
   _glow(ctx, def, fish.glowPulse);
-  const thick=h*0.42, pts=[];
-  for (let i=0; i<=9; i++) {
-    const px = w/2 - (i/9)*w;
-    const phase = (i/9)*Math.PI*1.6 + fish.wobblePhase;
-    pts.push({ x:px, y:Math.sin(phase)*(h*0.32+i/9*h*0.32) });
+  const thick=h*0.42, N=10, pts=[];
+  for(let i=0;i<=N;i++){
+    const t=i/N, phase=t*Math.PI*1.6+fish.wobblePhase;
+    pts.push({ x:w/2-t*w, y:Math.sin(phase)*(h*0.32+t*h*0.32) });
   }
+  // 每个点的切线 + 垂线方向（向"背侧"偏移用）
+  const tang=pts.map((_,i)=>{
+    const p=pts[Math.max(0,i-1)], n=pts[Math.min(pts.length-1,i+1)];
+    const tx=n.x-p.x, ty=n.y-p.y, len=Math.sqrt(tx*tx+ty*ty)||1;
+    return { px:-ty/len, py:tx/len }; // 法线，指向曲线"上方"
+  });
+  // 背脊偏移点
+  const offset=(off)=>pts.map((p,i)=>({ x:p.x+tang[i].px*off, y:p.y+tang[i].py*off }));
+  const drawCurve=(pts2)=>{
+    ctx.beginPath(); ctx.moveTo(pts2[0].x,pts2[0].y);
+    for(let i=1;i<pts2.length;i++){
+      const mx=(pts2[i-1].x+pts2[i].x)/2, my=(pts2[i-1].y+pts2[i].y)/2;
+      ctx.quadraticCurveTo(pts2[i-1].x,pts2[i-1].y,mx,my);
+    }
+  };
   // 身体
-  ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
-  for (let i=1; i<pts.length; i++) {
-    const mx=(pts[i-1].x+pts[i].x)/2, my=(pts[i-1].y+pts[i].y)/2;
-    ctx.quadraticCurveTo(pts[i-1].x, pts[i-1].y, mx, my);
-  }
+  drawCurve(pts);
   ctx.strokeStyle=def.body; ctx.lineWidth=thick; ctx.lineCap='round'; ctx.stroke();
-  // 背脊纹
-  ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y-thick*0.28);
-  for (let i=1; i<pts.length; i++) {
-    const mx=(pts[i-1].x+pts[i].x)/2, my=(pts[i-1].y+pts[i].y)/2;
-    ctx.quadraticCurveTo(pts[i-1].x, pts[i-1].y-thick*0.28, mx, my-thick*0.28);
+  // 背脊纹（法线偏移，贴合 S 形）
+  drawCurve(offset(thick*0.28));
+  ctx.strokeStyle=def.fin; ctx.lineWidth=thick*0.30; ctx.globalAlpha=0.68; ctx.stroke(); ctx.globalAlpha=1;
+  // 腹侧浅色纹（法线反向偏移）
+  drawCurve(offset(-thick*0.22));
+  ctx.strokeStyle='rgba(255,255,255,0.10)'; ctx.lineWidth=thick*0.26; ctx.stroke();
+  // 光泽高光（法线偏移，较小）
+  drawCurve(offset(thick*0.10));
+  ctx.strokeStyle='rgba(255,255,255,0.16)'; ctx.lineWidth=thick*0.22; ctx.stroke();
+  // 鳞片纹：沿脊椎每隔一段，画一个随切线角度旋转的椭圆
+  ctx.save();
+  for(let i=1;i<pts.length-1;i+=2){
+    const p=pts[i], tg=tang[i];
+    const angle=Math.atan2(tg.py, tg.px)+Math.PI/2; // 切线方向角
+    ctx.save();
+    ctx.translate(p.x, p.y); ctx.rotate(angle);
+    ctx.globalAlpha=0.13; ctx.fillStyle=def.fin;
+    ctx.beginPath(); ctx.ellipse(0,0,thick*0.20,thick*0.38,0,0,Math.PI*2);
+    ctx.fill(); ctx.globalAlpha=1;
+    ctx.restore();
   }
-  ctx.strokeStyle=def.fin; ctx.lineWidth=thick*0.32; ctx.globalAlpha=0.7; ctx.stroke(); ctx.globalAlpha=1;
-  // 光泽
-  ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y-thick*0.1);
-  for (let i=1; i<pts.length; i++) {
-    const mx=(pts[i-1].x+pts[i].x)/2, my=(pts[i-1].y+pts[i].y)/2;
-    ctx.quadraticCurveTo(pts[i-1].x, pts[i-1].y-thick*0.1, mx, my-thick*0.1);
-  }
-  ctx.strokeStyle='rgba(255,255,255,0.14)'; ctx.lineWidth=thick*0.28; ctx.stroke();
+  ctx.restore();
   _noglow(ctx);
   _eye(ctx, pts[0].x-thick*0.12, pts[0].y-thick*0.1, thick*0.28, def.eye);
-  // 嘴
   ctx.beginPath(); ctx.arc(pts[0].x+thick*0.18, pts[0].y, thick*0.18, Math.PI*0.18, Math.PI*0.82);
   ctx.strokeStyle=def.eye; ctx.lineWidth=1.6; ctx.stroke();
 }
@@ -2384,16 +2401,22 @@ class FishingScene {
   _drawWeatherFx(ctx, W, H) {
     const wk=getCurrentWeather(), t=this.t;
     if(wk==='rainy'||wk==='storm'){
-      const intensity=wk==='storm'?1.8:1;
-      ctx.save(); ctx.globalAlpha=0.18*intensity; ctx.strokeStyle='#aad4f0'; ctx.lineWidth=1;
-      for(let i=0;i<28*intensity;i++){
-        const x=((i*97+t*180)%W), y=((i*53+t*260)%(H+40))-40;
-        ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x-6,y+22); ctx.stroke();
+      const intensity=wk==='storm'?1.5:1;
+      const rainH=H*0.28; // rain stays near water surface only
+      ctx.save(); ctx.globalAlpha=0.26*intensity; ctx.strokeStyle='#aad4f0'; ctx.lineWidth=1;
+      for(let i=0;i<22*intensity;i++){
+        const x=((i*97+t*200)%W);
+        const y=((i*53+t*280)%(rainH+20))-20;
+        ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x-5,y+18); ctx.stroke();
       }
       ctx.restore();
-      // storm: occasional lightning flash
-      if(wk==='storm'&&Math.sin(t*0.7)*Math.sin(t*1.3)>0.95){
-        ctx.save(); ctx.globalAlpha=0.07; ctx.fillStyle='#fff8cc'; ctx.fillRect(0,0,W,H); ctx.restore();
+      // storm: subtle surface shimmer only — no full-screen flash
+      if(wk==='storm'){
+        const pulse=Math.max(0,Math.sin(t*0.7)*Math.sin(t*1.3));
+        ctx.save(); ctx.globalAlpha=0.03+pulse*0.04;
+        const sg=ctx.createLinearGradient(0,0,0,rainH*1.6);
+        sg.addColorStop(0,'rgba(180,220,255,0.9)'); sg.addColorStop(1,'rgba(0,0,0,0)');
+        ctx.fillStyle=sg; ctx.fillRect(0,0,W,rainH*1.6); ctx.restore();
       }
     }
     if(wk==='night'){
@@ -3109,7 +3132,7 @@ const UIManager = {
       const flashAction=isDone
         ?`<button class="btn-small poster-claim-btn" onclick="Game.claimFlashBounty()">领取奖励</button>`
         :`<div class="poster-accepted-tag">进行中</div>`;
-      return `<div class="flash-bounty-card${isDone?' flash-done':''}"><div class="flash-header"><span>⚡ 紧急委托</span><span class="flash-timer">${hh}h${String(mm).padStart(2,'0')}m 后刷新</span></div><div class="flash-body"><div class="flash-fish">${this._fishThumb(def.id)}</div><div class="flash-info"><div class="flash-name">${def.name} ×${fb.count}</div><div class="flash-reward">+${fb.reward}🪙 +${fb.pearls}🐚</div><div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div><div style="font-size:10px;color:var(--text-dim)">${prog}/${fb.count}</div></div>${flashAction}</div></div>`;
+      return `<div class="flash-bounty-card${isDone?' flash-done':''}"><div class="flash-header"><span>⚡ 紧急委托</span><span class="flash-timer">${hh}h${String(mm).padStart(2,'0')}m 后刷新</span></div><div class="flash-body"><div class="flash-fish">${this._fishThumb(def.id)}</div><div class="flash-info"><div class="flash-name">${def.name} ×${fb.count}</div><div class="flash-reward">+${fb.reward}🪙 +${fb.pearls}🐚</div><div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div><div style="font-size:10px;color:var(--text-dim)">${prog}/${fb.count}</div></div><div class="flash-action">${flashAction}</div></div></div>`;
     })();
     board.innerHTML=fbHtml+orders.map((order,i)=>{
       const def=FISH_TYPES[order.fishTypeId];
