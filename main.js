@@ -124,13 +124,13 @@ function getSellPrice(fish) {
    shape: 对应下方外形库的 key
    ============================================ */
 const FISH_TYPES = {
-  // ── 普通 (common) ── 野外大量出现，灰扑扑，不可放缸
-  1:  { id:1,  name:'金鱼',     rarity:'common',    desc:'圆润可爱，最常见的观赏金鱼',           catchRate:0.45, size:{w:80, h:70},  tankable:false, basePrice:5,   body:'#f4a261', fin:'#e76f51', eye:'#333',    glow:'rgba(244,162,97,0.5)',   speed:1.2, shape:'round',     catchable:true  },
-  2:  { id:2,  name:'小丑鱼',   rarity:'common',    desc:'橙白相间，活泼好动',                   catchRate:0.28, size:{w:68, h:55},  tankable:false, basePrice:5,   body:'#e76f51', fin:'#fff',    eye:'#222',    glow:'rgba(231,111,81,0.5)',   speed:1.5, shape:'oval',      catchable:true  },
-  3:  { id:3,  name:'鲳鱼',     rarity:'common',    desc:'银色扁平，鲜美可口',                   catchRate:0.32, size:{w:88, h:52},  tankable:false, basePrice:4,   body:'#c8d8e0', fin:'#8ab4c0', eye:'#334',    glow:'rgba(180,210,220,0.4)', speed:1.3, shape:'flat',      catchable:true  },
-  13: { id:13, name:'孔雀鱼',   rarity:'common',    desc:'野生孔雀鱼，色泽平淡但尾鳍灵动',       catchRate:1.40, size:{w:60, h:48},  tankable:false, basePrice:3,   body:'#7bc8c8', fin:'#ff9acc', eye:'#333',    glow:'rgba(120,200,200,0.4)', speed:1.8, shape:'betta',     catchable:true  },
-  14: { id:14, name:'鲤鱼',     rarity:'common',    desc:'灰褐色普通鲤鱼，河流中最常见的鱼',     catchRate:1.80, size:{w:95, h:48},  tankable:false, basePrice:3,   body:'#8b7d6b', fin:'#6b5a4b', eye:'#444',    glow:'rgba(140,120,100,0.35)',speed:1.1, shape:'koi',       catchable:true  },
-  15: { id:15, name:'草金鱼',   rarity:'common',    desc:'普通彗星金鱼，橙黄色，随处可见',       catchRate:0.90, size:{w:76, h:60},  tankable:false, basePrice:4,   body:'#d4893a', fin:'#c07830', eye:'#333',    glow:'rgba(210,140,60,0.4)',  speed:1.3, shape:'oval',      catchable:true  },
+  // ── 普通 (common) ── 观赏型：可入缸展示；功能型(stackable)：叠放在篓里批量卖/换积分
+  1:  { id:1,  name:'金鱼',     rarity:'common',    desc:'圆润可爱，最常见的观赏金鱼',           catchRate:0.45, size:{w:80, h:70},  tankable:true,  basePrice:5,   body:'#f4a261', fin:'#e76f51', eye:'#333',    glow:'rgba(244,162,97,0.5)',   speed:1.2, shape:'round',     catchable:true  },
+  2:  { id:2,  name:'小丑鱼',   rarity:'common',    desc:'橙白相间，活泼好动',                   catchRate:0.28, size:{w:68, h:55},  tankable:true,  basePrice:5,   body:'#e76f51', fin:'#fff',    eye:'#222',    glow:'rgba(231,111,81,0.5)',   speed:1.5, shape:'oval',      catchable:true  },
+  3:  { id:3,  name:'鲳鱼',     rarity:'common',    desc:'银色扁平，鲜美可口',                   catchRate:0.32, size:{w:88, h:52},  tankable:true,  basePrice:4,   body:'#c8d8e0', fin:'#8ab4c0', eye:'#334',    glow:'rgba(180,210,220,0.4)', speed:1.3, shape:'flat',      catchable:true  },
+  13: { id:13, name:'孔雀鱼',   rarity:'common',    desc:'野生孔雀鱼，色泽平淡但尾鳍灵动',       catchRate:1.40, size:{w:60, h:48},  tankable:true,  basePrice:3,   body:'#7bc8c8', fin:'#ff9acc', eye:'#333',    glow:'rgba(120,200,200,0.4)', speed:1.8, shape:'betta',     catchable:true  },
+  14: { id:14, name:'鲤鱼',     rarity:'common',    desc:'功能鱼·金钱鱼。叠放篓中，批量卖金币', catchRate:1.80, size:{w:95, h:48},  tankable:false, stackable:true, basePrice:2,  body:'#8b7d6b', fin:'#6b5a4b', eye:'#444',    glow:'rgba(140,120,100,0.35)',speed:1.1, shape:'koi',       catchable:true  },
+  15: { id:15, name:'草金鱼',   rarity:'common',    desc:'普通彗星金鱼，橙黄色，随处可见',       catchRate:0.90, size:{w:76, h:60},  tankable:true,  basePrice:4,   body:'#d4893a', fin:'#c07830', eye:'#333',    glow:'rgba(210,140,60,0.4)',  speed:1.3, shape:'oval',      catchable:true  },
   // ── 稀有 (uncommon) ── 观赏鱼，可放缸
   4:  { id:4,  name:'蓝唐鱼',   rarity:'uncommon',  desc:'深邃蓝色，优雅游弋',                   catchRate:0.18, size:{w:82, h:64},  tankable:true,  basePrice:18,  body:'#457b9d', fin:'#1d3557', eye:'#a8dadc', glow:'rgba(69,123,157,0.55)', speed:1.8, shape:'oval',      catchable:true  },
   5:  { id:5,  name:'神仙鱼',   rarity:'uncommon',  desc:'修长飘逸，如仙子般灵动',               catchRate:0.14, size:{w:62, h:95},  tankable:true,  basePrice:22,  body:'#d0e8f0', fin:'#457b9d', eye:'#1d3557', glow:'rgba(168,220,240,0.5)', speed:1.0, shape:'tall',      catchable:true  },
@@ -153,7 +153,7 @@ const FISH_TYPES = {
   22: { id:22, name:'蝠鲼',     rarity:'rare',      desc:'海洋中的巨型滑翔机，温柔的庞然大物',   catchRate:0.02,  size:{w:160,h:70}, tankable:false, basePrice:130, body:'#1e2e3e', fin:'#e0e0e0', eye:'#888',    glow:'rgba(30,46,62,0.7)',    speed:0.7, shape:'ray',      catchable:true  },
   23: { id:23, name:'海参',     rarity:'uncommon',  desc:'深海清道夫，药用价值极高',             catchRate:0.08,  size:{w:75,h:28},  tankable:false, basePrice:28,  body:'#6a4020', fin:'#9a6a3a', eye:'#3a2010', glow:'rgba(106,64,32,0.4)',   speed:0.3, shape:'slug',     catchable:true  },
   24: { id:24, name:'草海马',   rarity:'rare',      desc:'世界上唯一雄性生育的鱼，如海草伪装',   catchRate:0.03,  size:{w:38,h:88},  tankable:true,  basePrice:95,  body:'#5a8a2a', fin:'#8aca40', eye:'#1a1a1a', glow:'rgba(90,138,42,0.6)',   speed:0.4, shape:'seahorse', catchable:true  },
-  25: { id:25, name:'鳕鱼',     rarity:'common',    desc:'北极冷水区最常见的食用鱼，下颌有须',   catchRate:1.2,   size:{w:95,h:46},  tankable:false, basePrice:4,   body:'#8a7a5a', fin:'#6a5a3a', eye:'#333',    glow:'rgba(138,122,90,0.35)', speed:1.1, shape:'koi',      catchable:true  },
+  25: { id:25, name:'鳕鱼',     rarity:'common',    desc:'功能鱼·积分鱼。叠放篓中，每10条可换5积分', catchRate:1.2, size:{w:95,h:46}, tankable:false, stackable:true, scoreConvert:true, basePrice:1, body:'#8a7a5a', fin:'#6a5a3a', eye:'#333', glow:'rgba(138,122,90,0.35)', speed:1.1, shape:'koi', catchable:true },
   26: { id:26, name:'比目鱼',   rarity:'uncommon',  desc:'两眼长在同侧，底栖伏击高手',           catchRate:0.15,  size:{w:100,h:58}, tankable:false, basePrice:22,  body:'#9a8a62', fin:'#7a6a42', eye:'#5a4a28', glow:'rgba(154,138,98,0.4)',  speed:0.8, shape:'flat',     catchable:true  },
   27: { id:27, name:'深海鮟鱇', rarity:'rare',      desc:'用生物光诱惑猎物，深渊中的渔翁',       catchRate:0.025, size:{w:88,h:82},  tankable:true,  basePrice:98,  body:'#140810', fin:'#2e1020', eye:'#00ff80', glow:'rgba(0,255,128,0.7)',   speed:0.5, shape:'disc',     catchable:true  },
   28: { id:28, name:'弓箭鱼',   rarity:'uncommon',  desc:'能用水柱射击猎物，红树林的神射手',     catchRate:0.18,  size:{w:76,h:40},  tankable:true,  basePrice:24,  body:'#c8c060', fin:'#1a1a10', eye:'#333',    glow:'rgba(200,192,96,0.45)', speed:1.5, shape:'oval',     catchable:true  },
@@ -1233,6 +1233,7 @@ const SaveSystem = {
         lastLoginDate:      gs.lastLoginDate||null,
         loginStreak:        gs.loginStreak||0,
         flashBounty:        gs.flashBounty||null,
+        stacks:             gs.stacks||{},
       },
     };
     localStorage.setItem(this.KEY, JSON.stringify(saves));
@@ -1692,7 +1693,16 @@ class FishingScene {
   _onCatch(bubble) {
     const fish=bubble.caught;
     this.wildFish=this.wildFish.filter(f=>f!==fish);
-    if(this.gs.basket.length<8){
+    if(fish.def.stackable){
+      if(!this.gs.stacks) this.gs.stacks={};
+      this.gs.stacks[fish.type]=(this.gs.stacks[fish.type]||0)+1;
+      this.gs.stats.caught++;
+      Game._earnScore(fish.def.rarity);
+      Game._checkBountyProgress(fish);
+      AudioManager.sfxCatch();
+      const cnt=this.gs.stacks[fish.type];
+      Game.notify(`捕获了 ${fish.def.name} ×${cnt}`,'success');
+    } else if(this.gs.basket.length<8){
       fish.scene='basket'; fish.age=0;
       this.gs.basket.push(fish);
       const pearlReward=this.gs.addCollection(fish.type, fish.colorVariant||'normal');
@@ -2012,6 +2022,7 @@ class GameState {
     this.lastLoginDate=null;
     this.loginStreak=0;
     this.flashBounty = null;
+    this.stacks={};  // typeId → count, for stackable fish
   }
   addCollection(typeId, variant='normal'){
     this.collection[typeId]=(this.collection[typeId]||0)+1;
@@ -2085,29 +2096,61 @@ const UIManager = {
   },
   _basket(gs){
     const el=this._c('basket');
-    if(!gs.basket.length){el.innerHTML=`<div class="empty-state">鱼篮是空的<br><small>去捕捞场景捕鱼吧</small></div>`;return;}
-    el.innerHTML=gs.basket.map((f,i)=>{
-      const stage=getGrowthStage(f.age||0), price=getSellPrice(f);
-      const tankBtn=f.def.tankable
-        ?`<button class="btn-small" onclick="Game.toTank(${i})">放入鱼缸</button>`
-        :`<span class="income-hint">普通鱼·仅可出售</span>`;
-      const vl=f.colorVariant&&f.colorVariant!=='normal'
-        ?`<span class="variant-badge variant-${f.colorVariant}">${COLOR_VARIANT_LABELS[f.colorVariant]||f.colorVariant}</span>`:'';
-      return `<div class="basket-fish">
-        <div class="fish-icon" style="box-shadow:0 0 10px ${f.def.glow}">${this._fishThumb(f.type)}</div>
-        <div class="fish-info">
-          <div class="fish-name">${f.def.name}${vl}<span class="gender-badge gender-${f.gender||'M'}">${f.gender==='F'?'♀':'♂'}</span><span class="fish-age-badge ${stage.badgeClass}">${stage.label}</span>${f.level>1?`<span class="level-badge">Lv.${f.level}</span>`:''}</div>
-          <div class="fish-rarity" style="color:${RARITY_COLORS[f.def.rarity]}">● ${f.def.rarity}</div>
-          <div class="fish-sell-price">售价 ${price}🪙</div>
-          ${_geneBarHTML(f.genes,true)}
-        </div>
-        <div class="fish-actions">
-          ${tankBtn}
-          <button class="btn-sell" onclick="Game.sellFish(${i})">卖出 ${price}🪙</button>
-          <button class="btn-small btn-secondary" onclick="Game.release(${i})">放生</button>
-        </div>
-      </div>`;
-    }).join('');
+    const stacks=gs.stacks||{};
+    const stackEntries=Object.entries(stacks).filter(([,c])=>c>0);
+    const hasStackedFish=stackEntries.length>0;
+    const hasIndivFish=gs.basket.length>0;
+    if(!hasStackedFish&&!hasIndivFish){el.innerHTML=`<div class="empty-state">鱼篮是空的<br><small>去捕捞场景捕鱼吧</small></div>`;return;}
+    let html='';
+    // 堆叠功能鱼区
+    if(hasStackedFish){
+      html+=`<div class="stacks-section"><div class="stacks-header">功能鱼仓库</div>`;
+      for(const [typeId,cnt] of stackEntries){
+        const def=FISH_TYPES[typeId]; if(!def) continue;
+        const totalCoins=cnt*def.basePrice;
+        const convertBatches=def.scoreConvert?Math.floor(cnt/10):0;
+        const convertBtn=def.scoreConvert&&convertBatches>0
+          ?`<button class="btn-small btn-score" onclick="Game.convertStack(${typeId})">换积分 (${convertBatches*5}分)</button>`:'';
+        html+=`<div class="stack-card">
+          <div class="stack-thumb">${this._fishThumb(typeId)}<span class="stack-count">×${cnt}</span></div>
+          <div class="stack-info">
+            <div class="stack-name">${def.name} <span class="stack-tag">${def.scoreConvert?'积分鱼':'金钱鱼'}</span></div>
+            <div class="stack-hint">${def.scoreConvert?`每10条→5积分  |  单条${def.basePrice}🪙`:`单条${def.basePrice}🪙`}</div>
+          </div>
+          <div class="stack-actions">
+            <button class="btn-sell" onclick="Game.sellStack(${typeId})">全部卖 ${totalCoins}🪙</button>
+            ${convertBtn}
+          </div>
+        </div>`;
+      }
+      html+='</div>';
+    }
+    // 个体鱼区
+    if(hasIndivFish){
+      html+=gs.basket.map((f,i)=>{
+        const stage=getGrowthStage(f.age||0), price=getSellPrice(f);
+        const tankBtn=f.def.tankable
+          ?`<button class="btn-small" onclick="Game.toTank(${i})">放入鱼缸</button>`
+          :`<span class="income-hint">仅可出售</span>`;
+        const vl=f.colorVariant&&f.colorVariant!=='normal'
+          ?`<span class="variant-badge variant-${f.colorVariant}">${COLOR_VARIANT_LABELS[f.colorVariant]||f.colorVariant}</span>`:'';
+        return `<div class="basket-fish">
+          <div class="fish-icon" style="box-shadow:0 0 10px ${f.def.glow}">${this._fishThumb(f.type)}</div>
+          <div class="fish-info">
+            <div class="fish-name">${f.def.name}${vl}<span class="gender-badge gender-${f.gender||'M'}">${f.gender==='F'?'♀':'♂'}</span><span class="fish-age-badge ${stage.badgeClass}">${stage.label}</span>${f.level>1?`<span class="level-badge">Lv.${f.level}</span>`:''}</div>
+            <div class="fish-rarity" style="color:${RARITY_COLORS[f.def.rarity]}">● ${f.def.rarity}</div>
+            <div class="fish-sell-price">售价 ${price}🪙</div>
+            ${_geneBarHTML(f.genes,true)}
+          </div>
+          <div class="fish-actions">
+            ${tankBtn}
+            <button class="btn-sell" onclick="Game.sellFish(${i})">卖出 ${price}🪙</button>
+            <button class="btn-small btn-secondary" onclick="Game.release(${i})">放生</button>
+          </div>
+        </div>`;
+      }).join('');
+    }
+    el.innerHTML=html;
   },
   _selectedBreed:{a:null,b:null},
   selectBreed(col,idx){
@@ -2334,7 +2377,8 @@ const UIManager = {
   updateHUD(){
     const gs=Game.state; if(!gs)return;
     document.getElementById('hud-fish-count').textContent=gs.tankFish.length;
-    document.getElementById('hud-basket-count').textContent=gs.basket.length;
+    const stackTotal=Object.values(gs.stacks||{}).reduce((s,c)=>s+c,0);
+    document.getElementById('hud-basket-count').textContent=gs.basket.length+(stackTotal?`+${stackTotal}`:'');
     document.getElementById('hud-collection').textContent=`${Object.keys(gs.collection).length}/${Object.keys(FISH_TYPES).length}`;
     document.getElementById('hud-coins').textContent=gs.coins;
     const pearlEl=document.getElementById('hud-pearls');
@@ -2811,6 +2855,7 @@ const Game = {
     this.state.lastLoginDate      = d.lastLoginDate||null;
     this.state.loginStreak        = d.loginStreak||0;
     this.state.flashBounty        = d.flashBounty||null;
+    this.state.stacks             = d.stacks||{};
     this._startGame(); UIManager.closePanel(); this.notify(`已读取存档：${sv.name}`,'success');
   },
 
@@ -2904,9 +2949,24 @@ const Game = {
     this.state.tankFish.push(f); this.state.addCollection(typeId, f.colorVariant||'normal');
   },
 
+  sellStack(typeId){
+    const stacks=this.state.stacks||{}; const cnt=stacks[typeId]||0; if(!cnt)return;
+    const def=FISH_TYPES[typeId]; const total=cnt*(def?.basePrice||1);
+    this.state.coins+=total; stacks[typeId]=0;
+    AudioManager.sfxSell();
+    this.notify(`卖出 ${def?.name} ×${cnt}，+${total}🪙`,'success');
+    UIManager.refresh('basket'); UIManager.updateHUD();
+  },
+  convertStack(typeId){
+    const stacks=this.state.stacks||{}; const cnt=stacks[typeId]||0; if(cnt<10)return;
+    const batches=Math.floor(cnt/10); const scoreGain=batches*5;
+    stacks[typeId]=cnt-batches*10;
+    this.state.score+=scoreGain;
+    this.notify(`${FISH_TYPES[typeId]?.name} ×${batches*10} 换得 ${scoreGain} 积分！`,'success');
+    UIManager.refresh('basket'); UIManager.updateHUD();
+  },
   toTank(idx){
     const f=this.state.basket[idx]; if(!f)return;
-    if(!f.def.tankable){this.notify('普通鱼不能放入鱼缸，只能出售或放生','warning');return;}
     const cap=12+(this.state.inventory?.tank_light||0)*2+(this.state.inventory?.deluxe_tank||0)*8+(this.state.inventory?.golden_tank||0)*10;
     if(this.state.tankFish.length>=cap){this.notify('鱼缸已满！','warning');return;}
     const fish=new Fish(f.type); fish.age=f.age||0;
