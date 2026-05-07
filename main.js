@@ -1551,35 +1551,48 @@ class BreedingScene {
 
   _drawBg(ctx, W, H) {
     const bg = ctx.createLinearGradient(0,0,0,H);
-    bg.addColorStop(0, '#1e0a02');
-    bg.addColorStop(0.4, '#3a1508');
-    bg.addColorStop(1, '#120602');
+    bg.addColorStop(0, '#061a30');
+    bg.addColorStop(0.38, '#1a5270');
+    bg.addColorStop(0.78, '#104a68');
+    bg.addColorStop(1, '#061420');
     ctx.fillStyle = bg; ctx.fillRect(0,0,W,H);
-    // Warm shimmer bands
-    ctx.save(); ctx.globalAlpha = 0.05;
+    // Cool shimmer bands
+    ctx.save(); ctx.globalAlpha = 0.042;
     for(let i=0;i<4;i++){
       const sy = ((this.t*0.18 + i*0.25) % 1)*H;
       const sg = ctx.createLinearGradient(0,sy-18,0,sy+18);
-      sg.addColorStop(0,'transparent'); sg.addColorStop(0.5,'rgba(255,140,30,1)'); sg.addColorStop(1,'transparent');
+      sg.addColorStop(0,'transparent'); sg.addColorStop(0.5,'rgba(100,200,255,1)'); sg.addColorStop(1,'transparent');
       ctx.fillStyle=sg; ctx.fillRect(0,sy-18,W,36);
+    }
+    ctx.restore();
+    // Light rays from top
+    ctx.save();
+    for(let i=0;i<3;i++){
+      const rx=W*(0.22+i*0.28)+Math.sin(this.t*0.22+i)*10;
+      const rw=i===1?38:16; const ra=i===1?0.07:0.038;
+      const rg=ctx.createLinearGradient(rx,0,rx+rw*0.5,H);
+      rg.addColorStop(0,`rgba(200,235,255,${ra})`); rg.addColorStop(1,'rgba(160,220,255,0)');
+      ctx.fillStyle=rg;
+      ctx.beginPath(); ctx.moveTo(rx-rw/2,0); ctx.lineTo(rx+rw/2,0);
+      ctx.lineTo(rx+rw*1.5,H); ctx.lineTo(rx-rw*0.5,H); ctx.fill();
     }
     ctx.restore();
     // Floating bubbles
     for(let i=0;i<5;i++){
       const bx=W*(0.12+i*0.19), by=H-(((this.t*14*(1+i*0.2)+i*60))%H);
-      ctx.save(); ctx.globalAlpha=0.13;
+      ctx.save(); ctx.globalAlpha=0.15;
       ctx.beginPath(); ctx.arc(bx,by,1.5+i%2,0,Math.PI*2);
-      ctx.strokeStyle='rgba(255,185,70,0.9)'; ctx.lineWidth=1; ctx.stroke();
+      ctx.strokeStyle='rgba(140,210,255,0.9)'; ctx.lineWidth=1; ctx.stroke();
       ctx.restore();
     }
-    // Sandy floor
+    // White sandy floor
     const fg=ctx.createLinearGradient(0,H-35,0,H);
-    fg.addColorStop(0,'rgba(100,65,22,0.7)'); fg.addColorStop(1,'rgba(65,38,8,0.9)');
+    fg.addColorStop(0,'rgba(225,218,188,0.9)'); fg.addColorStop(1,'rgba(198,188,155,1)');
     ctx.fillStyle=fg; ctx.fillRect(0,H-35,W,35);
-    // Pebbles
+    // Pebbles (light blue-gray)
     [[W*0.12,5],[W*0.28,3.5],[W*0.48,4],[W*0.65,3],[W*0.78,5.5],[W*0.88,4]].forEach(([px,pr])=>{
       const pg=ctx.createRadialGradient(px-pr*0.3,H-24,pr*0.1,px,H-25,pr*1.4);
-      pg.addColorStop(0,'rgba(200,165,110,0.9)'); pg.addColorStop(1,'rgba(100,68,30,0.85)');
+      pg.addColorStop(0,'rgba(218,212,182,0.9)'); pg.addColorStop(1,'rgba(168,158,122,0.9)');
       ctx.beginPath(); ctx.ellipse(px,H-24,pr*1.5,pr,0,0,Math.PI*2);
       ctx.fillStyle=pg; ctx.fill();
     });
@@ -1602,12 +1615,12 @@ class BreedingScene {
       }
       ctx.restore();
     };
-    // Left cluster — green plants
-    drawPlant(W*0.10, 'rgba(50,140,50,0.75)', 3);
-    drawPlant(W*0.18, 'rgba(60,160,55,0.65)', 2);
-    // Right cluster — darker green + hint of purple
-    drawPlant(W*0.82, 'rgba(45,120,80,0.75)', 3);
-    drawPlant(W*0.90, 'rgba(80,100,140,0.60)', 2);
+    // Left cluster — bright aquatic green
+    drawPlant(W*0.10, 'rgba(55,180,65,0.88)', 3);
+    drawPlant(W*0.18, 'rgba(65,200,70,0.78)', 2);
+    // Right cluster — teal-green + blue-teal
+    drawPlant(W*0.82, 'rgba(48,165,100,0.88)', 3);
+    drawPlant(W*0.90, 'rgba(55,140,180,0.75)', 2);
     // Coral pieces
     [[W*0.14,'rgba(210,75,55,0.65)'],[W*0.86,'rgba(180,55,140,0.65)']].forEach(([cx,col])=>{
       ctx.save(); ctx.strokeStyle=col; ctx.lineWidth=2.5; ctx.lineCap='round';
@@ -1658,7 +1671,7 @@ class BreedingScene {
       const remMs = Math.max(0, egg.hatchAt - Date.now());
       const remMin = Math.ceil(remMs/60000);
       ctx.save(); ctx.globalAlpha=0.55;
-      ctx.fillStyle='#ffd080'; ctx.font='8px sans-serif'; ctx.textAlign='center';
+      ctx.fillStyle='#7dd8ff'; ctx.font='8px sans-serif'; ctx.textAlign='center';
       ctx.fillText(remMin>0?`${remMin}m`:'即将孵化', ea.x, ea.y+16);
       ctx.restore();
     });
@@ -1677,7 +1690,7 @@ class BreedingScene {
     if(br.fishA || br.fishB) {
       ctx.save();
       ctx.fillStyle='rgba(0,0,0,0.5)'; ctx.fillRect(0,0,W,28);
-      ctx.fillStyle='#ffc870'; ctx.font='bold 11px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillStyle='#a0e4ff'; ctx.font='bold 11px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
       const label = br.fishA && br.fishB
         ? `${FISH_TYPES[br.fishA.type]?.name||'?'} ♥ ${FISH_TYPES[br.fishB.type]?.name||'?'}`
         : (br.fishA?`${FISH_TYPES[br.fishA.type]?.name||'?'} 在等待伴侣...`:'繁育室空置');
@@ -1689,16 +1702,16 @@ class BreedingScene {
       ctx.save();
       ctx.fillStyle='rgba(0,0,0,0.5)'; ctx.beginPath();
       ctx.roundRect(W/2-40, H-28, 80, 22, 8); ctx.fill();
-      ctx.fillStyle='#ffd080'; ctx.font='11px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillStyle='#7dd8ff'; ctx.font='11px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
       ctx.fillText(`🥚 ${br.eggs.length} 枚鱼卵`, W/2, H-17);
       ctx.restore();
     }
     // Empty hint
     if(!br.fishA && !br.fishB) {
       ctx.save(); ctx.globalAlpha=0.35;
-      ctx.fillStyle='#ffd080'; ctx.font='12px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillStyle='#88d8ff'; ctx.font='12px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
       ctx.fillText('繁育室空置', W/2, H/2-10);
-      ctx.fillStyle='#ffb860'; ctx.font='10px sans-serif';
+      ctx.fillStyle='#60b8e0'; ctx.font='10px sans-serif';
       ctx.fillText('点击菜单 🧬 送入鱼', W/2, H/2+12);
       ctx.restore();
     }
@@ -1707,7 +1720,7 @@ class BreedingScene {
   spawnHatchParticles(x, y) {
     for(let i=0;i<12;i++){
       const a=(i/12)*Math.PI*2;
-      this._particles.push({x,y,vx:Math.cos(a)*(40+Math.random()*60),vy:Math.sin(a)*(40+Math.random()*60)-50,c:'#ffd080',r:2+Math.random()*2,life:0.8,maxLife:0.8});
+      this._particles.push({x,y,vx:Math.cos(a)*(40+Math.random()*60),vy:Math.sin(a)*(40+Math.random()*60)-50,c:['#80d8ff','#4fc3f7','#b3e5fc','#a0e4ff'][i%4],r:2+Math.random()*2,life:0.8,maxLife:0.8});
     }
   }
 }
@@ -1774,10 +1787,13 @@ class TankScene {
     this.canvas=canvas; this.ctx=canvas.getContext('2d'); this.gs=gs; this.t=0;
     this.bubbles=[]; this.clickBubbles=[]; this.lastBubble=0;
     this._bindTankClick();
-    this.rays = Array.from({length:5},(_,i)=>({
-      x:(i+0.5)/5*canvas.width+(Math.random()-0.5)*50,
-      w:18+Math.random()*28, phase:Math.random()*Math.PI*2, alpha:0.035+Math.random()*0.03,
-    }));
+    this.rays = [
+      {x:canvas.width*0.44, w:58, phase:0.5, alpha:0.15},  // main beam
+      ...Array.from({length:5},(_,i)=>({
+        x:(i+0.5)/5*canvas.width+(Math.random()-0.5)*38,
+        w:12+Math.random()*20, phase:Math.random()*Math.PI*2, alpha:0.065+Math.random()*0.04,
+      }))
+    ];
   }
 
   _spawnBubble() {
@@ -1863,20 +1879,28 @@ class TankScene {
     if (imgReady(bgSrc)) { ctx.drawImage(_imgs[bgSrc],0,0,W,H); }
     else {
       const g=ctx.createLinearGradient(0,0,0,H);
-      g.addColorStop(0,'#091b30'); g.addColorStop(0.4,'#16486e'); g.addColorStop(1,'#091b30');
+      g.addColorStop(0,'#062040'); g.addColorStop(0.3,'#1a6aa0'); g.addColorStop(0.72,'#1062a0'); g.addColorStop(1,'#082840');
       ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
-      ctx.globalAlpha=0.045;
+      // caustic ripples
+      ctx.globalAlpha=0.028;
       for (let i=0;i<7;i++) for (let j=0;j<4;j++) {
         ctx.beginPath(); ctx.arc((i+0.5)*W/7+Math.sin(this.t*0.6+i+j)*18,(j+0.5)*H/4+Math.cos(this.t*0.4+i)*14,22+Math.sin(this.t+i*j)*8,0,Math.PI*2);
-        ctx.strokeStyle='#4fc3c7'; ctx.lineWidth=1; ctx.stroke();
+        ctx.strokeStyle='rgba(160,230,255,0.9)'; ctx.lineWidth=1; ctx.stroke();
       }
       ctx.globalAlpha=1;
+      // white sandy floor
+      const sf=ctx.createLinearGradient(0,H-48,0,H);
+      sf.addColorStop(0,'rgba(228,218,182,0.88)'); sf.addColorStop(0.5,'rgba(210,198,158,1)'); sf.addColorStop(1,'rgba(188,174,132,1)');
+      ctx.fillStyle=sf; ctx.fillRect(0,H-48,W,48);
+      ctx.save(); ctx.globalAlpha=0.18;
+      for(let i=0;i<9;i++){const sx=W*(0.04+i*0.115),sy=H-32+Math.sin(i*1.9)*5; ctx.beginPath(); ctx.ellipse(sx,sy,19+i%3*7,2.2,0,0,Math.PI*2); ctx.strokeStyle='rgba(150,133,88,0.7)'; ctx.lineWidth=1; ctx.stroke();}
+      ctx.restore();
     }
     for (const ray of this.rays) {
       const rx=ray.x+Math.sin(this.t*0.28+ray.phase)*18;
       const rg=ctx.createLinearGradient(rx,0,rx+ray.w*0.4,H);
-      rg.addColorStop(0,`rgba(180,225,255,${ray.alpha+Math.sin(this.t*0.5+ray.phase)*0.008})`);
-      rg.addColorStop(1,'rgba(180,225,255,0)');
+      rg.addColorStop(0,`rgba(205,238,255,${ray.alpha+Math.sin(this.t*0.5+ray.phase)*0.018})`);
+      rg.addColorStop(1,'rgba(160,220,255,0)');
       ctx.fillStyle=rg; ctx.beginPath(); ctx.moveTo(rx-ray.w/2,0); ctx.lineTo(rx+ray.w/2,0);
       ctx.lineTo(rx+ray.w*1.6,H); ctx.lineTo(rx-ray.w*0.4,H); ctx.fill();
     }
@@ -2420,13 +2444,12 @@ const UIManager = {
               <div class="fish-name">${f.def.name}${vl}<span class="gender-badge gender-${f.gender||'M'}">${f.gender==='F'?'♀':'♂'}</span><span class="fish-age-badge ${stage.badgeClass}">${stage.label}</span>${f.level>1?`<span class="level-badge">Lv.${f.level}</span>`:''}</div>
               <div class="fish-rarity" style="color:${RARITY_COLORS[f.def.rarity]}">● ${f.def.rarity}</div>
               <div class="fish-sell-price">售价 ${price}🪙</div>
-              ${_geneBarHTML(f.genes,true)}
-              ${_fishAncestryHTML(f)}
             </div>
             <div class="fish-actions">
               ${tankBtn}
               <button class="btn-sell" onclick="Game.sellFish(${i})">卖出 ${price}🪙</button>
               <button class="btn-small btn-secondary" onclick="Game.release(${i})">放生</button>
+              <button class="btn-small btn-detail" onclick="Game.showFishDetail('basket',${i})">详情</button>
             </div>
           </div>
         </div>`;
@@ -2677,7 +2700,8 @@ const UIManager = {
           acts+=`<button class="btn-small btn-secondary" onclick="Game.release(${idx})">放生</button>`;
         }
         const lvXp=f.level<5?`<div class="fish-xp-bar"><div class="fish-xp-fill" style="width:${Math.round((f.xp||0)/FISH_XP_THRESHOLDS[f.level-1]*100)}%"></div></div>`:'';
-        return `<div class="lib-fish-row"><div class="fish-icon" style="box-shadow:0 0 8px ${f.def.glow}">${this._fishThumb(f.type)}</div><div class="fish-info"><div class="fish-name">${f.def.name}${vl}<span class="fish-age-badge ${stage.badgeClass}">${stage.label}</span>${ll}${f.level>1||loc==='tank'?`<span class="level-badge">Lv.${f.level}</span>`:''}</div><div class="fish-rarity" style="color:${RARITY_COLORS[f.def.rarity]}">● ${f.def.rarity}</div><div class="fish-sell-price">体型 ${pct}% · 售价 ${price}🪙</div>${loc==='tank'?lvXp:''}${_geneBarHTML(f.genes,true)}${_fishAncestryHTML(f)}</div><div class="fish-actions">${acts}</div></div>`;
+        const detailBtn=`<button class="btn-small btn-detail" onclick="Game.showFishDetail('${loc}',${idx})">详情</button>`;
+        return `<div class="lib-fish-row"><div class="fish-icon" style="box-shadow:0 0 8px ${f.def.glow}">${this._fishThumb(f.type)}</div><div class="fish-info"><div class="fish-name">${f.def.name}${vl}<span class="fish-age-badge ${stage.badgeClass}">${stage.label}</span>${ll}${f.level>1||loc==='tank'?`<span class="level-badge">Lv.${f.level}</span>`:''}</div><div class="fish-rarity" style="color:${RARITY_COLORS[f.def.rarity]}">● ${f.def.rarity}</div><div class="fish-sell-price">体型 ${pct}% · 售价 ${price}🪙</div>${loc==='tank'?lvXp:''}</div><div class="fish-actions">${acts}${detailBtn}</div></div>`;
       }).join('');
       html+=`</div>`;
       if(gs.basket.length>0){
@@ -3339,6 +3363,39 @@ const Game = {
     const n=this.state.basket.length; this.state.stats.released+=n; this.state.basket=[];
     this.notify(`放生了 ${n} 条鱼`,'info');
     UIManager.refresh('library'); UIManager.updateHUD();
+  },
+
+  showFishDetail(source, idx){
+    const gs=this.state; if(!gs) return;
+    let f=null;
+    if(source==='basket') f=gs.basket[idx];
+    else if(source==='tank') f=gs.tankFish[idx];
+    if(!f) return;
+    const stage=getGrowthStage(f.age||0), price=getSellPrice(f);
+    const vl=f.colorVariant&&f.colorVariant!=='normal'
+      ?`<span class="variant-badge variant-${f.colorVariant}">${COLOR_VARIANT_LABELS[f.colorVariant]||f.colorVariant}</span>`:'';
+    const gIcon=f.gender==='F'?'♀':'♂';
+    const ancestry=_fishAncestryHTML(f);
+    const html=`
+      <div class="fds-header">
+        <div class="fds-thumb" style="box-shadow:0 0 18px ${f.def.glow}">${UIManager._fishThumb(f.type)}</div>
+        <div class="fds-title-block">
+          <div class="fds-name">${f.def.name}${vl}<span class="gender-badge gender-${f.gender||'M'}">${gIcon}</span></div>
+          <div class="fds-rarity" style="color:${RARITY_COLORS[f.def.rarity]}">● ${f.def.rarity}</div>
+          <div class="fds-meta">${stage.label} · 售价 ${price}🪙</div>
+        </div>
+      </div>
+      <div class="fds-divider"></div>
+      <div class="fds-section-title">基因性状</div>
+      ${_geneBarHTML(f.genes, false)}
+      ${ancestry?`<div class="fds-divider"></div><div class="fds-section-title">血统</div>${ancestry}`:''}
+    `;
+    document.getElementById('fish-detail-content').innerHTML=html;
+    document.getElementById('fish-detail-overlay').classList.remove('hidden');
+  },
+
+  closeFishDetail(){
+    document.getElementById('fish-detail-overlay')?.classList.add('hidden');
   },
 
   _earnScore(rarity){

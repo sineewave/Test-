@@ -481,6 +481,14 @@
     <div id="fishing-hint" class="hint-overlay hidden">
       按住画面蓄力，松开发射泡泡捕捉游鱼
     </div>
+
+    <!-- Fish detail modal -->
+    <div id="fish-detail-overlay" class="hidden" onclick="Game.closeFishDetail()">
+      <div id="fish-detail-modal" onclick="event.stopPropagation()">
+        <button class="fds-close" onclick="Game.closeFishDetail()">✕</button>
+        <div id="fish-detail-content"></div>
+      </div>
+    </div>
   </div>
 
 </div>
