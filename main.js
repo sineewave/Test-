@@ -1218,8 +1218,8 @@ const SaveSystem = {
     saves[slotId] = {
       name: name||`存档${slotId}`, date: new Date().toLocaleString('zh-CN'), ts: Date.now(),
       data: {
-        tankFish:     gs.tankFish.map(f=>({ type:f.type, age:f.age||0, birthScale:f.birthScale, colorVariant:f.colorVariant, gender:f.gender, level:f.level||1, xp:f.xp||0, genes:f.genes||null })),
-        basket:       gs.basket.map(f=>({ type:f.type, age:f.age||0, birthScale:f.birthScale, colorVariant:f.colorVariant, gender:f.gender, level:f.level||1, xp:f.xp||0, genes:f.genes||null })),
+        tankFish:     gs.tankFish.map(f=>({ type:f.type, age:f.age||0, birthScale:f.birthScale, colorVariant:f.colorVariant, gender:f.gender, level:f.level||1, xp:f.xp||0, genes:f.genes||null, parentA:f.parentA||null, parentB:f.parentB||null, generation:f.generation||1 })),
+        basket:       gs.basket.map(f=>({ type:f.type, age:f.age||0, birthScale:f.birthScale, colorVariant:f.colorVariant, gender:f.gender, level:f.level||1, xp:f.xp||0, genes:f.genes||null, parentA:f.parentA||null, parentB:f.parentB||null, generation:f.generation||1 })),
         collection:   gs.collection, achievements: gs.achievements,
         stats:        gs.stats, coins: gs.coins,
         dailyIncome:  gs.dailyIncome, dailyDate: gs.dailyDate,
@@ -1280,6 +1280,9 @@ class Fish {
     this.gender = Math.random() < 0.5 ? 'M' : 'F';
     this.level = 1;
     this.xp    = 0;
+    this.parentA = null; // { type, name, gender, colorVariant, genes } — father
+    this.parentB = null; // mother
+    this.generation = 1; // wild=1, first bred=2, etc.
 
     // 被动收益时间戳
     const rate = INCOME_RATES[this.def.rarity];
@@ -1434,6 +1437,175 @@ function drawFish(ctx, fish, dt) {
 
   ctx.restore();
 }
+
+/* ============================================
+   BREED ROOM  (繁育室视觉)
+   ============================================ */
+const BreedRoom = (() => {
+  let _canvas=null, _ctx=null, _raf=null;
+  let _fishA=null, _fishB=null;
+  let _state='idle'; // 'idle'|'preview'|'breeding'
+  let _progress=0;
+  let _hearts=[];
+  let _t=0, _lastTs=0;
+
+  function _mkBRFish(src, startX, startY){
+    return {
+      id: src.id||0, type: src.type, def: src.def, genes: src.genes||null,
+      colorVariant: src.colorVariant||'normal', gender: src.gender||'M',
+      birthScale: src.birthScale||0.65, age: Math.max(src.age||0, 3600),
+      x: startX, y: startY, baseY: startY,
+      vx: startX < 160 ? 0.75 : -0.75,
+      facing: startX < 160 ? 1 : -1, targetFacing: startX < 160 ? 1 : -1,
+      flipT: 1, phase: Math.random()*Math.PI*2, wobblePhase: Math.random()*Math.PI*2,
+      wobble: 0, glowPulse: Math.random()*Math.PI*2,
+    };
+  }
+
+  function _drawFloor(ctx, W, H){
+    const fg=ctx.createLinearGradient(0,H-30,0,H);
+    fg.addColorStop(0,'rgba(110,72,28,0.65)'); fg.addColorStop(1,'rgba(72,44,12,0.85)');
+    ctx.fillStyle=fg; ctx.fillRect(0,H-30,W,30);
+    // pebbles
+    [[W*0.10,6],[W*0.22,3.5],[W*0.68,5.5],[W*0.82,4],[W*0.50,3]].forEach(([px,pr])=>{
+      const pg=ctx.createRadialGradient(px-pr*0.3,H-20,pr*0.1,px,H-22,pr*1.4);
+      pg.addColorStop(0,'rgba(210,175,120,0.9)'); pg.addColorStop(1,'rgba(105,72,38,0.85)');
+      ctx.beginPath(); ctx.ellipse(px,H-21,pr*1.5,pr,0,0,Math.PI*2);
+      ctx.fillStyle=pg; ctx.fill();
+    });
+    // coral left (red) and right (pink)
+    [[W*0.13,'rgba(210,70,55,0.75)'],[W*0.87,'rgba(185,55,145,0.75)']].forEach(([cx,col],si)=>{
+      ctx.save(); ctx.strokeStyle=col; ctx.lineWidth=3; ctx.lineCap='round';
+      for(let i=0;i<3;i++){
+        const bx=cx+(i-1)*11;
+        ctx.beginPath(); ctx.moveTo(bx,H-30);
+        ctx.bezierCurveTo(bx+(si?4:-4),H-52,bx+(si?-5:5),H-64,bx+(i%2===0?-7:7),H-75-(i*3));
+        ctx.stroke();
+        ctx.beginPath(); ctx.arc(bx+(i%2===0?-7:7),H-75-(i*3),3.5,0,Math.PI*2);
+        ctx.fillStyle=col; ctx.fill();
+      }
+      ctx.restore();
+    });
+  }
+
+  function _update(dt){
+    _t+=dt;
+    if(!_canvas) return;
+    const W=_canvas.width, H=_canvas.height;
+    [_fishA,_fishB].forEach(f=>{
+      if(!f) return;
+      f.x += f.vx*42*dt;
+      f.y = f.baseY + Math.sin(f.phase+_t*0.8)*14;
+      const mg=46;
+      if(f.x<mg){f.x=mg; f.vx=Math.abs(f.vx); f.targetFacing=1;}
+      if(f.x>W-mg){f.x=W-mg; f.vx=-Math.abs(f.vx); f.targetFacing=-1;}
+    });
+    if(_state==='breeding'&&_fishA&&_fishB){
+      const cx=W/2;
+      [_fishA,_fishB].forEach(f=>{
+        const pull=(cx-f.x)*0.35*dt;
+        f.vx=Math.max(-1.3,Math.min(1.3,f.vx+pull));
+        if(Math.abs(f.vx)>0.05) f.targetFacing=f.vx>0?1:-1;
+      });
+      if(Math.random()<dt*1.8){
+        const mx=(_fishA.x+_fishB.x)/2, my=Math.min(_fishA.y,_fishB.y)-8;
+        _hearts.push({x:mx+(Math.random()-0.5)*22, y:my, vx:(Math.random()-0.5)*10, vy:-22-Math.random()*12, life:1.1, maxLife:1.1});
+      }
+    }
+    _hearts.forEach(h=>{h.x+=h.vx*dt; h.y+=h.vy*dt; h.life-=dt;});
+    _hearts=_hearts.filter(h=>h.life>0);
+  }
+
+  function _draw(){
+    if(!_canvas||!_ctx) return;
+    const ctx=_ctx, W=_canvas.width, H=_canvas.height;
+    // Background warm amber water
+    const bg=ctx.createLinearGradient(0,0,0,H);
+    bg.addColorStop(0,'#2a1004'); bg.addColorStop(0.45,'#4a1c08'); bg.addColorStop(1,'#180902');
+    ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
+    // Shimmer bands
+    ctx.save(); ctx.globalAlpha=0.055;
+    for(let i=0;i<3;i++){
+      const sy=((_t*0.22+i*0.33)%1)*H;
+      const sg=ctx.createLinearGradient(0,sy-14,0,sy+14);
+      sg.addColorStop(0,'transparent'); sg.addColorStop(0.5,'rgba(255,145,30,1)'); sg.addColorStop(1,'transparent');
+      ctx.fillStyle=sg; ctx.fillRect(0,sy-14,W,28);
+    }
+    ctx.restore();
+    // Floating bubbles
+    for(let i=0;i<4;i++){
+      const bx=W*(0.15+i*0.23), by=H-((_t*16*(1+i*0.28)+i*55)%H);
+      ctx.save(); ctx.globalAlpha=0.16;
+      ctx.beginPath(); ctx.arc(bx,by,1.8+i%2,0,Math.PI*2);
+      ctx.strokeStyle='rgba(255,190,80,0.9)'; ctx.lineWidth=1; ctx.stroke();
+      ctx.restore();
+    }
+    _drawFloor(ctx,W,H);
+    // Fish
+    if(_fishA) drawFish(ctx,_fishA,0.016);
+    if(_fishB) drawFish(ctx,_fishB,0.016);
+    // Hearts
+    _hearts.forEach(h=>{
+      const a=h.life/h.maxLife, sz=10*(0.5+a*0.5);
+      ctx.save(); ctx.globalAlpha=a*0.85;
+      ctx.font=`${sz*2}px serif`; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillStyle='#ff6b8a'; ctx.fillText('♥',h.x,h.y);
+      ctx.restore();
+    });
+    // Name header
+    if((_fishA||_fishB)&&_state!=='idle'){
+      const na=_fishA?_fishA.def.name:'?', nb=_fishB?_fishB.def.name:'?';
+      ctx.save(); ctx.fillStyle='rgba(0,0,0,0.45)'; ctx.fillRect(0,0,W,22);
+      ctx.globalAlpha=0.85; ctx.fillStyle='#ffc870'; ctx.font='bold 11px sans-serif';
+      ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText(`${na} ♥ ${nb}`,W/2,11);
+      ctx.restore();
+    }
+    // Progress bar when breeding
+    if(_state==='breeding'){
+      const bx=W/2-64, by=H-20, bw=128, bh=7;
+      ctx.fillStyle='rgba(0,0,0,0.5)'; ctx.fillRect(bx,by,bw,bh);
+      const pg=ctx.createLinearGradient(bx,0,bx+bw,0);
+      pg.addColorStop(0,'#ff9a3c'); pg.addColorStop(1,'#ffd700');
+      ctx.fillStyle=pg; ctx.fillRect(bx,by,bw*_progress,bh);
+      ctx.strokeStyle='rgba(255,170,50,0.4)'; ctx.lineWidth=1; ctx.strokeRect(bx,by,bw,bh);
+    }
+    // Idle hint
+    if(_state==='idle'){
+      ctx.save(); ctx.globalAlpha=0.38;
+      ctx.fillStyle='#ffd080'; ctx.font='11px sans-serif';
+      ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText('选择两条鱼以预览配对',W/2,H/2);
+      ctx.restore();
+    }
+  }
+
+  function _loop(ts){
+    const dt=Math.min((_lastTs>0?(ts-_lastTs):16)/1000, 0.05); _lastTs=ts;
+    _update(dt); _draw();
+    _raf=requestAnimationFrame(_loop);
+  }
+
+  return {
+    start(){ if(!_raf) _raf=requestAnimationFrame(_loop); },
+    attach(canvas){ _canvas=canvas; _ctx=canvas?canvas.getContext('2d'):null; _lastTs=0; },
+    setPreview(fishA, fishB){
+      const W=_canvas?_canvas.width:320, H=_canvas?_canvas.height:158;
+      _fishA=fishA?_mkBRFish(fishA,W*0.25,H*0.48):null;
+      _fishB=fishB?_mkBRFish(fishB,W*0.75,H*0.48):null;
+      _state=(fishA||fishB)?'preview':'idle';
+      _hearts=[];
+    },
+    setBreeding(fishA, fishB, progress){
+      if(!_canvas) return;
+      const W=_canvas.width, H=_canvas.height;
+      if(!_fishA||_fishA.type!==fishA.type) _fishA=_mkBRFish(fishA,W*0.25,H*0.48);
+      if(!_fishB||_fishB.type!==fishB.type) _fishB=_mkBRFish(fishB,W*0.75,H*0.48);
+      _state='breeding'; _progress=progress;
+    },
+    setIdle(){ _state='idle'; _fishA=null; _fishB=null; _hearts=[]; },
+  };
+})();
 
 /* ============================================
    TANK SCENE  (含被动收益计算)
@@ -2159,6 +2331,9 @@ const UIManager = {
     document.querySelectorAll(`[data-bcol="${col}"]`).forEach(e=>e.classList.remove('selected'));
     if(this._selectedBreed[col]!==null)
       document.querySelector(`[data-bcol="${col}"][data-bidx="${this._selectedBreed[col]}"]`)?.classList.add('selected');
+    const tankable=(Game.state?.tankFish||[]).filter(f=>f.def.tankable);
+    const selA=this._selectedBreed.a, selB=this._selectedBreed.b;
+    BreedRoom.setPreview(selA!=null?tankable[selA]:null, selB!=null?tankable[selB]:null);
   },
   _breed(gs){
     const el=this._c('breed'); let html='';
@@ -2829,8 +3004,8 @@ const Game = {
     const sv=SaveSystem.load(slotId); if(!sv){this.notify('存档不存在','error');return;}
     _stopTitleAnim(); _fishId=0; this.state=new GameState();
     const d=sv.data;
-    this.state.tankFish    = d.tankFish.map(f=>{ const fi=new Fish(f.type); fi.age=f.age||0; if(f.birthScale)fi.birthScale=f.birthScale; if(f.colorVariant)fi.colorVariant=f.colorVariant; if(f.gender)fi.gender=f.gender; fi.level=f.level||1; fi.xp=f.xp||0; fi.genes=f.genes||assignGenes(fi.def.rarity); return fi; });
-    this.state.basket      = d.basket.map(f=>{ const fi=new Fish(f.type,'basket'); fi.age=f.age||0; if(f.birthScale)fi.birthScale=f.birthScale; if(f.colorVariant)fi.colorVariant=f.colorVariant; if(f.gender)fi.gender=f.gender; fi.level=f.level||1; fi.xp=f.xp||0; fi.genes=f.genes||assignGenes(fi.def.rarity); return fi; });
+    this.state.tankFish    = d.tankFish.map(f=>{ const fi=new Fish(f.type); fi.age=f.age||0; if(f.birthScale)fi.birthScale=f.birthScale; if(f.colorVariant)fi.colorVariant=f.colorVariant; if(f.gender)fi.gender=f.gender; fi.level=f.level||1; fi.xp=f.xp||0; fi.genes=f.genes||assignGenes(fi.def.rarity); fi.parentA=f.parentA||null; fi.parentB=f.parentB||null; fi.generation=f.generation||1; return fi; });
+    this.state.basket      = d.basket.map(f=>{ const fi=new Fish(f.type,'basket'); fi.age=f.age||0; if(f.birthScale)fi.birthScale=f.birthScale; if(f.colorVariant)fi.colorVariant=f.colorVariant; if(f.gender)fi.gender=f.gender; fi.level=f.level||1; fi.xp=f.xp||0; fi.genes=f.genes||assignGenes(fi.def.rarity); fi.parentA=f.parentA||null; fi.parentB=f.parentB||null; fi.generation=f.generation||1; return fi; });
     this.state.collection  = d.collection||{};
     this.state.achievements= d.achievements||{};
     this.state.stats       = d.stats||{caught:0,bred:0,released:0};
@@ -3234,6 +3409,9 @@ const Game = {
       baby.genes=b.offGenes||breedGenes(b.fishA.genes||assignGenes(b.fishA.def.rarity), b.fishB.genes||assignGenes(b.fishB.def.rarity));
       baby.colorVariant=genesToVariant(baby.genes);
       baby.gender=Math.random()<0.5?'M':'F';
+      baby.parentA = { type: b.fishA.type, name: b.fishA.def.name, gender: b.fishA.gender||'M', colorVariant: b.fishA.colorVariant||'normal', genes: b.fishA.genes };
+      baby.parentB = { type: b.fishB.type, name: b.fishB.def.name, gender: b.fishB.gender||'F', colorVariant: b.fishB.colorVariant||'normal', genes: b.fishB.genes };
+      baby.generation = Math.max(b.fishA.generation||1, b.fishB.generation||1) + 1;
       this.state.basket.push(baby);
       const pearlRewBr=this.state.addCollection(b.resultType, baby.colorVariant);
       if(pearlRewBr>0){ this.state.pearls=(this.state.pearls||0)+pearlRewBr; this.notify(`✨ 图鉴完成！+${pearlRewBr}🐚`,'achievement'); }
