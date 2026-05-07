@@ -359,6 +359,23 @@ function _breedVariantPreviewHTML(genesA, genesB) {
   return html;
 }
 
+function _fishAncestryHTML(fish){
+  if(!fish||(!fish.parentA&&!fish.parentB)) return '';
+  const gen=fish.generation||1;
+  let html=`<div class="ancestry-block"><span class="ancestry-gen">第${gen}代</span>`;
+  const pHTML=(p,label)=>{
+    if(!p) return '';
+    const def=FISH_TYPES[p.type]||{name:'?',glow:'rgba(100,100,100,0.3)'};
+    const gIcon=p.gender==='F'?'♀':'♂';
+    const cls=`gender-badge gender-${p.gender||'M'}`;
+    return `<span class="ancestry-parent"><span class="ancestry-role">${label}</span><span class="ancestry-name">${def.name}<span class="${cls}">${gIcon}</span></span>${p.genes?_geneBarHTML(p.genes,true):''}</span>`;
+  };
+  html+=pHTML(fish.parentA,'父');
+  html+=pHTML(fish.parentB,'母');
+  html+='</div>';
+  return html;
+}
+
 const WEATHER_TYPES = {
   sunny:  { name:'晴天',   icon:'☀️',  rareMult:1.0, commonMult:1.0 },
   cloudy: { name:'多云',   icon:'⛅',  rareMult:1.2, commonMult:1.1 },
@@ -2313,6 +2330,7 @@ const UIManager = {
             <div class="fish-rarity" style="color:${RARITY_COLORS[f.def.rarity]}">● ${f.def.rarity}</div>
             <div class="fish-sell-price">售价 ${price}🪙</div>
             ${_geneBarHTML(f.genes,true)}
+            ${_fishAncestryHTML(f)}
           </div>
           <div class="fish-actions">
             ${tankBtn}
@@ -2337,8 +2355,11 @@ const UIManager = {
   },
   _breed(gs){
     const el=this._c('breed'); let html='';
+    // Breed room canvas — always at top
+    html+=`<canvas id="breed-room-canvas" class="breed-room-canvas" width="320" height="158"></canvas>`;
+    // Active breed queue info
     if(gs.breedQueue.length){
-      html+='<div class="breed-active-header">繁育中</div>';
+      html+='<div class="breed-active-header">繁育进行中</div>';
       html+=gs.breedQueue.map(b=>{
         const p=Math.min((Date.now()-b.startTime)/b.duration,1);
         const rem=Math.max(0,Math.ceil((b.duration-(Date.now()-b.startTime))/1000));
@@ -2346,7 +2367,7 @@ const UIManager = {
       }).join('');
     }
     const tankable=gs.tankFish.filter(f=>f.def.tankable);
-    if(tankable.length<2){html+=`<div class="empty-state">鱼缸中需要至少 2 条稀有鱼<br><small>普通鱼无法繁育</small></div>`;}
+    if(tankable.length<2){html+=`<div class="empty-state">鱼缸中需要至少 2 条鱼<br><small>只有可放缸的鱼才能繁育</small></div>`;}
     else{
       html+='<div class="breed-header">选择两条鱼繁育</div><div class="breed-select">';
       ['a','b'].forEach(col=>{
@@ -2369,6 +2390,17 @@ const UIManager = {
       html+='<button class="btn-breed" onclick="Game.breed()">开始繁育</button>';
     }
     el.innerHTML=html;
+    // Attach BreedRoom to new canvas
+    const brCanvas=document.getElementById('breed-room-canvas');
+    if(brCanvas) BreedRoom.attach(brCanvas);
+    // Set BreedRoom state
+    if(gs.breedQueue.length){
+      const b=gs.breedQueue[0];
+      BreedRoom.setBreeding(b.fishA, b.fishB, Math.min((Date.now()-b.startTime)/b.duration,1));
+    } else {
+      const selA2=this._selectedBreed.a, selB2=this._selectedBreed.b;
+      BreedRoom.setPreview(selA2!=null?tankable[selA2]:null, selB2!=null?tankable[selB2]:null);
+    }
     ['a','b'].forEach(col=>{
       if(this._selectedBreed[col]!==null)
         document.querySelector(`[data-bcol="${col}"][data-bidx="${this._selectedBreed[col]}"]`)?.classList.add('selected');
@@ -2540,7 +2572,7 @@ const UIManager = {
           acts+=`<button class="btn-small btn-secondary" onclick="Game.release(${idx})">放生</button>`;
         }
         const lvXp=f.level<5?`<div class="fish-xp-bar"><div class="fish-xp-fill" style="width:${Math.round((f.xp||0)/FISH_XP_THRESHOLDS[f.level-1]*100)}%"></div></div>`:'';
-        return `<div class="lib-fish-row"><div class="fish-icon" style="box-shadow:0 0 8px ${f.def.glow}">${this._fishThumb(f.type)}</div><div class="fish-info"><div class="fish-name">${f.def.name}${vl}<span class="fish-age-badge ${stage.badgeClass}">${stage.label}</span>${ll}${f.level>1||loc==='tank'?`<span class="level-badge">Lv.${f.level}</span>`:''}</div><div class="fish-rarity" style="color:${RARITY_COLORS[f.def.rarity]}">● ${f.def.rarity}</div><div class="fish-sell-price">体型 ${pct}% · 售价 ${price}🪙</div>${loc==='tank'?lvXp:''}${_geneBarHTML(f.genes,true)}</div><div class="fish-actions">${acts}</div></div>`;
+        return `<div class="lib-fish-row"><div class="fish-icon" style="box-shadow:0 0 8px ${f.def.glow}">${this._fishThumb(f.type)}</div><div class="fish-info"><div class="fish-name">${f.def.name}${vl}<span class="fish-age-badge ${stage.badgeClass}">${stage.label}</span>${ll}${f.level>1||loc==='tank'?`<span class="level-badge">Lv.${f.level}</span>`:''}</div><div class="fish-rarity" style="color:${RARITY_COLORS[f.def.rarity]}">● ${f.def.rarity}</div><div class="fish-sell-price">体型 ${pct}% · 售价 ${price}🪙</div>${loc==='tank'?lvXp:''}${_geneBarHTML(f.genes,true)}${_fishAncestryHTML(f)}</div><div class="fish-actions">${acts}</div></div>`;
       }).join('');
       html+=`</div>`;
       if(gs.basket.length>0){
@@ -3069,6 +3101,7 @@ const Game = {
     }
     UIManager.updateHUD(); UIManager.updateCityUI();
     AudioManager.switchScene('tank');
+    BreedRoom.start();
     setInterval(()=>{
       this._checkBreed(); UIManager.updateHUD();
       if(UIManager.active==='breed') UIManager.refresh('breed');

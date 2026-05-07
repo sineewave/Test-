@@ -2268,3 +2268,56 @@ button.disabled { opacity: 0.38 !important; cursor: not-allowed !important; }
   white-space: nowrap;
 }
 .btn-score:hover { background: linear-gradient(135deg, #5a7aaa, #3a5a88); }
+
+/* ── Breed Room Canvas ── */
+.breed-room-canvas {
+  display: block;
+  width: 100%;
+  border-radius: 10px;
+  margin-bottom: 10px;
+  border: 1px solid rgba(255,160,50,0.2);
+  box-shadow: 0 0 18px rgba(200,80,20,0.15) inset, 0 2px 8px rgba(0,0,0,0.5);
+}
+
+/* ── Ancestry / Family tree ── */
+.ancestry-block {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 5px;
+  padding: 5px 6px;
+  background: rgba(255,220,120,0.06);
+  border: 1px solid rgba(255,200,80,0.15);
+  border-radius: 7px;
+}
+.ancestry-gen {
+  font-size: 9px;
+  font-weight: 700;
+  color: #ffd060;
+  background: rgba(255,200,60,0.15);
+  padding: 1px 6px;
+  border-radius: 5px;
+  align-self: center;
+  flex-shrink: 0;
+}
+.ancestry-parent {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 80px;
+}
+.ancestry-role {
+  font-size: 9px;
+  color: var(--text-dim);
+  font-weight: 600;
+}
+.ancestry-name {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
