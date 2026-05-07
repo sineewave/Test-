@@ -2333,3 +2333,68 @@ button.disabled { opacity: 0.38 !important; cursor: not-allowed !important; }
   align-items: center;
   gap: 3px;
 }
+
+/* ── Breeding Room Status (panel) ── */
+.breed-room-status {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.brs-header {
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffc870;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.brs-time {
+  font-size: 10px;
+  color: var(--text-dim);
+  font-weight: 400;
+}
+.brs-fish {
+  display: flex;
+  gap: 8px;
+}
+.brs-fish-card {
+  flex: 1;
+  background: rgba(255,180,60,0.08);
+  border: 1px solid rgba(255,180,60,0.2);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+.brs-fish-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.brs-eggs {
+  font-size: 12px;
+  color: #ffd080;
+  background: rgba(255,200,60,0.07);
+  border: 1px solid rgba(255,200,60,0.18);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.brs-egg-row {
+  font-size: 10px;
+  color: var(--text-dim);
+  padding-left: 8px;
+}
+.brs-hint {
+  font-size: 11px;
+  color: var(--text-dim);
+  text-align: center;
+  padding: 6px 0;
+}
