@@ -1988,6 +1988,13 @@ button.disabled { opacity: 0.38 !important; cursor: not-allowed !important; }
   vertical-align: middle;
 }
 
+.level-badge-max {
+  background: linear-gradient(135deg, #da77f2, #9c36b5);
+  color: #fff;
+  box-shadow: 0 0 6px rgba(218,119,242,0.5);
+  letter-spacing: 0.5px;
+}
+
 /* XP progress bar in library */
 .fish-xp-bar {
   height: 3px;
@@ -2001,6 +2008,11 @@ button.disabled { opacity: 0.38 !important; cursor: not-allowed !important; }
   background: linear-gradient(90deg, #ffd43b, #ff922b);
   border-radius: 2px;
   transition: width 0.4s;
+}
+
+.fish-xp-maxed .fish-xp-fill {
+  background: linear-gradient(90deg, #da77f2, #ae3ec9);
+  box-shadow: 0 0 4px rgba(174,62,201,0.6);
 }
 
 /* Flash bounty card */
