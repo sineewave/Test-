@@ -1421,6 +1421,27 @@ html, body {
   letter-spacing: 0.5px;
 }
 
+.map-hud-xp-bar {
+  width: 100%;
+  height: 4px;
+  background: rgba(255,255,255,0.08);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.map-hud-xp-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #4fc3c7, #7de8eb);
+  border-radius: 2px;
+  transition: width 0.5s ease;
+}
+
+.map-hud-next {
+  font-size: 9px;
+  color: var(--text-dim);
+  letter-spacing: 0.3px;
+}
+
 /* ============================================
    SHARED SUB-SCENE WRAPPER
    ============================================ */

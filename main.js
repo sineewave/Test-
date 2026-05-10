@@ -2239,7 +2239,19 @@ class TankScene {
       ctx.strokeStyle=`rgba(200,240,255,${0.45-i*0.12})`; ctx.lineWidth=1.2+i*0.4; ctx.stroke();
     }
     ctx.restore();
-    for (const f of this.gs.tankFish) drawFish(ctx,f,dt);
+    // Rarity ambient glow under rare/legendary fish
+    for(const f of this.gs.tankFish){
+      const r=f.def.rarity;
+      if(r!=='rare'&&r!=='legendary') continue;
+      const pulse=0.5+Math.sin(this.t*1.8+f.id*1.3)*0.5;
+      const gc=f.def.glow||'rgba(200,100,255,0.5)';
+      ctx.save(); ctx.globalAlpha=pulse*(r==='legendary'?0.25:0.14);
+      const rg=ctx.createRadialGradient(f.x,f.y,0,f.x,f.y,f.def.size.w*(0.8+pulse*0.3));
+      rg.addColorStop(0,gc); rg.addColorStop(1,'rgba(0,0,0,0)');
+      ctx.fillStyle=rg; ctx.beginPath(); ctx.ellipse(f.x,f.y,f.def.size.w*(0.8+pulse*0.3),f.def.size.h*(0.5+pulse*0.2),0,0,Math.PI*2); ctx.fill();
+      ctx.restore();
+    }
+    for (const f of this.gs.tankFish) { drawFish(ctx,f,dt); _drawFishSparkles(ctx,f,this.t); }
     for (const b of this.bubbles) {
       ctx.globalAlpha=b.alpha*0.65;
       ctx.beginPath(); ctx.arc(b.x,b.y,b.r,0,Math.PI*2); ctx.strokeStyle='rgba(180,230,255,0.8)'; ctx.lineWidth=0.8; ctx.stroke();
@@ -3256,10 +3268,18 @@ const UIManager = {
   updateCityUI(){
     const gs=Game.state; if(!gs)return;
     const lv=getExplorationLevel(gs.score);
+    const next=getNextLevel(gs.score);
     const scoreEl=document.getElementById('city-score');
     const levelEl=document.getElementById('city-level');
+    const xpFill=document.getElementById('city-xp-fill');
+    const nextEl=document.getElementById('city-next-level');
     if(scoreEl) scoreEl.textContent=gs.score;
     if(levelEl) levelEl.textContent=lv.name;
+    if(xpFill){
+      const pct=next?Math.round((gs.score-lv.minScore)/(next.minScore-lv.minScore)*100):100;
+      xpFill.style.width=pct+'%';
+    }
+    if(nextEl) nextEl.textContent=next?`下一等级：${next.name} (${next.minScore})`:lv.name==='?'?'满级':'已满级';
   },
 
   _refreshZoneView(gs){
