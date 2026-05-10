@@ -3487,6 +3487,8 @@ const Game = {
     document.querySelectorAll('.scene-tab').forEach(t=>t.classList.toggle('active',t.dataset.scene==='tank'));
     const feedBtn=document.getElementById('tank-feed-btn');
     if(feedBtn){ feedBtn.classList.remove('hidden'); }
+    const staminaOverlay=document.getElementById('stamina-overlay');
+    if(staminaOverlay){ staminaOverlay.classList.add('hidden'); }
     // 7-day login streak
     const _today=new Date().toDateString();
     if(this.state.lastLoginDate!==_today){
@@ -3549,6 +3551,8 @@ const Game = {
     // Feed button visibility
     const feedBtn=document.getElementById('tank-feed-btn');
     if(feedBtn){ feedBtn.classList.toggle('hidden',s!=='tank'); }
+    const staminaOverlay=document.getElementById('stamina-overlay');
+    if(staminaOverlay){ staminaOverlay.classList.toggle('hidden',s!=='fishing'); }
     AudioManager.switchScene(s==='fishing'?'fishing':'tank');
     if(s==='fishing'){
       const h=document.getElementById('fishing-hint');
@@ -3792,6 +3796,16 @@ const Game = {
     this.notify(`购买了 ${item.name}！`,'success');
     UIManager.updateHUD();
     if(UIManager.activeCityPanel==='shop') UIManager._cityShop(this.state);
+  },
+
+  restStamina(){
+    const st=this.state.stamina??100;
+    if(st>=100){ this.notify('体力充沛，不需要休息 💪','info'); return; }
+    // Small rest: instant restore 40, then continue recovering
+    this.state.stamina=Math.min(100,st+40);
+    UIManager._updateStaminaBar(this.state);
+    this.notify('小憩片刻，恢复了一些体力 💤','success');
+    UIManager.updateHUD();
   },
 
   feedFish(){

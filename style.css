@@ -2659,3 +2659,60 @@ button.disabled { opacity: 0.38 !important; cursor: not-allowed !important; }
   color: #7de87d;
   white-space: nowrap;
 }
+
+/* ── Stamina overlay (fishing scene) ── */
+.stamina-overlay {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: rgba(10, 25, 50, 0.82);
+  border: 1px solid rgba(100, 180, 255, 0.3);
+  border-radius: 20px;
+  padding: 5px 12px;
+  backdrop-filter: blur(4px);
+  min-width: 220px;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.4);
+}
+.stamina-label {
+  font-size: 11px;
+  color: #a8d8ff;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.stamina-track {
+  flex: 1;
+  height: 7px;
+  background: rgba(255,255,255,0.08);
+  border-radius: 5px;
+  overflow: hidden;
+}
+.stamina-fill {
+  height: 100%;
+  border-radius: 5px;
+  background: linear-gradient(90deg, #43c9a0, #7de87d);
+  transition: width 0.3s ease, background 0.5s ease;
+}
+.stamina-txt {
+  font-size: 10px;
+  color: #a8d8ff;
+  min-width: 28px;
+  text-align: right;
+  font-weight: 700;
+}
+.stamina-rest-btn {
+  font-size: 11px;
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 10px;
+  color: #c8e8ff;
+  padding: 2px 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s;
+}
+.stamina-rest-btn:hover { background: rgba(255,255,255,0.18); }
