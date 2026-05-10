@@ -4031,6 +4031,8 @@ const Game = {
       this.state.pearls=(this.state.pearls||0)+pearl;
       this.notify(`⬆️ 升级！${newLv.name} +${pearl}🐚`,'achievement');
       setTimeout(()=>AudioManager.sfxAchievement(),200);
+      const scoreEl=document.getElementById('city-score');
+      if(scoreEl){ scoreEl.classList.remove('score-levelup-flash'); void scoreEl.offsetWidth; scoreEl.classList.add('score-levelup-flash'); setTimeout(()=>scoreEl.classList.remove('score-levelup-flash'),900); }
     }
     for(const z of FISHING_ZONES){
       if(!z.locked&&!this.state.unlockedZones.includes(z.id)&&this.state.score>=z.unlockScore){

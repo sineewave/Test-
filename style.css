@@ -1413,6 +1413,18 @@ html, body {
   font-size: 18px;
   font-weight: 700;
   color: var(--accent-gold);
+  transition: text-shadow 0.15s;
+}
+
+#city-score.score-levelup-flash {
+  animation: score-flash 0.9s ease-out forwards;
+}
+
+@keyframes score-flash {
+  0%   { text-shadow: 0 0 0 transparent; transform: scale(1); }
+  15%  { text-shadow: 0 0 16px #ffd43b, 0 0 32px #ffec70; transform: scale(1.3); }
+  60%  { text-shadow: 0 0 8px #ffd43b; transform: scale(1.1); }
+  100% { text-shadow: none; transform: scale(1); }
 }
 
 .map-hud-level {
