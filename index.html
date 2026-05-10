@@ -353,8 +353,69 @@
           <div class="shop-floor">
             <div class="shop-shelves" id="shop-shelves"></div>
             <div class="shopkeeper">
-              <img id="npc-shopkeeper-img" src="assets/images/npc/npc_shopkeeper.png" class="npc-portrait shopkeeper-portrait" onerror="this.style.display='none';document.getElementById('npc-shopkeeper-emoji').style.display=''" onload="document.getElementById('npc-shopkeeper-emoji').style.display='none'">
-              <div id="npc-shopkeeper-emoji" class="shopkeeper-emoji">🐙</div>
+              <!-- 珊珊大婶 — SVG octopus shopkeeper -->
+              <svg id="npc-shopkeeper-svg" class="npc-svg" viewBox="0 0 90 148" xmlns="http://www.w3.org/2000/svg">
+                <!-- Tentacles back row -->
+                <path d="M30 102 Q18 116 22 134 Q24 140 28 137" stroke="#b86818" stroke-width="8" fill="none" stroke-linecap="round"/>
+                <path d="M42 108 Q38 124 40 140 Q41 145 45 143" stroke="#b86818" stroke-width="8" fill="none" stroke-linecap="round"/>
+                <path d="M58 108 Q62 124 60 140 Q59 145 55 143" stroke="#b86818" stroke-width="8" fill="none" stroke-linecap="round"/>
+                <path d="M70 102 Q82 116 78 134 Q76 140 72 137" stroke="#b86818" stroke-width="8" fill="none" stroke-linecap="round"/>
+                <!-- Side arms -->
+                <path d="M22 78 Q6 72 2 60 Q0 52 6 48" stroke="#d4821a" stroke-width="9" fill="none" stroke-linecap="round"/>
+                <path d="M68 78 Q84 72 88 60 Q90 52 84 48" stroke="#d4821a" stroke-width="9" fill="none" stroke-linecap="round"/>
+                <!-- Coin in left arm -->
+                <circle cx="6" cy="46" r="9" fill="#ffd43b" stroke="#b89010" stroke-width="2"/>
+                <circle cx="6" cy="46" r="6" fill="#f0c020"/>
+                <text x="6" y="50" text-anchor="middle" font-size="8" font-weight="bold" fill="#7a5000">¥</text>
+                <!-- Scroll in right arm -->
+                <rect x="78" y="40" width="16" height="13" rx="3" fill="#f5e6c0" stroke="#b09040" stroke-width="1.5"/>
+                <path d="M78 40 Q78 33 84 33 Q90 33 90 40" fill="#e8d090" stroke="#b09040" stroke-width="1.5"/>
+                <line x1="81" y1="46" x2="91" y2="46" stroke="#9a7830" stroke-width="1"/>
+                <line x1="81" y1="49" x2="89" y2="49" stroke="#9a7830" stroke-width="1"/>
+                <!-- Mantle / body -->
+                <ellipse cx="45" cy="68" rx="34" ry="42" fill="#e8901c"/>
+                <!-- Belly highlight -->
+                <ellipse cx="45" cy="72" rx="23" ry="30" fill="#f5b050"/>
+                <!-- Apron -->
+                <path d="M28 75 Q28 105 45 108 Q62 105 62 75 Z" fill="rgba(255,255,255,0.18)" stroke="rgba(255,255,255,0.3)" stroke-width="1"/>
+                <!-- Apron pocket -->
+                <rect x="38" y="88" width="14" height="10" rx="3" fill="rgba(255,255,255,0.22)" stroke="rgba(255,255,255,0.35)" stroke-width="1"/>
+                <!-- Body spots -->
+                <circle cx="30" cy="60" r="5" fill="rgba(180,80,10,0.18)"/>
+                <circle cx="62" cy="64" r="4" fill="rgba(180,80,10,0.15)"/>
+                <!-- Eyes -->
+                <circle cx="33" cy="55" r="11" fill="white" stroke="#c07820" stroke-width="2"/>
+                <circle cx="57" cy="55" r="11" fill="white" stroke="#c07820" stroke-width="2"/>
+                <circle cx="34" cy="56" r="7.5" fill="#180800"/>
+                <circle cx="58" cy="56" r="7.5" fill="#180800"/>
+                <circle cx="34" cy="56" r="4.5" fill="#6a2800"/>
+                <circle cx="58" cy="56" r="4.5" fill="#6a2800"/>
+                <!-- Catchlight -->
+                <circle cx="37" cy="52" r="2.5" fill="rgba(255,255,255,0.95)"/>
+                <circle cx="61" cy="52" r="2.5" fill="rgba(255,255,255,0.95)"/>
+                <circle cx="32" cy="58" r="1.2" fill="rgba(255,255,255,0.5)"/>
+                <circle cx="56" cy="58" r="1.2" fill="rgba(255,255,255,0.5)"/>
+                <!-- Blush -->
+                <ellipse cx="22" cy="66" rx="7" ry="4.5" fill="rgba(255,110,60,0.28)"/>
+                <ellipse cx="68" cy="66" rx="7" ry="4.5" fill="rgba(255,110,60,0.28)"/>
+                <!-- Smile / beak -->
+                <path d="M 37 72 Q 45 80 53 72" stroke="#8a4a10" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+                <!-- Tooth -->
+                <rect x="43" y="72" width="4" height="5" rx="1" fill="white" stroke="#8a4a10" stroke-width="0.8"/>
+                <!-- Merchant hat brim -->
+                <ellipse cx="45" cy="28" rx="32" ry="7" fill="#7a3010"/>
+                <!-- Hat crown -->
+                <path d="M18 28 Q16 8 45 6 Q74 8 72 28 Z" fill="#9a4018"/>
+                <!-- Hat band -->
+                <rect x="18" y="23" width="54" height="6" rx="0" fill="#6a2008"/>
+                <!-- Flower on hat -->
+                <circle cx="58" cy="20" r="6" fill="#ff7090"/>
+                <circle cx="54" cy="18" r="4" fill="#ff90a8"/>
+                <circle cx="62" cy="18" r="4" fill="#ff90a8"/>
+                <circle cx="56" cy="25" r="4" fill="#ff90a8"/>
+                <circle cx="62" cy="24" r="4" fill="#ff90a8"/>
+                <circle cx="58" cy="20" r="3.5" fill="#ffcc00"/>
+              </svg>
               <div class="shopkeeper-bubble" id="shopkeeper-speech">欢迎！今天有什么需要？</div>
             </div>
           </div>
@@ -385,13 +446,104 @@
           <div class="bounty-layout">
             <div class="bounty-npc">
               <div class="bounty-npc-figure">
-                <img id="npc-captain-img" src="assets/images/npc/npc_captain.png" class="npc-portrait" onerror="this.style.display='none';document.getElementById('npc-captain-emoji').style.display='flex'" onload="document.getElementById('npc-captain-emoji').style.display='none'">
-                <div id="npc-captain-emoji" style="display:flex;flex-direction:column;align-items:center">
-                  <div class="npc-hat">🎩</div>
-                  <div class="npc-face">🧔</div>
-                  <div class="npc-coat"></div>
-                  <div class="npc-hook">🪝</div>
-                </div>
+                <!-- 铁钩船长 — SVG sea captain -->
+                <svg id="npc-captain-svg" class="npc-svg npc-svg-captain" viewBox="0 0 88 155" xmlns="http://www.w3.org/2000/svg">
+                  <defs>
+                    <linearGradient id="coatGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#1a2e5a"/>
+                      <stop offset="100%" stop-color="#0e1c38"/>
+                    </linearGradient>
+                    <linearGradient id="skinGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#c8855a"/>
+                      <stop offset="100%" stop-color="#a86840"/>
+                    </linearGradient>
+                  </defs>
+                  <!-- Coat body -->
+                  <path d="M14 95 Q10 120 12 155 L76 155 Q78 120 74 95 Q60 108 44 108 Q28 108 14 95 Z" fill="url(#coatGrad)"/>
+                  <!-- Coat lapels -->
+                  <path d="M44 108 L30 97 L26 115 Z" fill="#243870"/>
+                  <path d="M44 108 L58 97 L62 115 Z" fill="#243870"/>
+                  <!-- Gold epaulette left -->
+                  <ellipse cx="16" cy="98" rx="9" ry="5" fill="#c8a020" transform="rotate(-15,16,98)"/>
+                  <line x1="10" y1="100" x2="22" y2="96" stroke="#e8c840" stroke-width="1.5"/>
+                  <line x1="10" y1="103" x2="22" y2="99" stroke="#e8c840" stroke-width="1"/>
+                  <!-- Gold epaulette right -->
+                  <ellipse cx="72" cy="98" rx="9" ry="5" fill="#c8a020" transform="rotate(15,72,98)"/>
+                  <line x1="66" y1="96" x2="78" y2="100" stroke="#e8c840" stroke-width="1.5"/>
+                  <line x1="66" y1="99" x2="78" y2="103" stroke="#e8c840" stroke-width="1"/>
+                  <!-- Gold buttons -->
+                  <circle cx="44" cy="115" r="3" fill="#e8c840" stroke="#b89010" stroke-width="1"/>
+                  <circle cx="44" cy="127" r="3" fill="#e8c840" stroke="#b89010" stroke-width="1"/>
+                  <circle cx="44" cy="139" r="3" fill="#e8c840" stroke="#b89010" stroke-width="1"/>
+                  <!-- Hook arm (right) -->
+                  <path d="M72 98 Q82 100 84 110 Q86 120 80 122" stroke="#1a2e5a" stroke-width="12" fill="none" stroke-linecap="round"/>
+                  <!-- Hook metal -->
+                  <path d="M80 122 Q72 130 76 138 Q80 144 86 140" stroke="#8898a8" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+                  <path d="M86 140 Q90 136 88 132" stroke="#8898a8" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+                  <!-- Hook shine -->
+                  <path d="M78 124 Q71 131 75 138" stroke="rgba(200,220,240,0.6)" stroke-width="1.5" fill="none"/>
+                  <!-- Left arm -->
+                  <path d="M16 98 Q6 100 4 112 Q3 120 8 122 Q12 124 14 120" stroke="#1a2e5a" stroke-width="12" fill="none" stroke-linecap="round"/>
+                  <!-- Left fist -->
+                  <ellipse cx="12" cy="122" rx="8" ry="7" fill="url(#skinGrad)"/>
+                  <!-- Neck -->
+                  <rect x="37" y="88" width="14" height="12" rx="4" fill="url(#skinGrad)"/>
+                  <!-- Head -->
+                  <ellipse cx="44" cy="68" rx="26" ry="28" fill="url(#skinGrad)"/>
+                  <!-- Jaw / chin definition -->
+                  <path d="M26 76 Q30 88 44 90 Q58 88 62 76" fill="#b87040" opacity="0.3"/>
+                  <!-- Beard shadow -->
+                  <ellipse cx="44" cy="80" rx="18" ry="10" fill="#6a3818" opacity="0.5"/>
+                  <!-- Beard strands -->
+                  <path d="M28 74 Q30 84 34 86" stroke="#4a2810" stroke-width="1.2" fill="none"/>
+                  <path d="M32 76 Q34 88 38 90" stroke="#4a2810" stroke-width="1.2" fill="none"/>
+                  <path d="M44 77 Q44 90 44 92" stroke="#4a2810" stroke-width="1.2" fill="none"/>
+                  <path d="M56 76 Q54 88 50 90" stroke="#4a2810" stroke-width="1.2" fill="none"/>
+                  <path d="M60 74 Q58 84 54 86" stroke="#4a2810" stroke-width="1.2" fill="none"/>
+                  <!-- Scar line on left cheek -->
+                  <line x1="28" y1="64" x2="32" y2="72" stroke="#8a5030" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>
+                  <!-- Eyepatch (left eye) -->
+                  <ellipse cx="33" cy="60" rx="10" ry="8" fill="#1a1008"/>
+                  <path d="M24 56 Q33 52 42 56" stroke="#1a1008" stroke-width="2.5" fill="none"/>
+                  <!-- Eyepatch strap -->
+                  <line x1="23" y1="58" x2="10" y2="62" stroke="#2a1808" stroke-width="2"/>
+                  <!-- Right eye (open, steely grey-blue) -->
+                  <circle cx="56" cy="59" r="9" fill="white" stroke="#8a7060" stroke-width="1.5"/>
+                  <circle cx="56" cy="60" r="5.5" fill="#3a5070"/>
+                  <circle cx="56" cy="60" r="3" fill="#1a2840"/>
+                  <circle cx="58" cy="57" r="2" fill="rgba(255,255,255,0.9)"/>
+                  <!-- Brow right (stern) -->
+                  <path d="M48 52 Q56 49 63 52" stroke="#4a2810" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+                  <!-- Nose -->
+                  <path d="M42 66 Q40 72 44 73 Q48 72 46 66" fill="#b07040" stroke="none"/>
+                  <!-- Mouth — thin, determined -->
+                  <path d="M36 77 Q44 80 52 77" stroke="#8a4820" stroke-width="2" fill="none" stroke-linecap="round"/>
+                  <!-- Mustache -->
+                  <path d="M36 74 Q40 71 44 73 Q48 71 52 74" fill="#3a1808"/>
+                  <!-- Tricorn hat -->
+                  <!-- Hat brim -->
+                  <ellipse cx="44" cy="42" rx="34" ry="8" fill="#0a0e18"/>
+                  <!-- Hat crown -->
+                  <path d="M18 42 Q16 14 44 12 Q72 14 70 42 Z" fill="#12182e"/>
+                  <!-- Crown highlight edge -->
+                  <path d="M19 41 Q18 18 44 16 Q70 18 69 41" stroke="#243058" stroke-width="1.5" fill="none"/>
+                  <!-- Gold trim on brim -->
+                  <ellipse cx="44" cy="42" rx="34" ry="8" fill="none" stroke="#c8a020" stroke-width="2"/>
+                  <!-- Hat front tri-point decoration -->
+                  <path d="M44 12 L40 6 L44 8 L48 6 Z" fill="#c8a020"/>
+                  <!-- Skull & crossbones badge -->
+                  <circle cx="44" cy="28" r="7" fill="#c8a020" opacity="0.9"/>
+                  <circle cx="44" cy="26" r="4" fill="#12182e"/>
+                  <!-- Skull eyes -->
+                  <circle cx="42" cy="25" r="1.2" fill="#c8a020"/>
+                  <circle cx="46" cy="25" r="1.2" fill="#c8a020"/>
+                  <!-- Crossbones -->
+                  <line x1="40" y1="32" x2="48" y2="32" stroke="#12182e" stroke-width="1.5"/>
+                  <line x1="42" y1="30" x2="42" y2="34" stroke="#c8a020" stroke-width="1.5"/>
+                  <line x1="46" y1="30" x2="46" y2="34" stroke="#c8a020" stroke-width="1.5"/>
+                  <!-- Shirt collar peek -->
+                  <path d="M37 89 Q38 93 44 93 Q50 93 51 89" fill="white" stroke="#ddd" stroke-width="1"/>
+                </svg>
               </div>
               <div class="bounty-npc-name">铁钩船长</div>
               <div class="bounty-npc-speech" id="npc-speech">来看看今日悬赏任务</div>

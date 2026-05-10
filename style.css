@@ -2793,3 +2793,29 @@ button.disabled { opacity: 0.38 !important; cursor: not-allowed !important; }
   letter-spacing: 0.5px;
   padding: 0 4px;
 }
+
+/* ── NPC SVG characters ── */
+.npc-svg {
+  width: 90px;
+  height: auto;
+  display: block;
+  margin: 0 auto;
+  filter: drop-shadow(0 4px 12px rgba(0,0,0,0.45));
+  animation: npc-breathe 3.2s ease-in-out infinite;
+  transform-origin: bottom center;
+}
+.npc-svg-captain {
+  width: 82px;
+  animation: npc-sway 4s ease-in-out infinite;
+}
+@keyframes npc-breathe {
+  0%,100% { transform: scaleY(1) translateY(0); }
+  50%      { transform: scaleY(0.97) translateY(1px); }
+}
+@keyframes npc-sway {
+  0%,100% { transform: rotate(0deg) translateY(0); }
+  25%     { transform: rotate(1.5deg) translateY(-1px); }
+  75%     { transform: rotate(-1.5deg) translateY(-1px); }
+}
+/* Hide old emoji fallback if svg present */
+.shopkeeper-emoji { display: none; }
