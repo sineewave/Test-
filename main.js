@@ -2331,7 +2331,10 @@ class FishingScene {
       AudioManager.sfxCatch();
       Game._earnScore(fish.def.rarity);
       Game._checkBountyProgress(fish);
-      Game.notify(`捕获了 ${fish.def.name}！`,'success');
+      const isRare=fish.def.rarity==='rare'||fish.def.rarity==='legendary';
+      const isSpecialVariant=fish.colorVariant&&fish.colorVariant!=='normal'&&fish.colorVariant!=='stripe'&&fish.colorVariant!=='spot';
+      if(isRare||isSpecialVariant) setTimeout(()=>Game.showRareCatch(fish),150);
+      else Game.notify(`捕获了 ${fish.def.name}！`,'success');
       unlocked.forEach((a,i)=>setTimeout(()=>Game.notify(`🏆 成就：${a}`,'achievement'),600+i*400));
     } else { Game.notify('鱼篮已满！','warning'); }
     UIManager.updateHUD();
@@ -4226,6 +4229,41 @@ const Game = {
     const el=document.createElement('div'); el.className=`notification notification-${type}`; el.textContent=msg;
     area.appendChild(el); requestAnimationFrame(()=>el.classList.add('show'));
     setTimeout(()=>{ el.classList.remove('show'); setTimeout(()=>el.remove(),400); },2600);
+  },
+
+  showRareCatch(fish){
+    const ov=document.getElementById('rare-catch-overlay'); if(!ov)return;
+    const def=fish.def;
+    const glowCol=def.glow||'rgba(218,119,242,0.7)';
+    const rarityLabel={common:'普通',uncommon:'罕见',rare:'稀有',legendary:'传说'}[def.rarity]||def.rarity;
+    const rarityColor=RARITY_COLORS[def.rarity]||'#fff';
+    document.getElementById('rco-label').textContent=def.rarity==='legendary'?'✨ 传说渔获！':def.rarity==='rare'?'🌟 稀有渔获！':'🎉 渔获！';
+    document.getElementById('rco-name').textContent=def.name;
+    const rcorarity=document.getElementById('rco-rarity');
+    rcorarity.textContent=`● ${rarityLabel}`;
+    rcorarity.style.color=rarityColor;
+    ov.style.setProperty('--rco-glow', glowCol);
+    // Render fish to canvas
+    const c=document.getElementById('rco-canvas');
+    if(c){
+      const ctx=c.getContext('2d'), W=c.width, H=c.height;
+      ctx.clearRect(0,0,W,H);
+      const bg=ctx.createRadialGradient(W/2,H*0.4,0,W/2,H/2,W*0.7);
+      bg.addColorStop(0,'rgba(12,28,56,0.95)'); bg.addColorStop(1,'rgba(2,4,16,0.98)');
+      ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
+      const fw=def.size.w, fh=def.size.h;
+      const scale=Math.min(W*0.62/fw, H*0.62/fh);
+      ctx.save(); ctx.translate(W/2, H/2); ctx.scale(scale, scale);
+      const mockFish={def, wobble:0, glowPulse:Math.PI*0.5, genes:fish.genes||null, colorVariant:fish.colorVariant||'normal'};
+      const drawDef=fish.genes?_getGeneDef(mockFish):def;
+      (FISH_SHAPES[def.shape]||_shapeOval)(ctx, drawDef, fw, fh, {...mockFish, def:drawDef});
+      drawColorVariantOverlay(ctx, mockFish, fw, fh);
+      ctx.restore();
+      c.classList.remove('rco-anim');
+      setTimeout(()=>c.classList.add('rco-anim'),50);
+    }
+    ov.classList.remove('hidden');
+    setTimeout(()=>{ ov.classList.add('hidden'); }, def.rarity==='legendary'?3200:2200);
   },
 };
 
