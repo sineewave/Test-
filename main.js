@@ -2723,7 +2723,57 @@ const UIManager = {
   _fishThumb(typeId){
     const def=FISH_TYPES[typeId], src=ASSETS.fish[`fish_${typeId}`];
     if(imgReady(src)) return `<img src="${src}" style="width:40px;height:32px;object-fit:contain;">`;
-    return `<div style="width:40px;height:32px;border-radius:6px;background:${def.body};box-shadow:0 0 8px ${def.glow}"></div>`;
+    if(!UIManager._thumbCache) UIManager._thumbCache={};
+    if(!UIManager._thumbCache[typeId]){
+      const TW=64, TH=52;
+      const oc=document.createElement('canvas'); oc.width=TW; oc.height=TH;
+      const ctx=oc.getContext('2d');
+      const fw=def.size.w, fh=def.size.h;
+      const scale=Math.min(TW*0.60/fw, TH*0.60/fh);
+      ctx.save(); ctx.translate(TW/2, TH/2); ctx.scale(scale, scale);
+      const mockFish={def, wobble:0, glowPulse:Math.PI*0.25, genes:null, colorVariant:'normal'};
+      (FISH_SHAPES[def.shape]||_shapeOval)(ctx, def, fw, fh, mockFish);
+      ctx.restore();
+      UIManager._thumbCache[typeId]=oc.toDataURL();
+    }
+    return `<img src="${UIManager._thumbCache[typeId]}" style="width:40px;height:32px;object-fit:contain;">`;
+  },
+  _fishPortrait(typeId){
+    // Larger canvas for bounty poster portrait (no inline size — lets container CSS control)
+    const def=FISH_TYPES[typeId], src=ASSETS.fish[`fish_${typeId}`];
+    if(imgReady(src)) return `<img src="${src}" style="object-fit:contain;width:100%;height:100%;">`;
+    if(!UIManager._portraitCache) UIManager._portraitCache={};
+    if(!UIManager._portraitCache[typeId]){
+      const TW=96, TH=76;
+      const oc=document.createElement('canvas'); oc.width=TW; oc.height=TH;
+      const ctx=oc.getContext('2d');
+      const fw=def.size.w, fh=def.size.h;
+      const scale=Math.min(TW*0.64/fw, TH*0.64/fh);
+      ctx.save(); ctx.translate(TW/2, TH/2); ctx.scale(scale, scale);
+      const mockFish={def, wobble:0, glowPulse:Math.PI*0.5, genes:null, colorVariant:'normal'};
+      (FISH_SHAPES[def.shape]||_shapeOval)(ctx, def, fw, fh, mockFish);
+      ctx.restore();
+      UIManager._portraitCache[typeId]=oc.toDataURL();
+    }
+    return `<img src="${UIManager._portraitCache[typeId]}" style="object-fit:contain;width:100%;height:100%;">`;
+  },
+  _fishSilhouette(typeId){
+    if(!UIManager._silhouetteCache) UIManager._silhouetteCache={};
+    if(!UIManager._silhouetteCache[typeId]){
+      const def=FISH_TYPES[typeId];
+      const TW=44, TH=34;
+      const oc=document.createElement('canvas'); oc.width=TW; oc.height=TH;
+      const ctx=oc.getContext('2d');
+      const fw=def.size.w, fh=def.size.h;
+      const scale=Math.min(TW*0.60/fw, TH*0.60/fh);
+      ctx.save(); ctx.translate(TW/2, TH/2); ctx.scale(scale, scale);
+      const silDef={...def, body:'#3a3a4a', fin:'#2a2a38', eye:'#555', glow:'transparent'};
+      const mockFish={def:silDef, wobble:0, glowPulse:0, genes:null, colorVariant:'normal'};
+      (FISH_SHAPES[def.shape]||_shapeOval)(ctx, silDef, fw, fh, mockFish);
+      ctx.restore();
+      UIManager._silhouetteCache[typeId]=oc.toDataURL();
+    }
+    return `<img src="${UIManager._silhouetteCache[typeId]}" style="width:36px;height:28px;object-fit:contain;filter:blur(0.8px);opacity:0.35;">`;
   },
   _basket(gs){
     const el=this._c('basket');
@@ -2904,7 +2954,7 @@ const UIManager = {
       }).join('');
       html+=`<div class="codex-species-card ${got?'':'card-locked'} ${isComplete?'card-complete':''}" ${got?`onclick="UIManager._codexDetail(${id})"`:''}>
         ${isComplete?'<div class="species-complete-badge">✦ 全收集</div>':''}
-        <div class="codex-species-thumb">${got?this._fishThumb(id):'<span class="species-silhouette">?</span>'}</div>
+        <div class="codex-species-thumb">${got?this._fishThumb(id):this._fishSilhouette(id)}</div>
         <div class="codex-species-name" style="${got?`color:${RARITY_COLORS[def.rarity]}`:'color:#444'}">${got?def.name:'???'}</div>
         <div class="vdots-row">${dotsHTML}</div>
         ${got?`<div class="variant-prog">${variantCount}/${available.length}</div>`:''}
@@ -2941,7 +2991,7 @@ const UIManager = {
     el.innerHTML=`<div class="codex-detail">
       <button class="codex-back-btn" onclick="UIManager.refresh('codex')">← 返回</button>
       <div class="codex-detail-header">
-        <div class="codex-detail-thumb">${this._fishThumb(typeId)}</div>
+        <div class="codex-detail-thumb">${this._fishPortrait(typeId)}</div>
         <div class="codex-detail-info">
           <div class="codex-detail-name" style="color:${RARITY_COLORS[def.rarity]}">${def.name}</div>
           <div class="codex-detail-rarity">● ${def.rarity}</div>
@@ -3360,7 +3410,7 @@ const UIManager = {
           <div class="poster-title">悬 赏 令</div>
           <div class="poster-wanted">WANTED</div>
         </div>
-        <div class="poster-portrait">${this._fishThumb(def.id)}</div>
+        <div class="poster-portrait">${this._fishPortrait(def.id)}</div>
         <div class="poster-fish-name">${def.name}</div>
         <div class="poster-qty">×${total} 条</div>
         <div class="poster-reward">赏金 ${order.reward}🪙${isHard?' +1🐚':''}</div>
@@ -3784,7 +3834,7 @@ const Game = {
     }).join('') : '<span style="color:var(--text-dim);font-size:11px">基因未知</span>';
     const html=`
       <div class="fds-header">
-        <div class="fds-thumb" style="box-shadow:0 0 18px ${f.def.glow}">${UIManager._fishThumb(f.type)}</div>
+        <div class="fds-thumb" style="box-shadow:0 0 18px ${f.def.glow}">${UIManager._fishPortrait(f.type)}</div>
         <div class="fds-title-block">
           <div class="fds-name">${f.def.name}${vl}<span class="gender-badge gender-${f.gender||'M'}">${gIcon}</span></div>
           <div class="fds-rarity" style="color:${RARITY_COLORS[f.def.rarity]}">● ${f.def.rarity}</div>
