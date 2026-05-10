@@ -2078,6 +2078,7 @@ class TankScene {
               r:1+Math.random()*1.8, vy:0.6+Math.random()*0.5,
               drift:(Math.random()-0.5)*1.2, alpha:0.7, life:1,
             });
+            this._levelParticles.push({x:f.x+(Math.random()-0.5)*14, y:f.y-10, label:'♥', vy:-38-Math.random()*18, life:1.2, maxLife:1.2, isLabel:true, color:'#ff6b9d'});
           } else {
             // flee
             f.vx=(dx>0?1:-1)*f.def.speed*3.5; f.fleeTimer=1.6;
@@ -2210,6 +2211,15 @@ class TankScene {
       ctx.lineTo(rx+ray.w*1.6,H); ctx.lineTo(rx-ray.w*0.4,H); ctx.fill();
     }
     _drawTankDecorations(ctx, this.gs.inventory, W, H, this.t);
+    // Animated water surface shimmer
+    ctx.save(); ctx.globalAlpha=0.18;
+    for(let i=0;i<3;i++){
+      const wy=10+i*7+Math.sin(this.t*0.7+i*1.1)*3;
+      ctx.beginPath(); ctx.moveTo(0,wy);
+      for(let x=0;x<=W;x+=12) ctx.lineTo(x, wy+Math.sin(x*0.055+this.t*1.2+i)*3.5);
+      ctx.strokeStyle=`rgba(200,240,255,${0.45-i*0.12})`; ctx.lineWidth=1.2+i*0.4; ctx.stroke();
+    }
+    ctx.restore();
     for (const f of this.gs.tankFish) drawFish(ctx,f,dt);
     for (const b of this.bubbles) {
       ctx.globalAlpha=b.alpha*0.65;
@@ -2251,8 +2261,9 @@ class TankScene {
       const t=p.life/p.maxLife;
       if(p.isLabel){
         ctx.save(); ctx.globalAlpha=Math.min(1,t*3)*0.95;
+        const lc=p.color||'#ffe066';
         ctx.font='bold 13px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
-        ctx.fillStyle='#ffe066'; ctx.shadowColor='rgba(255,220,60,0.8)'; ctx.shadowBlur=8;
+        ctx.fillStyle=lc; ctx.shadowColor=lc; ctx.shadowBlur=8;
         ctx.fillText(p.label, p.x, p.y);
         ctx.restore();
       } else {
@@ -2427,8 +2438,12 @@ class FishingScene {
   _drawBubble(ctx,b) {
     ctx.save(); ctx.translate(b.x,b.y);
     if(b.caught){
-      const f=b.caught,scale=Math.min(b.r*1.4/f.def.size.w,b.r*1.4/f.def.size.h);
-      ctx.save(); ctx.scale(scale*f.facing,scale); _shapeOval(ctx,_getGeneDef(f),f.def.size.w,f.def.size.h,f); ctx.restore();
+      const f=b.caught, gd=_getGeneDef(f);
+      const scale=Math.min(b.r*1.4/f.def.size.w,b.r*1.4/f.def.size.h);
+      ctx.save(); ctx.scale(scale*f.facing,scale);
+      (FISH_SHAPES[f.def.shape]||_shapeOval)(ctx,gd,f.def.size.w,f.def.size.h,f);
+      drawColorVariantOverlay(ctx,f,f.def.size.w,f.def.size.h);
+      ctx.restore();
     }
     const bg=ctx.createRadialGradient(-b.r*0.3,-b.r*0.3,b.r*0.1,0,0,b.r);
     bg.addColorStop(0,'rgba(210,240,255,0.22)'); bg.addColorStop(0.5,'rgba(140,210,255,0.08)'); bg.addColorStop(1,'rgba(90,170,255,0.04)');
@@ -2590,6 +2605,23 @@ class FishingScene {
     for(const f of this.wildFish){if(!f.captured){drawFish(ctx,f,dt);_drawFishSparkles(ctx,f,this.t);}}
     for(const b of this.bubbles)this._drawBubble(ctx,b);
     if(imgReady(fgSrc)){ctx.globalAlpha=0.82;ctx.drawImage(_imgs[fgSrc],0,0,W,H);ctx.globalAlpha=1;}
+    // Fishing rod arm + cast line
+    const rodBase={x:W*0.5, y:H};
+    const rodTip={x:W*0.5+W*0.18, y:H-70};
+    if(this.charging||this.bubbles.length>0){
+      ctx.save();
+      ctx.strokeStyle='#8a6a3a'; ctx.lineWidth=4; ctx.lineCap='round';
+      ctx.beginPath(); ctx.moveTo(rodBase.x, rodBase.y); ctx.lineTo(rodTip.x, rodTip.y); ctx.stroke();
+      ctx.strokeStyle='#c09050'; ctx.lineWidth=2;
+      ctx.beginPath(); ctx.moveTo(rodBase.x, rodBase.y); ctx.lineTo(rodTip.x, rodTip.y); ctx.stroke();
+      // Line from rod tip to first bubble or charge point
+      const lineTarget=this.bubbles.length>0?this.bubbles[0]:{x:this.chargeX,y:H-46};
+      ctx.strokeStyle='rgba(220,235,255,0.55)'; ctx.lineWidth=1;
+      ctx.beginPath(); ctx.moveTo(rodTip.x, rodTip.y);
+      ctx.quadraticCurveTo((rodTip.x+lineTarget.x)/2, (rodTip.y+lineTarget.y)/2-20, lineTarget.x, lineTarget.y);
+      ctx.stroke();
+      ctx.restore();
+    }
     if(this.charging){
       const s=Math.min((Date.now()-this.chargeStart)/1000,3),r=12+s*22,cx=this.chargeX,cy=H-46;
       ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.strokeStyle=`rgba(170,225,255,${0.4+s*0.2})`; ctx.lineWidth=2; ctx.stroke();
