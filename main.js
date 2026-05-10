@@ -2039,7 +2039,7 @@ class TankScene {
   constructor(canvas, gs) {
     this.canvas=canvas; this.ctx=canvas.getContext('2d'); this.gs=gs; this.t=0;
     this.bubbles=[]; this.clickBubbles=[]; this.lastBubble=0;
-    this._foodParticles=[];
+    this._foodParticles=[]; this._coinParticles=[]; this._levelParticles=[];
     this._bindTankClick();
     this.rays = [
       {x:canvas.width*0.44, w:58, phase:0.5, alpha:0.15},  // main beam
@@ -2125,6 +2125,7 @@ class TankScene {
         f.nextIncome = now + rate.interval*1000;
         AudioManager.sfxCoin();
         Game.notify(`+${earn}🪙 来自 ${f.def.name}`, 'info');
+        this._coinParticles.push({x:f.x, y:f.y-30, label:`+${earn}🪙`, life:1.8, maxLife:1.8, vy:-28});
         UIManager.updateHUD();
       }
       // 逃跑计时
@@ -2164,6 +2165,16 @@ class TankScene {
         }
       }
     }
+  }
+
+  _spawnLevelUpBurst(x, y, level){
+    const colors=['#ffe066','#80ffb0','#60d0ff','#ff80c0','#c0aaff'];
+    for(let i=0;i<14;i++){
+      const a=(i/14)*Math.PI*2;
+      const spd=50+Math.random()*70;
+      this._levelParticles.push({x,y,vx:Math.cos(a)*spd,vy:Math.sin(a)*spd-40,c:colors[i%colors.length],r:2+Math.random()*2.5,life:1.1,maxLife:1.1});
+    }
+    this._levelParticles.push({x,y,label:`Lv.${level}!`,vy:-52,life:1.6,maxLife:1.6,isLabel:true});
   }
 
   render(dt) {
@@ -2221,6 +2232,36 @@ class TankScene {
       ctx.beginPath(); ctx.ellipse(p.x-0.8,p.y-0.7,1.1,0.7,0,0,Math.PI*2);
       ctx.fillStyle='rgba(255,220,120,0.7)'; ctx.fill();
       ctx.restore();
+    }
+    // Floating coin income particles
+    this._coinParticles=this._coinParticles.filter(p=>p.life>0);
+    for(const p of this._coinParticles){
+      p.y+=p.vy*dt; p.vy*=0.92; p.life-=dt;
+      const alpha=Math.min(1, p.life/p.maxLife * 2);
+      ctx.save(); ctx.globalAlpha=alpha*0.88;
+      ctx.font='bold 12px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillStyle='#ffd43b'; ctx.shadowColor='rgba(255,210,50,0.6)'; ctx.shadowBlur=6;
+      ctx.fillText(p.label, p.x, p.y);
+      ctx.restore();
+    }
+    // Level-up burst particles
+    this._levelParticles=this._levelParticles.filter(p=>p.life>0);
+    for(const p of this._levelParticles){
+      p.y+=p.vy*dt; p.life-=dt;
+      const t=p.life/p.maxLife;
+      if(p.isLabel){
+        ctx.save(); ctx.globalAlpha=Math.min(1,t*3)*0.95;
+        ctx.font='bold 13px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+        ctx.fillStyle='#ffe066'; ctx.shadowColor='rgba(255,220,60,0.8)'; ctx.shadowBlur=8;
+        ctx.fillText(p.label, p.x, p.y);
+        ctx.restore();
+      } else {
+        p.x+=p.vx*dt; p.vx*=0.94; p.vy+=60*dt;
+        ctx.save(); ctx.globalAlpha=t*0.9;
+        ctx.beginPath(); ctx.arc(p.x,p.y,p.r*(0.5+t*0.5),0,Math.PI*2);
+        ctx.fillStyle=p.c; ctx.shadowColor=p.c; ctx.shadowBlur=5; ctx.fill();
+        ctx.restore();
+      }
     }
     if (imgReady(ASSETS.backgrounds.tank_overlay_1)) ctx.drawImage(_imgs[ASSETS.backgrounds.tank_overlay_1],0,0,W,H);
     const gr=ctx.createLinearGradient(0,0,W,0);
@@ -3685,7 +3726,11 @@ const Game = {
       if(UIManager.active==='breed') UIManager.refresh('breed');
       UIManager._updateTimers();
       for(const f of this.state.tankFish){
-        if(f.gainXp(0.025)){ this.notify(`${f.def.name} 升到 Lv.${f.level}！ 💪`,'achievement'); setTimeout(()=>AudioManager.sfxAchievement(),100); }
+        if(f.gainXp(0.025)){
+          this.notify(`${f.def.name} 升到 Lv.${f.level}！ 💪`,'achievement');
+          setTimeout(()=>AudioManager.sfxAchievement(),100);
+          this.tank._spawnLevelUpBurst(f.x, f.y, f.level);
+        }
       }
     }, 1000);
     this.last=performance.now(); this._loop();
@@ -4288,25 +4333,62 @@ function _initTitleSlots(){
 }
 
 function _runTitleAnim(canvas, ctx){
-  const fish=Array.from({length:7},()=>{
-    const typeId=Math.ceil(Math.random()*11)||1, f=new Fish(typeId);
-    f.x=Math.random()*canvas.width; f.y=60+Math.random()*(canvas.height-120);
-    f.baseY=f.y; f.vx*=0.65; return f;
+  // Mix of common + rare + legendary for visual variety
+  const TITLE_POOL=[1,2,3,4,5,6,7,8,9,10,11,12,18,19,20,21,24];
+  const fish=Array.from({length:9},(_,i)=>{
+    const typeId=TITLE_POOL[Math.floor(Math.random()*TITLE_POOL.length)];
+    const f=new Fish(typeId);
+    f.x=Math.random()*canvas.width; f.y=50+Math.random()*(canvas.height-100);
+    f.baseY=f.y; f.vx*=(0.55+Math.random()*0.3)*(Math.random()<0.5?1:-1);
+    f.birthScale=0.7+Math.random()*0.4; f.age=9999;
+    return f;
   });
+  // Light rays
+  const rays=Array.from({length:5},(_,i)=>({
+    x:canvas.width*(0.12+i*0.19), w:14+Math.random()*30, phase:Math.random()*Math.PI*2, alpha:0.04+Math.random()*0.05
+  }));
   let t=0, last=performance.now();
   function frame(){
     const now=performance.now(), dt=Math.min((now-last)/1000,0.05); last=now; t+=dt;
     const W=canvas.width, H=canvas.height;
+    // Deep sea gradient
     const g=ctx.createLinearGradient(0,0,0,H);
-    g.addColorStop(0,'#030810'); g.addColorStop(0.5,'#081525'); g.addColorStop(1,'#030810');
+    g.addColorStop(0,'#020a1a'); g.addColorStop(0.4,'#061528'); g.addColorStop(1,'#020810');
     ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
-    ctx.globalAlpha=0.22;
-    for(let i=0;i<28;i++){const px=(i*73+t*6)%W, py=(i*41+Math.sin(t*0.3+i)*18)%H; ctx.beginPath(); ctx.arc(px,py,1,0,Math.PI*2); ctx.fillStyle='#4fc3c7'; ctx.fill();}
-    ctx.globalAlpha=1;
+    // Shimmer bands
+    ctx.save(); ctx.globalAlpha=0.035;
+    for(let i=0;i<6;i++){
+      const sy=((t*0.14+i*0.17)%1)*H;
+      const sg=ctx.createLinearGradient(0,sy-16,0,sy+16);
+      sg.addColorStop(0,'transparent'); sg.addColorStop(0.5,'rgba(80,190,255,1)'); sg.addColorStop(1,'transparent');
+      ctx.fillStyle=sg; ctx.fillRect(0,sy-16,W,32);
+    }
+    ctx.restore();
+    // Light rays from top
+    ctx.save();
+    for(const r of rays){
+      const rx=r.x+Math.sin(t*0.22+r.phase)*20;
+      const rg=ctx.createLinearGradient(rx,0,rx+r.w*0.4,H*0.8);
+      rg.addColorStop(0,`rgba(180,230,255,${r.alpha+Math.sin(t*0.4+r.phase)*0.015})`);
+      rg.addColorStop(1,'rgba(120,200,255,0)');
+      ctx.fillStyle=rg; ctx.beginPath();
+      ctx.moveTo(rx-r.w/2,0); ctx.lineTo(rx+r.w/2,0);
+      ctx.lineTo(rx+r.w*1.8,H*0.8); ctx.lineTo(rx-r.w*0.6,H*0.8); ctx.fill();
+    }
+    ctx.restore();
+    // Floating plankton dots
+    ctx.save(); ctx.globalAlpha=0.18;
+    for(let i=0;i<32;i++){
+      const px=(i*79+t*5)%W, py=(i*43+Math.sin(t*0.28+i)*22)%(H*0.9)+H*0.05;
+      const sz=0.6+Math.sin(t*1.6+i)*0.4;
+      ctx.beginPath(); ctx.arc(px,py,sz,0,Math.PI*2); ctx.fillStyle='#4fc3c7'; ctx.fill();
+    }
+    ctx.restore();
+    // Fish with sparkles
     for(const f of fish){
-      f.phase+=dt; f.y=f.baseY+Math.sin(f.phase*0.8+f.id)*18; f.x+=f.vx*dt*60;
-      if(f.x<-100)f.x=W+100; if(f.x>W+100)f.x=-100;
-      drawFish(ctx,f,dt);
+      f.phase+=dt; f.y=f.baseY+Math.sin(f.phase*0.8+f.id)*20; f.x+=f.vx*dt*60;
+      if(f.x<-120)f.x=W+120; if(f.x>W+120)f.x=-120;
+      drawFish(ctx,f,dt); _drawFishSparkles(ctx,f,t);
     }
     _titleRaf=requestAnimationFrame(frame);
   }
