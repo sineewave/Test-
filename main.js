@@ -1708,6 +1708,7 @@ class BreedingScene {
     this._fishB = null;
     this._eggAnim = []; // {x,y,pulse,laidAt} for egg visual positions
     this._particles = [];
+    this._heartTimer = 0;
   }
 
   _syncFish() {
@@ -1777,6 +1778,16 @@ class BreedingScene {
     // Update particles
     this._particles.forEach(p => { p.x+=p.vx*dt; p.y+=p.vy*dt; p.life-=dt; });
     this._particles = this._particles.filter(p => p.life > 0);
+    // Spawn floating hearts between breeding pair
+    if(this._fishA && this._fishB){
+      this._heartTimer = (this._heartTimer||0) + dt;
+      if(this._heartTimer > 1.4){
+        this._heartTimer = 0;
+        const mx=(this._fishA.x+this._fishB.x)/2+(Math.random()-0.5)*28;
+        const my=(this._fishA.y+this._fishB.y)/2+(Math.random()-0.5)*14;
+        this._particles.push({x:mx,y:my,vx:(Math.random()-0.5)*14,vy:-(24+Math.random()*18),c:'♥',isHeart:true,r:0,life:1.4,maxLife:1.4});
+      }
+    }
 
     // Draw everything
     this._drawBg(ctx, W, H);
@@ -1918,9 +1929,17 @@ class BreedingScene {
 
   _drawParticles(ctx) {
     this._particles.forEach(p => {
-      ctx.save(); ctx.globalAlpha=p.life/p.maxLife;
-      ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
-      ctx.fillStyle=p.c; ctx.fill(); ctx.restore();
+      const t=p.life/p.maxLife;
+      ctx.save(); ctx.globalAlpha=t*0.9;
+      if(p.isHeart){
+        ctx.font=`bold ${10+t*4}px sans-serif`; ctx.textAlign='center'; ctx.textBaseline='middle';
+        ctx.fillStyle='#ff6b9d'; ctx.shadowColor='rgba(255,80,140,0.6)'; ctx.shadowBlur=6;
+        ctx.fillText('♥', p.x, p.y);
+      } else {
+        ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+        ctx.fillStyle=p.c; ctx.fill();
+      }
+      ctx.restore();
     });
   }
 
