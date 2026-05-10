@@ -2152,6 +2152,12 @@ class TankScene {
       if(f.fleeTimer>0){ f.fleeTimer-=dt; if(f.fleeTimer<=0){f.fleeTimer=0; f.vx=(Math.random()>0.5?1:-1)*f.def.speed;} }
       // 游动
       f.phase+=dt; f.y=f.baseY+Math.sin(f.phase*0.85+f.id*0.7)*22; f.x+=f.vx*dt*60;
+      // Legendary fish sparkle trail
+      if(f.def.rarity==='legendary'&&Math.random()<dt*8){
+        const trailColors=['#ffd43b','#ffe8a0','#ffec70','#fff0b0'];
+        const tc=trailColors[Math.floor(Math.random()*trailColors.length)];
+        this._levelParticles.push({x:f.x+(Math.random()-0.5)*f.def.size.w*0.4, y:f.y+(Math.random()-0.5)*f.def.size.h*0.3, label:'✦', vy:-(6+Math.random()*10), life:0.65, maxLife:0.65, isLabel:true, color:tc});
+      }
       const m=75;
       if (f.x<m&&f.vx<0) { f.vx=Math.abs(f.vx); f.targetFacing=1;  f.flipT=0; }
       if (f.x>W-m&&f.vx>0) { f.vx=-Math.abs(f.vx); f.targetFacing=-1; f.flipT=0; }
