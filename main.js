@@ -2774,13 +2774,13 @@ const UIManager = {
       const fw=def.size.w, fh=def.size.h;
       const scale=Math.min(TW*0.60/fw, TH*0.60/fh);
       ctx.save(); ctx.translate(TW/2, TH/2); ctx.scale(scale, scale);
-      const silDef={...def, body:'#3a3a4a', fin:'#2a2a38', eye:'#555', glow:'transparent'};
-      const mockFish={def:silDef, wobble:0, glowPulse:0, genes:null, colorVariant:'normal'};
+      const silDef={...def, body:'#6a7888', fin:'#505c68', eye:'#7a8898', glow:'rgba(100,130,160,0.3)'};
+      const mockFish={def:silDef, wobble:0, glowPulse:Math.PI*0.25, genes:null, colorVariant:'normal'};
       (FISH_SHAPES[def.shape]||_shapeOval)(ctx, silDef, fw, fh, mockFish);
       ctx.restore();
       UIManager._silhouetteCache[typeId]=oc.toDataURL();
     }
-    return `<img src="${UIManager._silhouetteCache[typeId]}" style="width:36px;height:28px;object-fit:contain;filter:blur(0.8px);opacity:0.35;">`;
+    return `<img src="${UIManager._silhouetteCache[typeId]}" style="width:36px;height:28px;object-fit:contain;filter:blur(0.5px) brightness(0.65);opacity:0.7;">`;
   },
   _basket(gs){
     const el=this._c('basket');
@@ -4212,7 +4212,9 @@ const Game = {
         const hatchMsg = egg.isMutation
           ? `🌟 基因突变！意外孵化了 ${FISH_TYPES[egg.offType]?.name}！`
           : `🐣 ${FISH_TYPES[egg.offType]?.name} 孵化了！`;
-        this.notify(hatchMsg, 'achievement');
+        const hatchRare=baby.def.rarity==='rare'||baby.def.rarity==='legendary'||egg.isMutation;
+        if(hatchRare) setTimeout(()=>this.showRareCatch(baby, egg.isMutation?'🧬 基因突变！':null),200);
+        else this.notify(hatchMsg, 'achievement');
         unlocked.forEach((a,i)=>setTimeout(()=>this.notify(`🏆 成就：${a}`,'achievement'),500+i*400));
         // Spawn hatch particles in breeding scene
         if(this.scene==='breed' && this.breeding) {
@@ -4231,13 +4233,14 @@ const Game = {
     setTimeout(()=>{ el.classList.remove('show'); setTimeout(()=>el.remove(),400); },2600);
   },
 
-  showRareCatch(fish){
+  showRareCatch(fish, overrideLabel){
     const ov=document.getElementById('rare-catch-overlay'); if(!ov)return;
     const def=fish.def;
     const glowCol=def.glow||'rgba(218,119,242,0.7)';
     const rarityLabel={common:'普通',uncommon:'罕见',rare:'稀有',legendary:'传说'}[def.rarity]||def.rarity;
     const rarityColor=RARITY_COLORS[def.rarity]||'#fff';
-    document.getElementById('rco-label').textContent=def.rarity==='legendary'?'✨ 传说渔获！':def.rarity==='rare'?'🌟 稀有渔获！':'🎉 渔获！';
+    const defaultLabel=def.rarity==='legendary'?'✨ 传说渔获！':def.rarity==='rare'?'🌟 稀有渔获！':'🎉 渔获！';
+    document.getElementById('rco-label').textContent=overrideLabel||defaultLabel;
     document.getElementById('rco-name').textContent=def.name;
     const rcorarity=document.getElementById('rco-rarity');
     rcorarity.textContent=`● ${rarityLabel}`;
