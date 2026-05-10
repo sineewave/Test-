@@ -2737,7 +2737,7 @@ const UIManager = {
       const fw=def.size.w, fh=def.size.h;
       const scale=Math.min(TW*0.60/fw, TH*0.60/fh);
       ctx.save(); ctx.translate(TW/2, TH/2); ctx.scale(scale, scale);
-      const mockFish={def, wobble:0, glowPulse:Math.PI*0.25, genes:null, colorVariant};
+      const mockFish={def, wobble:0, wobblePhase:Math.PI*0.5, glowPulse:Math.PI*0.25, genes:null, colorVariant};
       (FISH_SHAPES[def.shape]||_shapeOval)(ctx, def, fw, fh, mockFish);
       drawColorVariantOverlay(ctx, mockFish, fw, fh);
       ctx.restore();
@@ -2758,7 +2758,7 @@ const UIManager = {
       const fw=def.size.w, fh=def.size.h;
       const scale=Math.min(TW*0.64/fw, TH*0.64/fh);
       ctx.save(); ctx.translate(TW/2, TH/2); ctx.scale(scale, scale);
-      const mockFish={def, wobble:0, glowPulse:Math.PI*0.5, genes:null, colorVariant};
+      const mockFish={def, wobble:0, wobblePhase:Math.PI*0.5, glowPulse:Math.PI*0.5, genes:null, colorVariant};
       (FISH_SHAPES[def.shape]||_shapeOval)(ctx, def, fw, fh, mockFish);
       drawColorVariantOverlay(ctx, mockFish, fw, fh);
       ctx.restore();
@@ -2777,7 +2777,7 @@ const UIManager = {
       const scale=Math.min(TW*0.60/fw, TH*0.60/fh);
       ctx.save(); ctx.translate(TW/2, TH/2); ctx.scale(scale, scale);
       const silDef={...def, body:'#6a7888', fin:'#505c68', eye:'#7a8898', glow:'rgba(100,130,160,0.3)'};
-      const mockFish={def:silDef, wobble:0, glowPulse:Math.PI*0.25, genes:null, colorVariant:'normal'};
+      const mockFish={def:silDef, wobble:0, wobblePhase:Math.PI*0.5, glowPulse:Math.PI*0.25, genes:null, colorVariant:'normal'};
       (FISH_SHAPES[def.shape]||_shapeOval)(ctx, silDef, fw, fh, mockFish);
       ctx.restore();
       UIManager._silhouetteCache[typeId]=oc.toDataURL();
@@ -4259,7 +4259,7 @@ const Game = {
       const fw=def.size.w, fh=def.size.h;
       const scale=Math.min(W*0.62/fw, H*0.62/fh);
       ctx.save(); ctx.translate(W/2, H/2); ctx.scale(scale, scale);
-      const mockFish={def, wobble:0, glowPulse:Math.PI*0.5, genes:fish.genes||null, colorVariant:fish.colorVariant||'normal'};
+      const mockFish={def, wobble:0, wobblePhase:Math.PI*0.5, glowPulse:Math.PI*0.5, genes:fish.genes||null, colorVariant:fish.colorVariant||'normal'};
       const drawDef=fish.genes?_getGeneDef(mockFish):def;
       (FISH_SHAPES[def.shape]||_shapeOval)(ctx, drawDef, fw, fh, {...mockFish, def:drawDef});
       drawColorVariantOverlay(ctx, mockFish, fw, fh);
