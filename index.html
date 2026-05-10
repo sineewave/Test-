@@ -490,8 +490,16 @@
           <div id="stamina-fill" class="stamina-fill" style="width:100%"></div>
         </div>
         <span id="stamina-txt" class="stamina-txt">100%</span>
-        <button class="stamina-rest-btn" onclick="Game.restStamina()" title="小憩恢复体力">💤 休息</button>
+        <button class="stamina-rest-btn" onclick="Game.restStamina()" title="小憩恢复体力">💤 小憩</button>
+        <button class="stamina-sleep-btn" id="sleep-btn" onclick="Game.goSleep()" title="回家睡觉，完全恢复">🛌 睡觉</button>
       </div>
+
+    <!-- Full-screen sleep overlay -->
+    <div id="sleep-overlay" class="sleep-overlay hidden">
+      <div class="sleep-stars"></div>
+      <div class="sleep-text">💤 zzz...</div>
+    </div>
+
     <!-- Hint overlay for fishing scene -->
     <div id="fishing-hint" class="hint-overlay hidden">
       按住画面蓄力，松开发射泡泡捕捉游鱼

@@ -222,6 +222,81 @@ const SEASON_CONFIG = {
   winter: { name:'冬', icon:'❄️', color:'#c8e6ff', intervalMult:2.00, eggMax:1, eggMin:0 },
 };
 
+// ── 时段系统 ─────────────────────────────────────────────────
+function getCurrentTimeOfDay() {
+  const h = new Date().getHours();
+  if(h>=5  && h<11)  return 'morning';
+  if(h>=11 && h<17)  return 'noon';
+  if(h>=17 && h<21)  return 'evening';
+  return 'night'; // 21:00 – 4:59
+}
+const TIME_CONFIG = {
+  morning: { name:'清晨', icon:'🌅', overlay:'rgba(255,200,80,0.07)',  starsAlpha:0,    staminaDrain:1.0, ambientTop:'rgba(255,180,60,0.12)' },
+  noon:    { name:'午间', icon:'☀️',  overlay:'rgba(255,255,200,0.04)', starsAlpha:0,    staminaDrain:1.0, ambientTop:'rgba(200,230,255,0.05)' },
+  evening: { name:'傍晚', icon:'🌇', overlay:'rgba(255,100,30,0.13)',  starsAlpha:0,    staminaDrain:1.4, ambientTop:'rgba(255,90,20,0.18)' },
+  night:   { name:'深夜', icon:'🌙', overlay:'rgba(10,20,60,0.30)',    starsAlpha:0.55, staminaDrain:2.5, ambientTop:'rgba(20,30,80,0.35)' },
+};
+
+let _lastTimeNotified = '';
+function _checkTimeTransition() {
+  const tod = getCurrentTimeOfDay();
+  if(tod !== _lastTimeNotified) {
+    _lastTimeNotified = tod;
+    const tc = TIME_CONFIG[tod];
+    if(tod==='evening') setTimeout(()=>Game.notify(`${tc.icon} 傍晚了，体力消耗加快，早点收工吧`, 'info'), 50);
+    if(tod==='night')   setTimeout(()=>Game.notify(`${tc.icon} 夜深了！体力恢复极慢，考虑回去睡觉 🛌`, 'warning'), 50);
+    if(tod==='morning') setTimeout(()=>Game.notify(`${tc.icon} 新的一天开始了！精力充沛`, 'info'), 50);
+  }
+}
+
+function _drawTimeOverlay(ctx, W, H, t) {
+  const tod = getCurrentTimeOfDay();
+  const tc = TIME_CONFIG[tod];
+  // Ambient tint
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = tc.overlay;
+  ctx.fillRect(0, 0, W, H);
+  // Top gradient (sky colour bleeds down)
+  const tg = ctx.createLinearGradient(0,0,0,H*0.55);
+  tg.addColorStop(0, tc.ambientTop);
+  tg.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.fillStyle = tg; ctx.fillRect(0,0,W,H*0.55);
+  // Stars at night
+  if(tc.starsAlpha > 0) {
+    ctx.globalAlpha = tc.starsAlpha;
+    for(let i=0;i<28;i++){
+      const sx=((i*137+41)%W), sy=((i*97+13)%(H*0.42));
+      const r=0.6+Math.sin(t*0.7+i*1.3)*0.4;
+      ctx.beginPath(); ctx.arc(sx,sy,r,0,Math.PI*2);
+      ctx.fillStyle='rgba(255,255,240,0.9)'; ctx.fill();
+    }
+    // Moon
+    ctx.globalAlpha = 0.55;
+    ctx.beginPath(); ctx.arc(W*0.82, H*0.12, 14, 0, Math.PI*2);
+    ctx.fillStyle='rgba(230,240,255,0.9)'; ctx.fill();
+    ctx.beginPath(); ctx.arc(W*0.82+6, H*0.12-3, 11, 0, Math.PI*2);
+    ctx.fillStyle=tc.overlay.replace(/[\d.]+\)$/,'0.32)'); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function _drawTimeBadge(ctx, W) {
+  const tod = getCurrentTimeOfDay();
+  const tc = TIME_CONFIG[tod];
+  const label = `${tc.icon} ${tc.name}`;
+  ctx.save();
+  ctx.font = '11px sans-serif';
+  const tw = ctx.measureText(label).width + 16;
+  const x = W - tw - 8, y = 8;
+  ctx.globalAlpha = 0.72;
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.beginPath(); ctx.roundRect(x, y, tw, 20, 10); ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#e8e8ff'; ctx.textBaseline='middle';
+  ctx.fillText(label, x+8, y+10);
+  ctx.restore();
+}
+
 function _resolveAllele(locus, a1, a2) {
   const defs=GENE_DEFS[locus]?.alleles; if(!defs) return a1;
   const d1=defs[a1], d2=defs[a2]; if(!d1||!d2) return a1;
@@ -2152,6 +2227,10 @@ class TankScene {
     gr.addColorStop(0,'rgba(255,255,255,0.05)'); gr.addColorStop(0.08,'rgba(255,255,255,0)');
     gr.addColorStop(0.92,'rgba(255,255,255,0)'); gr.addColorStop(1,'rgba(255,255,255,0.05)');
     ctx.fillStyle=gr; ctx.fillRect(0,0,W,H);
+    // Time-of-day ambient on tank too
+    _drawTimeOverlay(ctx, W, H, this.t);
+    _drawTimeBadge(ctx, W);
+    _checkTimeTransition();
   }
 }
 
@@ -2188,13 +2267,15 @@ class FishingScene {
       this.charging=false; return;
     }
     const s=Math.min((Date.now()-this.chargeStart)/1000,3);
-    this.gs.stamina=Math.max(0,(this.gs.stamina??100)-8);
+    const drainMult = TIME_CONFIG[getCurrentTimeOfDay()].staminaDrain;
+    const cost = Math.round(8 * drainMult);
+    this.gs.stamina=Math.max(0,(this.gs.stamina??100)-cost);
     this.bubbles.push({ x:this.chargeX, y:this.canvas.height-48, r:18+s*22, vy:-(210+(1-s/3)*90), life:0, maxLife:3.5, caught:null });
     AudioManager.sfxLaunch(s/3);
     this.charging=false;
     UIManager._updateStaminaBar(this.gs);
     if((this.gs.stamina??100)<=20 && (this.gs.stamina??100)>0){
-      Game.notify('体力不足了，快回去休息 🥱','info');
+      Game.notify(`体力不足了，快回去休息 🥱 (当前时段 ${drainMult>1?'消耗×'+drainMult.toFixed(1):''})`, 'info');
     }
   }
 
@@ -2471,8 +2552,12 @@ class FishingScene {
       ctx.beginPath(); ctx.arc(cx,cy,r+9,-Math.PI/2,-Math.PI/2+Math.PI*2*(s/3)); ctx.strokeStyle='rgba(100,200,255,0.55)'; ctx.lineWidth=2.5; ctx.stroke();
     }
     for(const p of this.particles){ctx.globalAlpha=p.alpha;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle=p.c;ctx.fill();ctx.globalAlpha=1;}
-    // weather badge
+    // time-of-day ambient overlay
+    _drawTimeOverlay(ctx, W, H, this.t);
+    // badges
     this._drawWeatherBadge(ctx, W);
+    _drawTimeBadge(ctx, W);
+    _checkTimeTransition();
   }
 
   _drawWeatherFx(ctx, W, H) {
@@ -2530,7 +2615,7 @@ class FishingScene {
     const timeStr=`${mLeft}:${String(sLeft).padStart(2,'0')}`;
     // Rare mult hint
     const rm=wt.rareMult, line2=rm>1?`稀有鱼 ×${rm.toFixed(1)} ↑`:rm<1?`稀有鱼 ×${rm.toFixed(1)} ↓`:'';
-    const badgeW=108, badgeH=line2?46:28, badgeX=W-badgeW-8, badgeY=8;
+    const badgeW=108, badgeH=line2?46:28, badgeX=W-badgeW-68, badgeY=8;
     ctx.save();
     ctx.fillStyle='rgba(0,0,0,0.45)';
     if(ctx.roundRect) ctx.roundRect(badgeX,badgeY,badgeW,badgeH,8); else ctx.rect(badgeX,badgeY,badgeW,badgeH);
@@ -2976,7 +3061,12 @@ const UIManager = {
     const pct=Math.round(gs.stamina??100);
     bar.style.width=pct+'%';
     bar.style.background=pct>60?'linear-gradient(90deg,#43c9a0,#7de87d)':pct>25?'linear-gradient(90deg,#f5a623,#f7c948)':'linear-gradient(90deg,#e05555,#f08060)';
-    txt.textContent=pct+'%';
+    const tod=getCurrentTimeOfDay(); const tc=TIME_CONFIG[tod];
+    const drainLabel = tc.staminaDrain>1 ? ` ${tc.icon}×${tc.staminaDrain}` : '';
+    txt.textContent=pct+'%'+drainLabel;
+    // Sleep button glows at night or low stamina
+    const sleepBtn=document.getElementById('sleep-btn');
+    if(sleepBtn){ sleepBtn.classList.toggle('sleep-btn-glow', tod==='night'||pct<=25); }
   },
   updateHUD(){
     const gs=Game.state; if(!gs)return;
@@ -3801,11 +3891,35 @@ const Game = {
   restStamina(){
     const st=this.state.stamina??100;
     if(st>=100){ this.notify('体力充沛，不需要休息 💪','info'); return; }
-    // Small rest: instant restore 40, then continue recovering
     this.state.stamina=Math.min(100,st+40);
     UIManager._updateStaminaBar(this.state);
     this.notify('小憩片刻，恢复了一些体力 💤','success');
     UIManager.updateHUD();
+  },
+
+  goSleep(){
+    const st=this.state.stamina??100;
+    if(st>=95){ this.notify('精力充沛，还不困呢 💪','info'); return; }
+    // Full-screen fade to black, then restore stamina
+    const overlay=document.getElementById('sleep-overlay');
+    if(!overlay) return;
+    overlay.classList.remove('hidden');
+    overlay.style.opacity='0';
+    overlay.style.transition='opacity 0.8s';
+    requestAnimationFrame(()=>{
+      requestAnimationFrame(()=>{ overlay.style.opacity='1'; });
+    });
+    setTimeout(()=>{
+      this.state.stamina=100;
+      UIManager._updateStaminaBar(this.state);
+      overlay.style.transition='opacity 1.2s';
+      overlay.style.opacity='0';
+      setTimeout(()=>{ overlay.classList.add('hidden'); }, 1300);
+      const tod=getCurrentTimeOfDay();
+      const greeting = (tod==='night'||tod==='evening') ? '☀️ 早安！睡了一觉精力满满' : '💤 小睡片刻，体力全满！';
+      this.notify(greeting, 'achievement');
+      UIManager.updateHUD();
+    }, 1800);
   },
 
   feedFish(){
