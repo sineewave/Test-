@@ -2316,6 +2316,31 @@ class TankScene {
     gr.addColorStop(0,'rgba(255,255,255,0.05)'); gr.addColorStop(0.08,'rgba(255,255,255,0)');
     gr.addColorStop(0.92,'rgba(255,255,255,0)'); gr.addColorStop(1,'rgba(255,255,255,0.05)');
     ctx.fillStyle=gr; ctx.fillRect(0,0,W,H);
+    // Seasonal ambient particles (winter snow / autumn leaves at glass surface)
+    const season=getCurrentSeason();
+    if(season==='winter'){
+      ctx.save(); ctx.globalAlpha=0.22;
+      for(let i=0;i<18;i++){
+        const sx=((i*113+this.t*18*(1+i%3*0.3))%W);
+        const sy=((i*71+this.t*22*(1+i%2*0.2))%(H*0.92));
+        ctx.beginPath(); ctx.arc(sx,sy,0.9+Math.sin(this.t*1.2+i)*0.5,0,Math.PI*2);
+        ctx.fillStyle='rgba(220,240,255,0.9)'; ctx.fill();
+      }
+      ctx.restore();
+    } else if(season==='autumn'){
+      ctx.save(); ctx.globalAlpha=0.18;
+      const leafCols=['rgba(210,80,30,0.85)','rgba(230,140,20,0.85)','rgba(190,60,20,0.85)','rgba(220,120,30,0.85)'];
+      for(let i=0;i<8;i++){
+        const lx=((i*137+this.t*14*(0.8+i%3*0.2))%W);
+        const ly=((i*83+this.t*16*(0.9+i%2*0.3))%(H*0.88));
+        const rot=this.t*1.4+i*0.9;
+        ctx.save(); ctx.translate(lx,ly); ctx.rotate(rot);
+        ctx.beginPath(); ctx.ellipse(0,0,5,3,0,0,Math.PI*2);
+        ctx.fillStyle=leafCols[i%leafCols.length]; ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
     // Time-of-day ambient lighting
     _drawTimeOverlay(ctx, W, H, this.t);
     _checkTimeTransition();
@@ -2446,7 +2471,11 @@ class FishingScene {
           b.escapeTimer-=dt; b.vy=Math.max(b.vy*0.88,-18);
           b.y+=b.vy*dt;
           if(b.escapeTimer<=0){
-            b.caught.captured=false; b.caught.vx=(Math.random()>0.5?1:-1)*b.caught.def.speed*2.8; b.caught.fleeTimer=1.8;
+            const ef=b.caught;
+            ef.captured=false; ef.vx=(Math.random()>0.5?1:-1)*ef.def.speed*2.8; ef.fleeTimer=1.8;
+            // escape splash burst
+            this._catchParticles(b.x, b.y, ef.def.body);
+            for(let i=0;i<6;i++) this.particles.push({x:b.x+(Math.random()-0.5)*b.r,y:b.y+(Math.random()-0.5)*b.r,vx:(Math.random()-0.5)*80,vy:-60-Math.random()*60,c:'rgba(180,240,255,0.9)',r:1.5+Math.random()*2,life:0.5,maxLife:0.5,alpha:1});
             b.caught=null; b.needsConfirm=false;
             Game.notify('鱼挣脱了！','warning'); AudioManager.sfxPop(); done.push(b);
           }
