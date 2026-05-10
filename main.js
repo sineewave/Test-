@@ -2333,7 +2333,9 @@ class FishingScene {
       Game._checkBountyProgress(fish);
       const isRare=fish.def.rarity==='rare'||fish.def.rarity==='legendary';
       const isSpecialVariant=fish.colorVariant&&fish.colorVariant!=='normal'&&fish.colorVariant!=='stripe'&&fish.colorVariant!=='spot';
-      if(isRare||isSpecialVariant) setTimeout(()=>Game.showRareCatch(fish),150);
+      const variantLabels={albino:'⬜ 白化个体！',melanistic:'⬛ 黑化个体！',gradient:'🌈 渐变花纹！',sparkle:'✨ 闪光花纹！',iridescent:'💎 虹彩花纹！',skeleton:'💀 透骨花纹！'};
+      const variantLabel=isSpecialVariant?variantLabels[fish.colorVariant]||'🎉 特殊花纹！':null;
+      if(isRare||isSpecialVariant) setTimeout(()=>Game.showRareCatch(fish, variantLabel&&!isRare?variantLabel:null),150);
       else Game.notify(`捕获了 ${fish.def.name}！`,'success');
       unlocked.forEach((a,i)=>setTimeout(()=>Game.notify(`🏆 成就：${a}`,'achievement'),600+i*400));
     } else { Game.notify('鱼篮已满！','warning'); }
