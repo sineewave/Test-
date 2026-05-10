@@ -86,6 +86,12 @@
       <canvas id="game-canvas-hidden" style="display:none"></canvas>
       <!-- game-canvas is appended here by JS -->
 
+      <!-- Feed button overlay (tank scene only) -->
+      <button id="tank-feed-btn" class="tank-feed-btn hidden" onclick="Game.feedFish()" title="投食鱼粮">
+        <span class="tfb-icon">🍖</span>
+        <span class="tfb-count" id="tank-feed-count">0</span>
+      </button>
+
       <!-- =================== CITY MAP =================== -->
       <div id="city-view" style="display:none">
         <img id="city-map-img" src="assets/images/city_map.png" class="city-map-svg" style="display:none;object-fit:cover" onerror="this.style.display='none';document.getElementById('city-map-svg').style.display=''" onload="this.style.display='';document.getElementById('city-map-svg').style.display='none'">

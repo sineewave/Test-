@@ -2559,3 +2559,103 @@ button.disabled { opacity: 0.38 !important; cursor: not-allowed !important; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* ── Tank feed button overlay ── */
+.tank-feed-btn {
+  position: absolute;
+  bottom: 68px;
+  right: 14px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  background: rgba(20, 60, 100, 0.82);
+  border: 1.5px solid rgba(120, 200, 255, 0.35);
+  border-radius: 14px;
+  padding: 8px 10px 5px;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  transition: background 0.15s, transform 0.1s;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.35);
+}
+.tank-feed-btn:hover { background: rgba(30, 80, 130, 0.92); transform: scale(1.06); }
+.tank-feed-btn:active { transform: scale(0.96); }
+.tfb-icon { font-size: 22px; line-height: 1; }
+.tfb-count {
+  font-size: 11px;
+  font-weight: 700;
+  color: #a8e0ff;
+  background: rgba(0,0,0,0.3);
+  border-radius: 8px;
+  padding: 1px 6px;
+  min-width: 18px;
+  text-align: center;
+}
+
+/* ── Breed compatibility row ── */
+.breed-compat-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 8px 0 4px;
+  padding: 6px 10px;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid #666;
+  border-radius: 8px;
+  font-size: 12px;
+}
+.bce { font-size: 16px; }
+.bcl { font-weight: 700; flex: 1; }
+.bcm { color: var(--text-dim); font-size: 10px; }
+
+/* ── Tameness bar ── */
+.fish-tame-bar {
+  position: relative;
+  height: 5px;
+  background: rgba(255,255,255,0.08);
+  border-radius: 4px;
+  overflow: visible;
+  margin-top: 3px;
+}
+.fish-tame-fill {
+  height: 100%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #43c9a0, #7de87d);
+  transition: width 0.4s ease;
+  min-width: 2px;
+}
+.fish-tame-label {
+  position: absolute;
+  right: 0;
+  top: -12px;
+  font-size: 9px;
+  color: #7de87d;
+  opacity: 0.8;
+}
+
+/* ── Fish detail tameness ── */
+.fds-tame-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 5px;
+}
+.fds-tame-bar {
+  flex: 1;
+  height: 6px;
+  background: rgba(255,255,255,0.1);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.fds-tame-fill {
+  height: 100%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #43c9a0, #7de87d);
+  transition: width 0.4s;
+}
+.fds-tame-txt {
+  font-size: 10px;
+  color: #7de87d;
+  white-space: nowrap;
+}

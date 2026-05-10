@@ -561,7 +561,7 @@ const ZONE_MAP_POS = {
    SHOP ITEMS  (商场)
    ============================================ */
 const SHOP_ITEMS = [
-  { id:'fish_food',   name:'基础鱼粮', icon:'🍖', desc:'被动收益+10%（可叠加，上限5个）',    price:80,  maxOwn:5 },
+  { id:'fish_food',   name:'基础鱼粮', icon:'🍖', desc:'消耗品：投喂鱼只增加亲昵度，亲昵满的鱼不再逃跑', price:15, maxOwn:99 },
   { id:'tank_light',  name:'鱼缸灯',   icon:'💡', desc:'鱼缸容量+2（上限3个，共+6）',         price:200, maxOwn:3 },
   { id:'lucky_bait',  name:'幸运鱼饵', icon:'🪱', desc:'捕捞场鱼出现更频繁（上限3个）',       price:120, maxOwn:3 },
   { id:'rare_rod',    name:'精英鱼竿', icon:'🎣', desc:'稀有鱼出现概率+20%',                   price:500, maxOwn:1 },
@@ -698,6 +698,20 @@ function _getDailyPearlStock(gs) {
   if(!gs.aquaStock) gs.aquaStock={date:today,items:[]};
   gs.aquaStock.pearlDate=today; gs.aquaStock.pearlItems=items;
   return items;
+}
+
+const RARITY_RANK = { common:0, uncommon:1, rare:2, legendary:3 };
+
+// Returns { label, intervalMult, mutMult, color, emoji } for two fish types
+function getSpeciesCompatibility(typeA, typeB) {
+  const defA=FISH_TYPES[typeA], defB=FISH_TYPES[typeB];
+  if(!defA||!defB) return { label:'未知', intervalMult:1, mutMult:1, color:'#aaa', emoji:'❓' };
+  const sameSpecies = typeA===typeB;
+  const rarityDiff = Math.abs((RARITY_RANK[defA.rarity]||0)-(RARITY_RANK[defB.rarity]||0));
+  if(sameSpecies)          return { label:'同种交配 ★★★', intervalMult:0.75, mutMult:0.8,  color:'#7de87d', emoji:'💚' };
+  if(rarityDiff===0)       return { label:'同级亲和 ★★☆', intervalMult:0.90, mutMult:1.0,  color:'#7de8ff', emoji:'💙' };
+  if(rarityDiff===1)       return { label:'跨级配对 ★☆☆', intervalMult:1.20, mutMult:1.5,  color:'#ffb347', emoji:'🟡' };
+  return                          { label:'远缘杂交 ☆☆☆', intervalMult:1.60, mutMult:2.5,  color:'#f06a6a', emoji:'❤️' };
 }
 
 function getBreedResult(a, b, mutMult=1) {
@@ -1382,8 +1396,8 @@ const SaveSystem = {
     saves[slotId] = {
       name: name||`存档${slotId}`, date: new Date().toLocaleString('zh-CN'), ts: Date.now(),
       data: {
-        tankFish:     gs.tankFish.map(f=>({ type:f.type, age:f.age||0, birthScale:f.birthScale, colorVariant:f.colorVariant, gender:f.gender, level:f.level||1, xp:f.xp||0, genes:f.genes||null, parentA:f.parentA||null, parentB:f.parentB||null, generation:f.generation||1 })),
-        basket:       gs.basket.map(f=>({ type:f.type, age:f.age||0, birthScale:f.birthScale, colorVariant:f.colorVariant, gender:f.gender, level:f.level||1, xp:f.xp||0, genes:f.genes||null, parentA:f.parentA||null, parentB:f.parentB||null, generation:f.generation||1 })),
+        tankFish:     gs.tankFish.map(f=>({ type:f.type, age:f.age||0, birthScale:f.birthScale, colorVariant:f.colorVariant, gender:f.gender, level:f.level||1, xp:f.xp||0, genes:f.genes||null, parentA:f.parentA||null, parentB:f.parentB||null, generation:f.generation||1, tameness:f.tameness||0 })),
+        basket:       gs.basket.map(f=>({ type:f.type, age:f.age||0, birthScale:f.birthScale, colorVariant:f.colorVariant, gender:f.gender, level:f.level||1, xp:f.xp||0, genes:f.genes||null, parentA:f.parentA||null, parentB:f.parentB||null, generation:f.generation||1, tameness:f.tameness||0 })),
         collection:   gs.collection, achievements: gs.achievements,
         stats:        gs.stats, coins: gs.coins,
         dailyIncome:  gs.dailyIncome, dailyDate: gs.dailyDate,
@@ -1447,6 +1461,7 @@ class Fish {
     this.parentA = null; // { type, name, gender, colorVariant, genes } — father
     this.parentB = null; // mother
     this.generation = 1; // wild=1, first bred=2, etc.
+    this.tameness = 0;   // 0-100: 0=wild/flees, 100=tame/swims toward food
 
     // 被动收益时间戳
     const rate = INCOME_RATES[this.def.rarity];
@@ -1947,6 +1962,7 @@ class TankScene {
   constructor(canvas, gs) {
     this.canvas=canvas; this.ctx=canvas.getContext('2d'); this.gs=gs; this.t=0;
     this.bubbles=[]; this.clickBubbles=[]; this.lastBubble=0;
+    this._foodParticles=[];
     this._bindTankClick();
     this.rays = [
       {x:canvas.width*0.44, w:58, phase:0.5, alpha:0.15},  // main beam
@@ -1977,15 +1993,25 @@ class TankScene {
       for(const f of this.gs.tankFish){
         const dx=f.x-x, dy=f.y-y;
         if(Math.sqrt(dx*dx+dy*dy)<55){
-          // flee
-          f.vx=(dx>0?1:-1)*f.def.speed*3.5; f.fleeTimer=1.6;
-          f.targetFacing=f.vx>0?1:-1; f.flipT=0;
-          // burst bubbles
-          for(let i=0;i<5;i++) this.clickBubbles.push({
-            x:f.x+(Math.random()-0.5)*20, y:f.y+(Math.random()-0.5)*10,
-            r:1.5+Math.random()*2.5, vy:0.9+Math.random()*0.8,
-            drift:(Math.random()-0.5)*2, alpha:0.9, life:1,
-          });
+          if((f.tameness||0)>=60){
+            // tame fish: wag/surface curious bubbles, gain tiny tameness
+            f.tameness=Math.min(100,f.tameness+2);
+            for(let i=0;i<3;i++) this.clickBubbles.push({
+              x:f.x+(Math.random()-0.5)*16, y:f.y-8+(Math.random()-0.5)*8,
+              r:1+Math.random()*1.8, vy:0.6+Math.random()*0.5,
+              drift:(Math.random()-0.5)*1.2, alpha:0.7, life:1,
+            });
+          } else {
+            // flee
+            f.vx=(dx>0?1:-1)*f.def.speed*3.5; f.fleeTimer=1.6;
+            f.targetFacing=f.vx>0?1:-1; f.flipT=0;
+            // burst bubbles
+            for(let i=0;i<5;i++) this.clickBubbles.push({
+              x:f.x+(Math.random()-0.5)*20, y:f.y+(Math.random()-0.5)*10,
+              r:1.5+Math.random()*2.5, vy:0.9+Math.random()*0.8,
+              drift:(Math.random()-0.5)*2, alpha:0.9, life:1,
+            });
+          }
           hit=true; break;
         }
       }
@@ -2031,6 +2057,31 @@ class TankScene {
     // click bubble update
     this.clickBubbles=this.clickBubbles.filter(b=>b.life>0);
     for(const b of this.clickBubbles){ b.y-=b.vy*dt*60; b.x+=b.drift; b.life-=dt*1.2; b.alpha=b.life*0.9; }
+    // food particle update
+    this._foodParticles=this._foodParticles.filter(p=>!p.eaten&&p.alpha>0);
+    for(const p of this._foodParticles){
+      p.y+=p.vy*dt*60; p.x+=Math.sin(p.sway+this.t*1.4)*0.4;
+      if(p.y>H-55){ p.vy=Math.max(0,p.vy-0.02); }
+      // fish attraction: closest hungry fish swims toward food
+      for(const f of this.gs.tankFish){
+        const dx=p.x-f.x, dy=p.y-f.y, dist=Math.sqrt(dx*dx+dy*dy);
+        if(dist<30&&!p.eaten){
+          // eat it
+          p.eaten=true;
+          f.tameness=Math.min(100,(f.tameness||0)+18);
+          for(let i=0;i<4;i++) this.clickBubbles.push({
+            x:p.x+(Math.random()-0.5)*14, y:p.y+(Math.random()-0.5)*8,
+            r:1+Math.random()*2, vy:0.8+Math.random()*0.6,
+            drift:(Math.random()-0.5)*1.5, alpha:0.8, life:1,
+          });
+        } else if(dist<140&&!p.eaten){
+          // steer toward food
+          const spd=f.def.speed*2.2;
+          f.vx+=(dx/dist)*spd*dt*3; f.vy=(dy/dist)*spd*dt*3;
+          f.targetFacing=dx>0?1:-1; f.fleeTimer=0;
+        }
+      }
+    }
   }
 
   render(dt) {
@@ -2078,6 +2129,16 @@ class TankScene {
       ctx.beginPath(); ctx.arc(b.x,b.y,b.r,0,Math.PI*2); ctx.strokeStyle='rgba(180,240,255,0.9)'; ctx.lineWidth=0.7; ctx.stroke();
       ctx.beginPath(); ctx.arc(b.x-b.r*0.3,b.y-b.r*0.35,b.r*0.2,0,Math.PI*2); ctx.fillStyle='rgba(255,255,255,0.6)'; ctx.fill();
       ctx.globalAlpha=1;
+    }
+    // Draw food pellets
+    for(const p of this._foodParticles){
+      if(p.eaten) continue;
+      ctx.save(); ctx.globalAlpha=p.alpha*0.92;
+      ctx.beginPath(); ctx.ellipse(p.x,p.y,3.5,2.2,0,0,Math.PI*2);
+      ctx.fillStyle='#c8860a'; ctx.fill();
+      ctx.beginPath(); ctx.ellipse(p.x-0.8,p.y-0.7,1.1,0.7,0,0,Math.PI*2);
+      ctx.fillStyle='rgba(255,220,120,0.7)'; ctx.fill();
+      ctx.restore();
     }
     if (imgReady(ASSETS.backgrounds.tank_overlay_1)) ctx.drawImage(_imgs[ASSETS.backgrounds.tank_overlay_1],0,0,W,H);
     const gr=ctx.createLinearGradient(0,0,W,0);
@@ -2678,7 +2739,10 @@ const UIManager = {
           html+=tankable.map((f,i)=>{
             const vbadge=f.colorVariant&&f.colorVariant!=='normal'?`<span class="variant-badge variant-${f.colorVariant}" style="font-size:8px;padding:1px 4px">${COLOR_VARIANT_LABELS[f.colorVariant]||f.colorVariant}</span>`:'';
             const gicon=`<span class="gender-badge gender-${f.gender||'M'}">${f.gender==='F'?'♀':'♂'}</span>`;
-            return `<div class="breed-fish-option" data-bcol="${col}" data-bidx="${i}" onclick="UIManager.selectBreed('${col}',${i})"><div style="display:flex;justify-content:space-between;align-items:center"><span class="bf-name">${f.def.name}${gicon}</span><span style="display:flex;align-items:center;gap:3px">${vbadge}<span style="color:${RARITY_COLORS[f.def.rarity]}">●</span></span></div>${_geneBarHTML(f.genes,true)}</div>`;
+            const isImmature=(f.age||0)<GROWTH_STAGES[1].minAge;
+            const immatureBadge=isImmature?`<span style="font-size:9px;color:#f5a623;background:rgba(245,166,35,0.18);border-radius:4px;padding:1px 4px;border:1px solid rgba(245,166,35,0.4)">幼鱼</span>`:'';
+            const clickAttr=isImmature?'title="幼鱼无法繁育" style="opacity:0.45;pointer-events:none"':`onclick="UIManager.selectBreed('${col}',${i})"`;
+            return `<div class="breed-fish-option" data-bcol="${col}" data-bidx="${i}" ${clickAttr}><div style="display:flex;justify-content:space-between;align-items:center"><span class="bf-name">${f.def.name}${gicon}${immatureBadge}</span><span style="display:flex;align-items:center;gap:3px">${vbadge}<span style="color:${RARITY_COLORS[f.def.rarity]}">●</span></span></div>${_geneBarHTML(f.genes,true)}</div>`;
           }).join('');
           html+='</div>'; if(col==='a')html+='<div class="breed-divider">×</div>';
         });
@@ -2687,6 +2751,14 @@ const UIManager = {
         if(selA!==null&&selB!==null&&tankable[selA]&&tankable[selB]){
           const gA=tankable[selA].genes||assignGenes(tankable[selA].def.rarity);
           const gB=tankable[selB].genes||assignGenes(tankable[selB].def.rarity);
+          const compat=getSpeciesCompatibility(tankable[selA].type,tankable[selB].type);
+          const season=getCurrentSeason(); const sc=SEASON_CONFIG[season];
+          const approxMin=Math.round(10*sc.intervalMult*compat.intervalMult);
+          html+=`<div class="breed-compat-row" style="border-color:${compat.color}">
+            <span class="bce">${compat.emoji}</span>
+            <span class="bcl" style="color:${compat.color}">${compat.label}</span>
+            <span class="bcm">${sc.icon}${sc.name}季 · 约${approxMin}分钟/次</span>
+          </div>`;
           html+=_breedLocusHTML(gA,gB);
           html+=_breedVariantPreviewHTML(gA,gB);
           html+=`<button class="btn-breed" onclick="Game.moveToBreedRoom(${selA},${selB})">送入繁育室 🌿</button>`;
@@ -2867,8 +2939,11 @@ const UIManager = {
           acts+=`<button class="btn-small btn-secondary" onclick="Game.release(${idx})">放生</button>`;
         }
         const lvXp=f.level<5?`<div class="fish-xp-bar"><div class="fish-xp-fill" style="width:${Math.round((f.xp||0)/FISH_XP_THRESHOLDS[f.level-1]*100)}%"></div></div>`:'';
+        const tame=f.tameness||0;
+        const tameLabel=tame>=80?'亲密':tame>=60?'亲昵':tame>=30?'熟悉':'生疏';
+        const tameBar=loc==='tank'?`<div class="fish-tame-bar" title="亲昵度 ${tame}%"><div class="fish-tame-fill" style="width:${tame}%"></div><span class="fish-tame-label">${tameLabel}</span></div>`:'';
         const detailBtn=`<button class="btn-small btn-detail" onclick="Game.showFishDetail('${loc}',${idx})">详情</button>`;
-        return `<div class="lib-fish-row"><div class="fish-icon" style="box-shadow:0 0 8px ${f.def.glow}">${this._fishThumb(f.type)}</div><div class="fish-info"><div class="fish-name">${f.def.name}${vl}<span class="fish-age-badge ${stage.badgeClass}">${stage.label}</span>${ll}${f.level>1||loc==='tank'?`<span class="level-badge">Lv.${f.level}</span>`:''}</div><div class="fish-rarity" style="color:${RARITY_COLORS[f.def.rarity]}">● ${f.def.rarity}</div><div class="fish-sell-price">体型 ${pct}% · 售价 ${price}🪙</div>${loc==='tank'?lvXp:''}</div><div class="fish-actions">${acts}${detailBtn}</div></div>`;
+        return `<div class="lib-fish-row"><div class="fish-icon" style="box-shadow:0 0 8px ${f.def.glow}">${this._fishThumb(f.type)}</div><div class="fish-info"><div class="fish-name">${f.def.name}${vl}<span class="fish-age-badge ${stage.badgeClass}">${stage.label}</span>${ll}${f.level>1||loc==='tank'?`<span class="level-badge">Lv.${f.level}</span>`:''}</div><div class="fish-rarity" style="color:${RARITY_COLORS[f.def.rarity]}">● ${f.def.rarity}</div><div class="fish-sell-price">体型 ${pct}% · 售价 ${price}🪙</div>${loc==='tank'?lvXp:''}${tameBar}</div><div class="fish-actions">${acts}${detailBtn}</div></div>`;
       }).join('');
       html+=`</div>`;
       if(gs.basket.length>0){
@@ -2886,6 +2961,8 @@ const UIManager = {
     document.getElementById('hud-coins').textContent=gs.coins;
     const pearlEl=document.getElementById('hud-pearls');
     if(pearlEl) pearlEl.textContent=gs.pearls||0;
+    const feedCountEl=document.getElementById('tank-feed-count');
+    if(feedCountEl) feedCountEl.textContent=gs.inventory?.fish_food||0;
   },
 
   // ── City map ──────────────────────────────────────────────
@@ -3332,8 +3409,8 @@ const Game = {
     const sv=SaveSystem.load(slotId); if(!sv){this.notify('存档不存在','error');return;}
     _stopTitleAnim(); _fishId=0; this.state=new GameState();
     const d=sv.data;
-    this.state.tankFish    = d.tankFish.map(f=>{ const fi=new Fish(f.type); fi.age=f.age||0; if(f.birthScale)fi.birthScale=f.birthScale; if(f.colorVariant)fi.colorVariant=f.colorVariant; if(f.gender)fi.gender=f.gender; fi.level=f.level||1; fi.xp=f.xp||0; fi.genes=f.genes||assignGenes(fi.def.rarity); fi.parentA=f.parentA||null; fi.parentB=f.parentB||null; fi.generation=f.generation||1; return fi; });
-    this.state.basket      = d.basket.map(f=>{ const fi=new Fish(f.type,'basket'); fi.age=f.age||0; if(f.birthScale)fi.birthScale=f.birthScale; if(f.colorVariant)fi.colorVariant=f.colorVariant; if(f.gender)fi.gender=f.gender; fi.level=f.level||1; fi.xp=f.xp||0; fi.genes=f.genes||assignGenes(fi.def.rarity); fi.parentA=f.parentA||null; fi.parentB=f.parentB||null; fi.generation=f.generation||1; return fi; });
+    this.state.tankFish    = d.tankFish.map(f=>{ const fi=new Fish(f.type); fi.age=f.age||0; if(f.birthScale)fi.birthScale=f.birthScale; if(f.colorVariant)fi.colorVariant=f.colorVariant; if(f.gender)fi.gender=f.gender; fi.level=f.level||1; fi.xp=f.xp||0; fi.genes=f.genes||assignGenes(fi.def.rarity); fi.parentA=f.parentA||null; fi.parentB=f.parentB||null; fi.generation=f.generation||1; fi.tameness=f.tameness||0; return fi; });
+    this.state.basket      = d.basket.map(f=>{ const fi=new Fish(f.type,'basket'); fi.age=f.age||0; if(f.birthScale)fi.birthScale=f.birthScale; if(f.colorVariant)fi.colorVariant=f.colorVariant; if(f.gender)fi.gender=f.gender; fi.level=f.level||1; fi.xp=f.xp||0; fi.genes=f.genes||assignGenes(fi.def.rarity); fi.parentA=f.parentA||null; fi.parentB=f.parentB||null; fi.generation=f.generation||1; fi.tameness=f.tameness||0; return fi; });
     this.state.collection  = d.collection||{};
     this.state.achievements= d.achievements||{};
     this.state.stats       = d.stats||{caught:0,bred:0,released:0};
@@ -3380,6 +3457,8 @@ const Game = {
     });
     document.getElementById('game-shell').dataset.scene='tank';
     document.querySelectorAll('.scene-tab').forEach(t=>t.classList.toggle('active',t.dataset.scene==='tank'));
+    const feedBtn=document.getElementById('tank-feed-btn');
+    if(feedBtn){ feedBtn.classList.remove('hidden'); }
     // 7-day login streak
     const _today=new Date().toDateString();
     if(this.state.lastLoginDate!==_today){
@@ -3439,6 +3518,9 @@ const Game = {
       const ts=t.dataset.scene;
       t.classList.toggle('active', ts===s||(ts==='city'&&['city','zones','shop','aqua','bounty'].includes(s)));
     });
+    // Feed button visibility
+    const feedBtn=document.getElementById('tank-feed-btn');
+    if(feedBtn){ feedBtn.classList.toggle('hidden',s!=='tank'); }
     AudioManager.switchScene(s==='fishing'?'fishing':'tank');
     if(s==='fishing'){
       const h=document.getElementById('fishing-hint');
@@ -3566,6 +3648,7 @@ const Game = {
           <div class="fds-name">${f.def.name}${vl}<span class="gender-badge gender-${f.gender||'M'}">${gIcon}</span></div>
           <div class="fds-rarity" style="color:${RARITY_COLORS[f.def.rarity]}">● ${f.def.rarity}</div>
           <div class="fds-meta">${stage.label} · 售价 ${price}🪙</div>
+          ${source==='tank'?`<div class="fds-tame-wrap"><div class="fds-tame-bar"><div class="fds-tame-fill" style="width:${f.tameness||0}%"></div></div><span class="fds-tame-txt">亲昵度 ${f.tameness||0}%${(f.tameness||0)>=60?' 🐠不逃跑':''}</span></div>`:''}
         </div>
       </div>
       <div class="fds-divider"></div>
@@ -3683,6 +3766,22 @@ const Game = {
     if(UIManager.activeCityPanel==='shop') UIManager._cityShop(this.state);
   },
 
+  feedFish(){
+    const inv=this.state.inventory;
+    if(!(inv.fish_food>0)){ this.notify('没有鱼粮！去城市商店购买 🍖','warning'); return; }
+    inv.fish_food-=1;
+    // Spawn food particles in TankScene
+    if(this.tank){
+      const W=this.tank.canvas.width;
+      for(let i=0;i<4;i++){
+        const fx=W*0.2+Math.random()*W*0.6;
+        this.tank._foodParticles.push({ x:fx, y:0, vy:0.8+Math.random()*0.5, sway:Math.random()*Math.PI*2, eaten:false, alpha:1 });
+      }
+    }
+    UIManager.updateHUD();
+    this.notify('投食！🍖 鱼们游来啦', 'success');
+  },
+
   buyShopItemPearl(itemId){
     const item=SHOP_ITEMS_PEARL.find(x=>x.id===itemId); if(!item||item.maxOwn===0)return;
     const owned=this.state.inventory[itemId]||0;
@@ -3767,12 +3866,17 @@ const Game = {
     if(!fA||!fB){ this.notify('请选择两条鱼','warning'); return; }
     if(fA===fB){ this.notify('不能选同一条鱼','warning'); return; }
     if((fA.gender||'M')===(fB.gender||'M')){ this.notify('需要一雄(♂)一雌(♀)','warning'); return; }
+    const MATURE_AGE = GROWTH_STAGES[1].minAge; // 300s = 小鱼阶段
+    if((fA.age||0)<MATURE_AGE||(fB.age||0)<MATURE_AGE){
+      const immature=[fA,fB].filter(f=>(f.age||0)<MATURE_AGE).map(f=>f.def.name).join('、');
+      this.notify(`${immature} 还是幼鱼，需要成长到"小鱼"阶段才能繁育 🐟`, 'warning'); return;
+    }
     const br = this.state.breedRoom;
     if(br.fishA||br.fishB){ this.notify('繁育室已有鱼，请先取回','warning'); return; }
     // Serialize and remove from tank
     const serialize = f => ({ type:f.type, genes:f.genes, colorVariant:f.colorVariant, gender:f.gender,
       generation:f.generation||1, birthScale:f.birthScale, age:f.age, level:f.level, xp:f.xp,
-      parentA:f.parentA||null, parentB:f.parentB||null, rarity:f.def.rarity });
+      tameness:f.tameness||0, parentA:f.parentA||null, parentB:f.parentB||null, rarity:f.def.rarity });
     br.fishA = serialize(fA);
     br.fishB = serialize(fB);
     br.since = Date.now();
@@ -3793,6 +3897,7 @@ const Game = {
     f.genes=data.genes; f.colorVariant=data.colorVariant; f.gender=data.gender;
     f.generation=data.generation||1; f.birthScale=data.birthScale||0.6;
     f.age=data.age||0; f.level=data.level||1; f.xp=data.xp||0;
+    f.tameness=data.tameness||0;
     f.parentA=data.parentA||null; f.parentB=data.parentB||null;
     f.x=120+Math.random()*480; f.baseY=100+Math.random()*220; f.y=f.baseY;
     this.state.tankFish.push(f);
@@ -3809,8 +3914,9 @@ const Game = {
     const now = Date.now();
     const season = getCurrentSeason();
     const sc = SEASON_CONFIG[season];
+    const compat = getSpeciesCompatibility(br.fishA.type, br.fishB.type);
     const elapsed = now - (br.lastEggTime || br.since || now - 1);
-    const interval = (10 + Math.random()*5)*60*1000 * sc.intervalMult;
+    const interval = (10 + Math.random()*5)*60*1000 * sc.intervalMult * compat.intervalMult;
     if(elapsed >= interval){
       br.lastEggTime = now;
       const count = sc.eggMin + Math.floor(Math.random()*(sc.eggMax - sc.eggMin + 1));
@@ -3820,7 +3926,7 @@ const Game = {
         const genesA = br.fishA.genes || assignGenes(br.fishA.rarity||'uncommon');
         const genesB = br.fishB.genes || assignGenes(br.fishB.rarity||'uncommon');
         for(let i=0;i<count;i++){
-          const offType = getBreedResult(br.fishA.type, br.fishB.type, 1);
+          const offType = getBreedResult(br.fishA.type, br.fishB.type, compat.mutMult);
           const genes = breedGenes(genesA, genesB);
           const parentType = FISH_TYPES[offType]?.name;
           const isMutation = offType!==br.fishA.type && offType!==br.fishB.type;
@@ -3838,8 +3944,18 @@ const Game = {
     // Hatch check
     const hatched = br.eggs.filter(e => !e.hatched && now >= e.hatchAt);
     for(const egg of hatched){
+      if(this.state.basket.length >= 8){
+        // Basket full — pause this egg rather than silently dropping it
+        if(!egg._basketFullNotified){
+          egg._basketFullNotified=true;
+          this.notify('🧺 鱼篮已满！请先腾出空间，鱼卵暂停孵化', 'warning');
+        }
+        // Delay hatch by 5 minutes to give player time
+        egg.hatchAt = now + 5*60*1000;
+        continue;
+      }
       egg.hatched = true;
-      if(this.state.basket.length < 8){
+      if(true){
         const baby = new Fish(egg.offType, 'basket'); baby.age=0;
         baby.genes = egg.genes;
         baby.colorVariant = genesToVariant(baby.genes);
