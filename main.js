@@ -2438,6 +2438,7 @@ class FishingScene {
     } else if(this.gs.basket.length<8){
       fish.scene='basket'; fish.age=0;
       this.gs.basket.push(fish);
+      const isNewSpecies=!this.gs.collection[fish.type];
       const pearlReward=this.gs.addCollection(fish.type, fish.colorVariant||'normal');
       if(pearlReward>0){ this.gs.pearls=(this.gs.pearls||0)+pearlReward; Game.notify(`✨ 图鉴完成！+${pearlReward}🐚`,'achievement'); }
       this.gs.stats.caught++;
@@ -2450,6 +2451,7 @@ class FishingScene {
       const variantLabels={albino:'⬜ 白化个体！',melanistic:'⬛ 黑化个体！',gradient:'🌈 渐变花纹！',sparkle:'✨ 闪光花纹！',iridescent:'💎 虹彩花纹！',skeleton:'💀 透骨花纹！'};
       const variantLabel=isSpecialVariant?variantLabels[fish.colorVariant]||'🎉 特殊花纹！':null;
       if(isRare||isSpecialVariant) setTimeout(()=>Game.showRareCatch(fish, variantLabel&&!isRare?variantLabel:null),150);
+      else if(isNewSpecies) setTimeout(()=>Game.showRareCatch(fish,'🔍 首次发现！'),120);
       else Game.notify(`捕获了 ${fish.def.name}！`,'success');
       unlocked.forEach((a,i)=>setTimeout(()=>Game.notify(`🏆 成就：${a}`,'achievement'),600+i*400));
     } else { Game.notify('鱼篮已满！','warning'); }
