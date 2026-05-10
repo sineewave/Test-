@@ -3468,15 +3468,17 @@ const UIManager = {
   _startAquaPreview(gs){
     this._stopAquaPreview();
     const stock=_getDailyAquaStock(gs);
+    const pearlStock=_getDailyPearlStock(gs);
     this._aquaFishes={};
-    for(const item of stock){
+    for(const item of [...stock, ...pearlStock.map(i=>({...i, isPearl:true}))]){
+      const key=item.isPearl?`p${item.fishTypeId}`:String(item.fishTypeId);
       const f=new Fish(item.fishTypeId); f.colorVariant=item.colorVariant;
       f.birthScale=1; f.age=99999; f.phase=Math.random()*Math.PI*2;
       f.wobblePhase=Math.random()*Math.PI*2; f.glowPulse=Math.random()*Math.PI*2;
       const def=f.def; const cW=108, cH=82;
       f.x=cW/2; f.y=cH/2; f.baseY=cH/2;
       f.vx=def.speed*0.4; f.facing=1; f.targetFacing=1; f.flipT=1;
-      this._aquaFishes[item.fishTypeId]=f;
+      this._aquaFishes[key]=f;
     }
     let last=performance.now();
     const loop=()=>{
