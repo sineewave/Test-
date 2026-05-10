@@ -2720,42 +2720,46 @@ const UIManager = {
     ({basket:()=>this._basket(gs),breed:()=>this._breed(gs),codex:()=>this._codex(gs),save:()=>this._save(gs),settings:()=>this._settings(gs),library:()=>this._library(gs)})[id]?.();
   },
   _c(id){ return document.querySelector(`#panel-${id} .panel-content`); },
-  _fishThumb(typeId){
+  _fishThumb(typeId, colorVariant='normal'){
     const def=FISH_TYPES[typeId], src=ASSETS.fish[`fish_${typeId}`];
     if(imgReady(src)) return `<img src="${src}" style="width:40px;height:32px;object-fit:contain;">`;
     if(!UIManager._thumbCache) UIManager._thumbCache={};
-    if(!UIManager._thumbCache[typeId]){
+    const cacheKey=`${typeId}_${colorVariant}`;
+    if(!UIManager._thumbCache[cacheKey]){
       const TW=64, TH=52;
       const oc=document.createElement('canvas'); oc.width=TW; oc.height=TH;
       const ctx=oc.getContext('2d');
       const fw=def.size.w, fh=def.size.h;
       const scale=Math.min(TW*0.60/fw, TH*0.60/fh);
       ctx.save(); ctx.translate(TW/2, TH/2); ctx.scale(scale, scale);
-      const mockFish={def, wobble:0, glowPulse:Math.PI*0.25, genes:null, colorVariant:'normal'};
+      const mockFish={def, wobble:0, glowPulse:Math.PI*0.25, genes:null, colorVariant};
       (FISH_SHAPES[def.shape]||_shapeOval)(ctx, def, fw, fh, mockFish);
+      drawColorVariantOverlay(ctx, mockFish, fw, fh);
       ctx.restore();
-      UIManager._thumbCache[typeId]=oc.toDataURL();
+      UIManager._thumbCache[cacheKey]=oc.toDataURL();
     }
-    return `<img src="${UIManager._thumbCache[typeId]}" style="width:40px;height:32px;object-fit:contain;">`;
+    return `<img src="${UIManager._thumbCache[cacheKey]}" style="width:40px;height:32px;object-fit:contain;">`;
   },
-  _fishPortrait(typeId){
+  _fishPortrait(typeId, colorVariant='normal'){
     // Larger canvas for bounty poster portrait (no inline size — lets container CSS control)
     const def=FISH_TYPES[typeId], src=ASSETS.fish[`fish_${typeId}`];
     if(imgReady(src)) return `<img src="${src}" style="object-fit:contain;width:100%;height:100%;">`;
     if(!UIManager._portraitCache) UIManager._portraitCache={};
-    if(!UIManager._portraitCache[typeId]){
+    const cacheKey=`${typeId}_${colorVariant}`;
+    if(!UIManager._portraitCache[cacheKey]){
       const TW=96, TH=76;
       const oc=document.createElement('canvas'); oc.width=TW; oc.height=TH;
       const ctx=oc.getContext('2d');
       const fw=def.size.w, fh=def.size.h;
       const scale=Math.min(TW*0.64/fw, TH*0.64/fh);
       ctx.save(); ctx.translate(TW/2, TH/2); ctx.scale(scale, scale);
-      const mockFish={def, wobble:0, glowPulse:Math.PI*0.5, genes:null, colorVariant:'normal'};
+      const mockFish={def, wobble:0, glowPulse:Math.PI*0.5, genes:null, colorVariant};
       (FISH_SHAPES[def.shape]||_shapeOval)(ctx, def, fw, fh, mockFish);
+      drawColorVariantOverlay(ctx, mockFish, fw, fh);
       ctx.restore();
-      UIManager._portraitCache[typeId]=oc.toDataURL();
+      UIManager._portraitCache[cacheKey]=oc.toDataURL();
     }
-    return `<img src="${UIManager._portraitCache[typeId]}" style="object-fit:contain;width:100%;height:100%;">`;
+    return `<img src="${UIManager._portraitCache[cacheKey]}" style="object-fit:contain;width:100%;height:100%;">`;
   },
   _fishSilhouette(typeId){
     if(!UIManager._silhouetteCache) UIManager._silhouetteCache={};
@@ -2816,7 +2820,7 @@ const UIManager = {
         const vl=f.colorVariant&&f.colorVariant!=='normal'
           ?`<span class="variant-badge variant-${f.colorVariant}">${COLOR_VARIANT_LABELS[f.colorVariant]||f.colorVariant}</span>`:'';
         return `<div class="basket-fish">
-          <div class="fish-icon" style="box-shadow:0 0 10px ${f.def.glow}">${this._fishThumb(f.type)}</div>
+          <div class="fish-icon" style="box-shadow:0 0 10px ${f.def.glow}">${this._fishThumb(f.type,f.colorVariant||'normal')}</div>
           <div class="fish-body">
             <div class="fish-info">
               <div class="fish-name">${f.def.name}${vl}<span class="gender-badge gender-${f.gender||'M'}">${f.gender==='F'?'♀':'♂'}</span><span class="fish-age-badge ${stage.badgeClass}">${stage.label}</span>${f.level>1?`<span class="level-badge">Lv.${f.level}</span>`:''}</div>
@@ -2859,7 +2863,10 @@ const UIManager = {
         if(!data) return `<div class="brs-fish-slot empty">空置</div>`;
         const def=FISH_TYPES[data.type];
         return `<div class="brs-fish-card">
-          <div class="brs-fish-name">${def?.name||'?'}<span class="gender-badge gender-${data.gender||'M'}">${data.gender==='F'?'♀':'♂'}</span></div>
+          <div style="display:flex;align-items:center;gap:6px">
+            <div style="width:36px;height:28px;flex-shrink:0;overflow:hidden;display:flex;align-items:center;justify-content:center">${this._fishThumb(data.type,data.colorVariant||'normal')}</div>
+            <div class="brs-fish-name">${def?.name||'?'}<span class="gender-badge gender-${data.gender||'M'}">${data.gender==='F'?'♀':'♂'}</span></div>
+          </div>
           <button class="btn-small btn-secondary" onclick="Game.returnFromBreedRoom('${which}')">取回</button>
         </div>`;
       };
@@ -2892,7 +2899,8 @@ const UIManager = {
             const isImmature=(f.age||0)<GROWTH_STAGES[1].minAge;
             const immatureBadge=isImmature?`<span style="font-size:9px;color:#f5a623;background:rgba(245,166,35,0.18);border-radius:4px;padding:1px 4px;border:1px solid rgba(245,166,35,0.4)">幼鱼</span>`:'';
             const clickAttr=isImmature?'title="幼鱼无法繁育" style="opacity:0.45;pointer-events:none"':`onclick="UIManager.selectBreed('${col}',${i})"`;
-            return `<div class="breed-fish-option" data-bcol="${col}" data-bidx="${i}" ${clickAttr}><div style="display:flex;justify-content:space-between;align-items:center"><span class="bf-name">${f.def.name}${gicon}${immatureBadge}</span><span style="display:flex;align-items:center;gap:3px">${vbadge}<span style="color:${RARITY_COLORS[f.def.rarity]}">●</span></span></div>${_geneBarHTML(f.genes,true)}</div>`;
+            const bfThumb=`<div style="width:36px;height:28px;flex-shrink:0;display:flex;align-items:center;justify-content:center;overflow:hidden">${this._fishThumb(f.type,f.colorVariant||'normal')}</div>`;
+            return `<div class="breed-fish-option" data-bcol="${col}" data-bidx="${i}" ${clickAttr}><div style="display:flex;align-items:center;gap:5px">${bfThumb}<div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;align-items:center"><span class="bf-name">${f.def.name}${gicon}${immatureBadge}</span><span style="display:flex;align-items:center;gap:3px">${vbadge}<span style="color:${RARITY_COLORS[f.def.rarity]}">●</span></span></div>${_geneBarHTML(f.genes,true)}</div></div></div>`;
           }).join('');
           html+='</div>'; if(col==='a')html+='<div class="breed-divider">×</div>';
         });
@@ -3093,7 +3101,7 @@ const UIManager = {
         const tameLabel=tame>=80?'亲密':tame>=60?'亲昵':tame>=30?'熟悉':'生疏';
         const tameBar=loc==='tank'?`<div class="fish-tame-bar" title="亲昵度 ${tame}%"><div class="fish-tame-fill" style="width:${tame}%"></div><span class="fish-tame-label">${tameLabel}</span></div>`:'';
         const detailBtn=`<button class="btn-small btn-detail" onclick="Game.showFishDetail('${loc}',${idx})">详情</button>`;
-        return `<div class="lib-fish-row"><div class="fish-icon" style="box-shadow:0 0 8px ${f.def.glow}">${this._fishThumb(f.type)}</div><div class="fish-info"><div class="fish-name">${f.def.name}${vl}<span class="fish-age-badge ${stage.badgeClass}">${stage.label}</span>${ll}${f.level>1||loc==='tank'?`<span class="level-badge">Lv.${f.level}</span>`:''}</div><div class="fish-rarity" style="color:${RARITY_COLORS[f.def.rarity]}">● ${f.def.rarity}</div><div class="fish-sell-price">体型 ${pct}% · 售价 ${price}🪙</div>${loc==='tank'?lvXp:''}${tameBar}</div><div class="fish-actions">${acts}${detailBtn}</div></div>`;
+        return `<div class="lib-fish-row"><div class="fish-icon" style="box-shadow:0 0 8px ${f.def.glow}">${this._fishThumb(f.type,f.colorVariant||'normal')}</div><div class="fish-info"><div class="fish-name">${f.def.name}${vl}<span class="fish-age-badge ${stage.badgeClass}">${stage.label}</span>${ll}${f.level>1||loc==='tank'?`<span class="level-badge">Lv.${f.level}</span>`:''}</div><div class="fish-rarity" style="color:${RARITY_COLORS[f.def.rarity]}">● ${f.def.rarity}</div><div class="fish-sell-price">体型 ${pct}% · 售价 ${price}🪙</div>${loc==='tank'?lvXp:''}${tameBar}</div><div class="fish-actions">${acts}${detailBtn}</div></div>`;
       }).join('');
       html+=`</div>`;
       if(gs.basket.length>0){
@@ -3834,7 +3842,7 @@ const Game = {
     }).join('') : '<span style="color:var(--text-dim);font-size:11px">基因未知</span>';
     const html=`
       <div class="fds-header">
-        <div class="fds-thumb" style="box-shadow:0 0 18px ${f.def.glow}">${UIManager._fishPortrait(f.type)}</div>
+        <div class="fds-thumb" style="box-shadow:0 0 18px ${f.def.glow}">${UIManager._fishPortrait(f.type,f.colorVariant||'normal')}</div>
         <div class="fds-title-block">
           <div class="fds-name">${f.def.name}${vl}<span class="gender-badge gender-${f.gender||'M'}">${gIcon}</span></div>
           <div class="fds-rarity" style="color:${RARITY_COLORS[f.def.rarity]}">● ${f.def.rarity}</div>
