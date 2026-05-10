@@ -483,6 +483,15 @@
     <!-- Notification area -->
     <div id="notification-area"></div>
 
+    <!-- Stamina bar overlay (fishing scene) -->
+      <div id="stamina-overlay" class="stamina-overlay hidden">
+        <span class="stamina-label">⚡ 体力</span>
+        <div class="stamina-track">
+          <div id="stamina-fill" class="stamina-fill" style="width:100%"></div>
+        </div>
+        <span id="stamina-txt" class="stamina-txt">100%</span>
+        <button class="stamina-rest-btn" onclick="Game.restStamina()" title="小憩恢复体力">💤 休息</button>
+      </div>
     <!-- Hint overlay for fishing scene -->
     <div id="fishing-hint" class="hint-overlay hidden">
       按住画面蓄力，松开发射泡泡捕捉游鱼

@@ -507,12 +507,12 @@ function _fishAncestryHTML(fish){
 }
 
 const WEATHER_TYPES = {
-  sunny:  { name:'晴天',   icon:'☀️',  rareMult:1.0, commonMult:1.0 },
-  cloudy: { name:'多云',   icon:'⛅',  rareMult:1.2, commonMult:1.1 },
-  rainy:  { name:'阵雨',   icon:'🌧️', rareMult:1.5, commonMult:0.75 },
-  storm:  { name:'暴风雨', icon:'⛈️', rareMult:2.0, commonMult:0.4 },
-  night:  { name:'深夜',   icon:'🌙',  rareMult:1.7, commonMult:0.6 },
-  fog:    { name:'浓雾',   icon:'🌫️', rareMult:2.4, commonMult:0.25 },
+  sunny:  { name:'晴天',   icon:'☀️',  rareMult:0.6, commonMult:1.0 },
+  cloudy: { name:'多云',   icon:'⛅',  rareMult:0.8, commonMult:1.0 },
+  rainy:  { name:'阵雨',   icon:'🌧️', rareMult:1.0, commonMult:0.85 },
+  storm:  { name:'暴风雨', icon:'⛈️', rareMult:1.3, commonMult:0.55 },
+  night:  { name:'深夜',   icon:'🌙',  rareMult:1.1, commonMult:0.7 },
+  fog:    { name:'浓雾',   icon:'🌫️', rareMult:1.5, commonMult:0.45 },
 };
 const WEATHER_SEQ = ['sunny','sunny','sunny','cloudy','cloudy','rainy','rainy','storm','night','night','fog'];
 function getCurrentWeather() {
@@ -537,13 +537,13 @@ const BREED_CHART = {
    FISHING ZONES  (捕鱼区域)
    ============================================ */
 const FISHING_ZONES = [
-  { id:'river',    name:'河川',     sub:'淡水鱼的家园',           icon:'🌿', unlockScore:0,    locked:false, spawnFactor:0.8,  bgTop:'#0e2818', bgMid:'#1a5c30', fishPool:[1,7,8,9,13,14,15,19] },
-  { id:'coastal',  name:'浅海滩涂', sub:'浅礁与珊瑚的乐园',       icon:'🏖️', unlockScore:200,  locked:false, spawnFactor:1.0,  bgTop:'#0b2e44', bgMid:'#1a6a8a', fishPool:[2,3,4,6,24,25,26] },
-  { id:'mangrove', name:'红树林',   sub:'热带丛林的秘境',         icon:'🌴', unlockScore:600,  locked:false, spawnFactor:1.1,  bgTop:'#0a1808', bgMid:'#1a4a20', fishPool:[9,13,16,17,19,28] },
-  { id:'ocean',    name:'开放海洋', sub:'大洋深处的猎场',         icon:'🌊', unlockScore:800,  locked:false, spawnFactor:1.45, bgTop:'#060e20', bgMid:'#0a3060', fishPool:[3,11,21,29,30] },
-  { id:'tropical', name:'热带海域', sub:'珊瑚礁中的七彩宝藏',     icon:'🐠', unlockScore:1200, locked:false, spawnFactor:1.3,  bgTop:'#051520', bgMid:'#0a5040', fishPool:[2,4,5,6,18,22,24] },
-  { id:'polar',    name:'极地冰川', sub:'冰封之下的冷水精灵',     icon:'🧊', unlockScore:1800, locked:false, spawnFactor:1.6,  bgTop:'#051525', bgMid:'#1a4060', fishPool:[25,26,29] },
-  { id:'deep',     name:'深海',     sub:'黑暗深渊，顶级猎场',     icon:'🔦', unlockScore:2500, locked:false, spawnFactor:2.0,  bgTop:'#010206', bgMid:'#020818', fishPool:[10,21,23,27,30] },
+  { id:'river',    name:'河川',     sub:'淡水鱼的家园',           icon:'🌿', unlockScore:0,    locked:false, spawnFactor:0.8,  bgTop:'#0e2818', bgMid:'#1a5c30', fishPool:[1,13,14,15,25] },
+  { id:'coastal',  name:'浅海滩涂', sub:'浅礁与珊瑚的乐园',       icon:'🏖️', unlockScore:200,  locked:false, spawnFactor:1.0,  bgTop:'#0b2e44', bgMid:'#1a6a8a', fishPool:[2,3,25,26,4] },
+  { id:'mangrove', name:'红树林',   sub:'热带丛林的秘境',         icon:'🌴', unlockScore:600,  locked:false, spawnFactor:1.1,  bgTop:'#0a1808', bgMid:'#1a4a20', fishPool:[13,15,16,17,28,7] },
+  { id:'ocean',    name:'开放海洋', sub:'大洋深处的猎场',         icon:'🌊', unlockScore:800,  locked:false, spawnFactor:1.45, bgTop:'#060e20', bgMid:'#0a3060', fishPool:[3,29,5,11,21,30] },
+  { id:'tropical', name:'热带海域', sub:'珊瑚礁中的七彩宝藏',     icon:'🐠', unlockScore:1200, locked:false, spawnFactor:1.3,  bgTop:'#051520', bgMid:'#0a5040', fishPool:[2,6,4,18,8,24,22] },
+  { id:'polar',    name:'极地冰川', sub:'冰封之下的冷水精灵',     icon:'🧊', unlockScore:1800, locked:false, spawnFactor:1.6,  bgTop:'#051525', bgMid:'#1a4060', fishPool:[25,26,29,9,19] },
+  { id:'deep',     name:'深海',     sub:'黑暗深渊，顶级猎场',     icon:'🔦', unlockScore:2500, locked:false, spawnFactor:2.0,  bgTop:'#010206', bgMid:'#020818', fishPool:[10,23,27,30,22] },
 ];
 
 /* Zone positions on the water map (% of 700×420 container) — non-overlapping */
@@ -764,7 +764,8 @@ function _bodyGrad(ctx, hex, cx, cy, rx, ry) {
 // 共用小工具
 function _glow(ctx, def, t) {
   ctx.shadowColor = def.glow;
-  ctx.shadowBlur  = 12 + Math.sin(t) * 4;
+  const base = def.rarity==='legendary'?16 : def.rarity==='rare'?10 : def.rarity==='uncommon'?5 : 2;
+  ctx.shadowBlur = base + Math.sin(t) * (base*0.35);
 }
 function _noglow(ctx) { ctx.shadowBlur = 0; }
 function _eye(ctx, ex, ey, r, col) {
@@ -1412,6 +1413,7 @@ const SaveSystem = {
         loginStreak:        gs.loginStreak||0,
         flashBounty:        gs.flashBounty||null,
         stacks:             gs.stacks||{},
+        stamina:            gs.stamina??100,
       },
     };
     localStorage.setItem(this.KEY, JSON.stringify(saves));
@@ -2029,6 +2031,11 @@ class TankScene {
     const W=this.canvas.width, H=this.canvas.height;
     const now=Date.now(), today=new Date().toDateString();
     if (this.gs.dailyDate!==today) { this.gs.dailyDate=today; this.gs.dailyIncome=0; }
+    // Stamina recovery while in tank (1 point per 3 seconds real time)
+    if((this.gs.stamina??100)<100){
+      this.gs.stamina=Math.min(100,(this.gs.stamina??0)+dt*(1/3));
+      UIManager._updateStaminaBar(this.gs);
+    }
 
     for (const f of this.gs.tankFish) {
       // 成长
@@ -2176,10 +2183,19 @@ class FishingScene {
   }
 
   _launch() {
+    if((this.gs.stamina??100)<=0){
+      Game.notify('体力耗尽！回鱼缸休息一下再来 😴','warning');
+      this.charging=false; return;
+    }
     const s=Math.min((Date.now()-this.chargeStart)/1000,3);
+    this.gs.stamina=Math.max(0,(this.gs.stamina??100)-8);
     this.bubbles.push({ x:this.chargeX, y:this.canvas.height-48, r:18+s*22, vy:-(210+(1-s/3)*90), life:0, maxLife:3.5, caught:null });
     AudioManager.sfxLaunch(s/3);
     this.charging=false;
+    UIManager._updateStaminaBar(this.gs);
+    if((this.gs.stamina??100)<=20 && (this.gs.stamina??100)>0){
+      Game.notify('体力不足了，快回去休息 🥱','info');
+    }
   }
 
   _spawnWild() {
@@ -2554,6 +2570,7 @@ class GameState {
     this.loginStreak=0;
     this.flashBounty = null;
     this.stacks={};  // typeId → count, for stackable fish
+    this.stamina=100; this.maxStamina=100;
   }
   addCollection(typeId, variant='normal'){
     this.collection[typeId]=(this.collection[typeId]||0)+1;
@@ -2952,6 +2969,15 @@ const UIManager = {
     }
     el.innerHTML=html;
   },
+  _updateStaminaBar(gs){
+    const bar=document.getElementById('stamina-fill');
+    const txt=document.getElementById('stamina-txt');
+    if(!bar||!txt) return;
+    const pct=Math.round(gs.stamina??100);
+    bar.style.width=pct+'%';
+    bar.style.background=pct>60?'linear-gradient(90deg,#43c9a0,#7de87d)':pct>25?'linear-gradient(90deg,#f5a623,#f7c948)':'linear-gradient(90deg,#e05555,#f08060)';
+    txt.textContent=pct+'%';
+  },
   updateHUD(){
     const gs=Game.state; if(!gs)return;
     document.getElementById('hud-fish-count').textContent=gs.tankFish.length;
@@ -2963,6 +2989,7 @@ const UIManager = {
     if(pearlEl) pearlEl.textContent=gs.pearls||0;
     const feedCountEl=document.getElementById('tank-feed-count');
     if(feedCountEl) feedCountEl.textContent=gs.inventory?.fish_food||0;
+    this._updateStaminaBar(gs);
   },
 
   // ── City map ──────────────────────────────────────────────
@@ -3437,6 +3464,7 @@ const Game = {
     this.state.loginStreak        = d.loginStreak||0;
     this.state.flashBounty        = d.flashBounty||null;
     this.state.stacks             = d.stacks||{};
+    this.state.stamina            = d.stamina??100;
     this._startGame(); UIManager.closePanel(); this.notify(`已读取存档：${sv.name}`,'success');
   },
 
@@ -3777,6 +3805,11 @@ const Game = {
         const fx=W*0.2+Math.random()*W*0.6;
         this.tank._foodParticles.push({ x:fx, y:0, vy:0.8+Math.random()*0.5, sway:Math.random()*Math.PI*2, eaten:false, alpha:1 });
       }
+    }
+    // Eating while fishing restores a little stamina
+    if(this.scene==='fishing'){
+      this.state.stamina=Math.min(100,(this.state.stamina??0)+12);
+      UIManager._updateStaminaBar(this.state);
     }
     UIManager.updateHUD();
     this.notify('投食！🍖 鱼们游来啦', 'success');
