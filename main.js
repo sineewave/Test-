@@ -2227,9 +2227,8 @@ class TankScene {
     gr.addColorStop(0,'rgba(255,255,255,0.05)'); gr.addColorStop(0.08,'rgba(255,255,255,0)');
     gr.addColorStop(0.92,'rgba(255,255,255,0)'); gr.addColorStop(1,'rgba(255,255,255,0.05)');
     ctx.fillStyle=gr; ctx.fillRect(0,0,W,H);
-    // Time-of-day ambient on tank too
+    // Time-of-day ambient lighting
     _drawTimeOverlay(ctx, W, H, this.t);
-    _drawTimeBadge(ctx, W);
     _checkTimeTransition();
   }
 }
@@ -2552,11 +2551,10 @@ class FishingScene {
       ctx.beginPath(); ctx.arc(cx,cy,r+9,-Math.PI/2,-Math.PI/2+Math.PI*2*(s/3)); ctx.strokeStyle='rgba(100,200,255,0.55)'; ctx.lineWidth=2.5; ctx.stroke();
     }
     for(const p of this.particles){ctx.globalAlpha=p.alpha;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle=p.c;ctx.fill();ctx.globalAlpha=1;}
-    // time-of-day ambient overlay
+    // Time-of-day ambient lighting
     _drawTimeOverlay(ctx, W, H, this.t);
-    // badges
+    // Weather detail badge (fishing-scene only, has rare-fish multiplier info)
     this._drawWeatherBadge(ctx, W);
-    _drawTimeBadge(ctx, W);
     _checkTimeTransition();
   }
 
@@ -2615,7 +2613,7 @@ class FishingScene {
     const timeStr=`${mLeft}:${String(sLeft).padStart(2,'0')}`;
     // Rare mult hint
     const rm=wt.rareMult, line2=rm>1?`稀有鱼 ×${rm.toFixed(1)} ↑`:rm<1?`稀有鱼 ×${rm.toFixed(1)} ↓`:'';
-    const badgeW=108, badgeH=line2?46:28, badgeX=W-badgeW-68, badgeY=8;
+    const badgeW=108, badgeH=line2?46:28, badgeX=W-badgeW-8, badgeY=8;
     ctx.save();
     ctx.fillStyle='rgba(0,0,0,0.45)';
     if(ctx.roundRect) ctx.roundRect(badgeX,badgeY,badgeW,badgeH,8); else ctx.rect(badgeX,badgeY,badgeW,badgeH);
@@ -3080,6 +3078,23 @@ const UIManager = {
     const feedCountEl=document.getElementById('tank-feed-count');
     if(feedCountEl) feedCountEl.textContent=gs.inventory?.fish_food||0;
     this._updateStaminaBar(gs);
+    this._updateEnvStrip();
+  },
+
+  _updateEnvStrip(){
+    const season=getCurrentSeason(), sc=SEASON_CONFIG[season];
+    const weather=getCurrentWeather(), wt=WEATHER_TYPES[weather];
+    const tod=getCurrentTimeOfDay(), tc=TIME_CONFIG[tod];
+    const now=new Date();
+    const hh=String(now.getHours()).padStart(2,'0'), mm=String(now.getMinutes()).padStart(2,'0');
+    const se=document.getElementById('env-season');
+    const we=document.getElementById('env-weather');
+    const te=document.getElementById('env-time');
+    const ce=document.getElementById('env-clock');
+    if(se) se.textContent=`${sc.icon} ${sc.name}`;
+    if(we) we.textContent=`${wt.icon} ${wt.name}`;
+    if(te){ te.textContent=`${tc.icon} ${tc.name}`; te.style.color=tod==='night'?'#b0aaff':tod==='evening'?'#ffb07a':'#c8e8ff'; }
+    if(ce) ce.textContent=`${hh}:${mm}`;
   },
 
   // ── City map ──────────────────────────────────────────────
@@ -3579,6 +3594,10 @@ const Game = {
     if(feedBtn){ feedBtn.classList.remove('hidden'); }
     const staminaOverlay=document.getElementById('stamina-overlay');
     if(staminaOverlay){ staminaOverlay.classList.add('hidden'); }
+    // Env strip: update immediately and refresh every 30s
+    UIManager._updateEnvStrip();
+    if(this._envStripTimer) clearInterval(this._envStripTimer);
+    this._envStripTimer = setInterval(()=>UIManager._updateEnvStrip(), 30000);
     // 7-day login streak
     const _today=new Date().toDateString();
     if(this.state.lastLoginDate!==_today){

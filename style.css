@@ -2767,3 +2767,29 @@ button.disabled { opacity: 0.38 !important; cursor: not-allowed !important; }
 }
 
 /* ── Time-of-day badge shift (so weather badge doesn't overlap) ── */
+
+/* ── Env info strip (season / weather / time) ── */
+#env-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  flex-shrink: 0;
+}
+.env-chip {
+  font-size: 11px;
+  color: #c8dff0;
+  background: rgba(255,255,255,0.07);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 10px;
+  padding: 2px 7px;
+  white-space: nowrap;
+  line-height: 1.4;
+}
+.env-clock {
+  font-size: 11px;
+  color: rgba(180,210,240,0.7);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.5px;
+  padding: 0 4px;
+}
