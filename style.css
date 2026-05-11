@@ -437,6 +437,9 @@ html, body {
   overflow-y: auto;
   overflow-x: hidden;
   flex: 1;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .panel-content::-webkit-scrollbar { width: 4px; }

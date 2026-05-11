@@ -2937,6 +2937,9 @@ const UIManager = {
       document.querySelectorAll('.scene-tab').forEach(t=>t.classList.remove('active'));
       tab.classList.add('active'); Game.switchScene(tab.dataset.scene);
     }));
+    // Track finger movement so scroll gestures don't trigger onclick
+    document.addEventListener('touchstart', ()=>{ this._touchMoved=false; }, {passive:true});
+    document.addEventListener('touchmove',  ()=>{ this._touchMoved=true;  }, {passive:true});
   },
   toggle(id){ this.active===id?this.closePanel():this.openPanel(id); },
   openPanel(id){
@@ -3078,7 +3081,9 @@ const UIManager = {
     el.innerHTML=html;
   },
   _selectedBreed:{a:null,b:null},
+  _touchMoved: false,
   selectBreed(col,idx){
+    if(this._touchMoved) return; // Finger moved = scroll, not a tap
     const other=col==='a'?'b':'a';
     if(this._selectedBreed[other]===idx){ Game.notify('左右两侧不能选同一条鱼','warning'); return; }
     if(this._selectedBreed[col]===idx){this._selectedBreed[col]=null;}
@@ -3148,7 +3153,7 @@ const UIManager = {
       else{
         html+='<div class="breed-header">选择两条鱼送入繁育室</div><div class="breed-select">';
         ['a','b'].forEach(col=>{
-          html+=`<div class="breed-col"><div class="breed-col-title">鱼 ${col.toUpperCase()}</div>`;
+          html+=`<div class="breed-col" data-col="${col}"><div class="breed-col-title">鱼 ${col.toUpperCase()}</div>`;
           html+=tankable.map((f,i)=>{
             const vbadge=f.colorVariant&&f.colorVariant!=='normal'?`<span class="variant-badge variant-${f.colorVariant}" style="font-size:8px;padding:1px 4px">${COLOR_VARIANT_LABELS[f.colorVariant]||f.colorVariant}</span>`:'';
             const gicon=`<span class="gender-badge gender-${f.gender||'M'}">${f.gender==='F'?'♀':'♂'}</span>`;
@@ -3181,7 +3186,14 @@ const UIManager = {
         }
       }
     }
+    // Save breed-col scroll positions before overwriting innerHTML
+    const prevScrollA = el.querySelector('.breed-col[data-col="a"]')?.scrollTop ?? 0;
+    const prevScrollB = el.querySelector('.breed-col[data-col="b"]')?.scrollTop ?? 0;
     el.innerHTML=html;
+    // Restore scroll positions so periodic refresh doesn't snap user back to top
+    const colEls = el.querySelectorAll('.breed-col');
+    if(colEls[0]) colEls[0].scrollTop = prevScrollA;
+    if(colEls[1]) colEls[1].scrollTop = prevScrollB;
     ['a','b'].forEach(col=>{
       if(this._selectedBreed[col]!==null)
         document.querySelector(`[data-bcol="${col}"][data-bidx="${this._selectedBreed[col]}"]`)?.classList.add('selected');
