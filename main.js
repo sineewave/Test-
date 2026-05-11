@@ -854,12 +854,8 @@ function _bodyGrad(ctx, hex, cx, cy, rx, ry) {
 }
 
 // 共用小工具
-function _glow(ctx, def, t) {
-  ctx.shadowColor = def.glow;
-  const base = def.rarity==='legendary'?26 : def.rarity==='rare'?16 : def.rarity==='uncommon'?9 : 5;
-  ctx.shadowBlur = base + Math.sin(t) * (base*0.4);
-}
-function _noglow(ctx) { ctx.shadowBlur = 0; }
+function _glow(ctx, def, t) { /* no shadow on fish body — halo drawn separately outside fish */ }
+function _noglow(ctx) { ctx.shadowBlur = 0; ctx.shadowColor = 'transparent'; }
 function _eye(ctx, ex, ey, r, col) {
   ctx.beginPath(); ctx.arc(ex, ey, r, 0, Math.PI*2);
   ctx.fillStyle='#fff'; ctx.shadowBlur=0; ctx.fill();
@@ -1586,8 +1582,8 @@ function preloadAll() {
 function imgReady(src) { const i=_imgs[src]; return i&&i.complete&&i.naturalWidth>0; }
 
 function _drawFishSparkles(ctx, fish, t) {
-  const rv=fish.def.rarity, hasVariant=fish.colorVariant&&fish.colorVariant!=='normal';
-  if(rv==='common'&&!hasVariant) return;
+  const rv=fish.def.rarity;
+  if(rv!=='rare'&&rv!=='legendary') return;
   const count=rv==='legendary'?7:rv==='rare'?5:4;
   const rad=Math.max(fish.def.size.w,fish.def.size.h)*0.62;
   const col=rv==='legendary'?'#ffd43b':rv==='rare'?'#da77f2':'#74c0fc';
@@ -1654,6 +1650,29 @@ function _drawFinOverlay(ctx, def, w, h, fish, finGene) {
   }
   ctx.globalAlpha=1; ctx.restore();
 }
+// Outer halo drawn BEFORE the fish — only for fish with glow gene expressed.
+// The gradient starts at the fish body edge and fades outward, never overlapping the fish.
+function _drawGlowHalo(ctx, fish, t) {
+  const genes = fish.genes;
+  if(!genes) return;
+  const ph = expressGenes(genes);
+  if(!ph || ph.glow === '0') return; // only glow-gene fish
+  const def = fish.def;
+  const bs = fish.birthScale || 0.6;
+  const gs = bs + (1-bs)*Math.min((fish.age||0)/7200, 1);
+  const innerR = Math.max(def.size.w, def.size.h) * 0.48 * gs;
+  const outerR = innerR * 2.0;
+  const pulse = 0.55 + Math.sin(t * 1.4 + fish.id * 1.1) * 0.45;
+  // Cyan-teal glow matching the gene color
+  const gr = ctx.createRadialGradient(fish.x, fish.y, innerR, fish.x, fish.y, outerR);
+  gr.addColorStop(0,    `rgba(0,220,200,0)`);
+  gr.addColorStop(0.3,  `rgba(0,220,200,${0.22 * pulse})`);
+  gr.addColorStop(1,    `rgba(0,220,200,0)`);
+  ctx.save();
+  ctx.fillStyle = gr;
+  ctx.beginPath(); ctx.arc(fish.x, fish.y, outerR, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+}
 function _getGeneDef(fish) {
   const genes=fish.genes; if(!genes) return fish.def;
   const ph=expressGenes(genes);
@@ -1695,10 +1714,8 @@ function drawFish(ctx, fish, dt) {
   const src = ASSETS.fish[`fish_${fish.type}`];
   if (imgReady(src)) {
     ctx.shadowColor = def.glow;
-    ctx.shadowBlur  = 10 + Math.sin(fish.glowPulse)*4;
     ctx.translate(0, fish.wobble*h*0.35);
     ctx.drawImage(_imgs[src], -w/2, -h/2, w, h);
-    ctx.shadowBlur  = 0;
   } else {
     const drawFn = FISH_SHAPES[def.shape] || _shapeOval;
     const gd = _getGeneDef(fish);
@@ -1707,38 +1724,6 @@ function drawFish(ctx, fish, dt) {
     if(finG!=='n'&&finG!=='s') _drawFinOverlay(ctx, gd, w, h, fish, finG);
   }
   drawColorVariantOverlay(ctx, fish, w, h);
-
-  // Iridescent sheen for rare/legendary fish
-  const rarity = def.rarity;
-  if (rarity === 'rare' || rarity === 'legendary') {
-    const sp = fish.glowPulse * 0.65;
-    const S = {
-      round:[w*0.26,h*0.30,w*0.02], oval:[w*0.31,h*0.26,0], flat:[w*0.35,h*0.19,0],
-      tall:[w*0.21,h*0.40,0], disc:[Math.min(w,h)*0.41,Math.min(w,h)*0.41,0],
-      betta:[w*0.24,h*0.23,w*0.02], butterfly:[w*0.28,h*0.35,0], koi:[w*0.30,h*0.22,-w*0.08],
-      torpedo:[w*0.37,h*0.21,0], parrot:[w*0.29,h*0.32,w*0.01], arowana:[w*0.38,h*0.14,-w*0.10],
-      mola:[Math.min(w,h)*0.44,Math.min(w,h)*0.44,0], ray:[w*0.40,h*0.28,0],
-      seahorse:[w*0.24,h*0.38,0], eel:[w*0.44,h*0.18,0], slug:[w*0.26,h*0.28,0],
-    };
-    const [rx,ry,cx] = S[def.shape] || [w*0.29, h*0.26, 0];
-    ctx.save();
-    ctx.beginPath(); ctx.ellipse(cx, 0, rx, ry, 0, 0, Math.PI*2); ctx.clip();
-    const ig = ctx.createLinearGradient(cx-rx, -ry, cx+rx, ry);
-    if (rarity === 'legendary') {
-      ig.addColorStop(0,    `rgba(255,210,80,${0.18+0.10*Math.sin(sp)})`);
-      ig.addColorStop(0.25, `rgba(80,255,180,${0.14+0.10*Math.sin(sp+1.6)})`);
-      ig.addColorStop(0.5,  `rgba(140,160,255,${0.18+0.10*Math.sin(sp+3.1)})`);
-      ig.addColorStop(0.75, `rgba(255,100,200,${0.14+0.10*Math.sin(sp+4.7)})`);
-      ig.addColorStop(1,    `rgba(255,210,80,${0.18+0.10*Math.sin(sp+6.3)})`);
-    } else {
-      ig.addColorStop(0,   `rgba(255,180,80,${0.10+0.07*Math.sin(sp)})`);
-      ig.addColorStop(0.4, `rgba(80,200,255,${0.10+0.07*Math.sin(sp+2.1)})`);
-      ig.addColorStop(1,   `rgba(200,100,255,${0.10+0.07*Math.sin(sp+4.2)})`);
-    }
-    ctx.fillStyle = ig;
-    ctx.beginPath(); ctx.ellipse(cx, 0, rx, ry, 0, 0, Math.PI*2); ctx.fill();
-    ctx.restore();
-  }
 
   ctx.restore();
 }
@@ -2294,19 +2279,9 @@ class TankScene {
       ctx.strokeStyle=`rgba(200,240,255,${0.45-i*0.12})`; ctx.lineWidth=1.2+i*0.4; ctx.stroke();
     }
     ctx.restore();
-    // Rarity ambient glow under rare/legendary fish
-    for(const f of this.gs.tankFish){
-      const r=f.def.rarity;
-      if(r!=='rare'&&r!=='legendary') continue;
-      const pulse=0.5+Math.sin(this.t*1.8+f.id*1.3)*0.5;
-      const gc=f.def.glow||'rgba(200,100,255,0.5)';
-      ctx.save(); ctx.globalAlpha=pulse*(r==='legendary'?0.25:0.14);
-      const rg=ctx.createRadialGradient(f.x,f.y,0,f.x,f.y,f.def.size.w*(0.8+pulse*0.3));
-      rg.addColorStop(0,gc); rg.addColorStop(1,'rgba(0,0,0,0)');
-      ctx.fillStyle=rg; ctx.beginPath(); ctx.ellipse(f.x,f.y,f.def.size.w*(0.8+pulse*0.3),f.def.size.h*(0.5+pulse*0.2),0,0,Math.PI*2); ctx.fill();
-      ctx.restore();
-    }
-    for (const f of this.gs.tankFish) { drawFish(ctx,f,dt); _drawFishSparkles(ctx,f,this.t); }
+    // Gene-based outer halo (only fish with glow gene, ~5% chance)
+    for(const f of this.gs.tankFish){ _drawGlowHalo(ctx, f, this.t); }
+    for (const f of this.gs.tankFish) { drawFish(ctx,f,dt); }
     for (const b of this.bubbles) {
       ctx.globalAlpha=b.alpha*0.65;
       ctx.beginPath(); ctx.arc(b.x,b.y,b.r,0,Math.PI*2); ctx.strokeStyle='rgba(180,230,255,0.8)'; ctx.lineWidth=0.8; ctx.stroke();
@@ -2454,6 +2429,11 @@ class FishingScene {
     const total=pool.reduce((s,f)=>s+(f.catchRate*(ro[f.rarity]>=2?wt.rareMult:wt.commonMult)),0);
     let r=Math.random()*total, def=pool[0];
     for(const f of pool){ r-=f.catchRate*(ro[f.rarity]>=2?wt.rareMult:wt.commonMult); if(r<=0){def=f;break;} }
+    // Rare fish pass through only ~25% of the time to keep them genuinely rare in the scene
+    if((def.rarity==='rare'||def.rarity==='legendary') && Math.random()>0.25){
+      const commons=pool.filter(f=>f.rarity==='common');
+      if(commons.length) def=commons[Math.floor(Math.random()*commons.length)];
+    }
     const fromRight=Math.random()>0.5, f=new Fish(def.id,'wild');
     f.x=fromRight?this.canvas.width+60:-60; f.y=70+Math.random()*(this.canvas.height-180);
     f.baseY=f.y; f.vx=(fromRight?-1:1)*def.speed*1.3; f.facing=fromRight?-1:1; f.targetFacing=f.facing;
@@ -2719,7 +2699,7 @@ class FishingScene {
     else { this._drawZoneBg(ctx,_rz,W,H); }
     // weather visual overlay
     this._drawWeatherFx(ctx, W, H);
-    for(const f of this.wildFish){if(!f.captured){drawFish(ctx,f,dt);_drawFishSparkles(ctx,f,this.t);}}
+    for(const f of this.wildFish){if(!f.captured){ _drawGlowHalo(ctx,f,this.t); drawFish(ctx,f,dt); _drawFishSparkles(ctx,f,this.t); }}
     for(const b of this.bubbles)this._drawBubble(ctx,b);
     if(imgReady(fgSrc)){ctx.globalAlpha=0.82;ctx.drawImage(_imgs[fgSrc],0,0,W,H);ctx.globalAlpha=1;}
     // Fishing rod arm + cast line
@@ -2756,23 +2736,36 @@ class FishingScene {
   _drawWeatherFx(ctx, W, H) {
     const wk=getCurrentWeather(), t=this.t;
     if(wk==='rainy'||wk==='storm'){
-      const intensity=wk==='storm'?1.5:1;
-      const rainH=H*0.28; // rain stays near water surface only
-      ctx.save(); ctx.globalAlpha=0.26*intensity; ctx.strokeStyle='#aad4f0'; ctx.lineWidth=1;
-      for(let i=0;i<22*intensity;i++){
-        const x=((i*97+t*200)%W);
-        const y=((i*53+t*280)%(rainH+20))-20;
-        ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x-5,y+18); ctx.stroke();
+      const intensity=wk==='storm'?1.6:1.0;
+      const surfaceY=H*0.22; // water surface zone
+      ctx.save();
+      // Splash ripples: each drop has a fixed x position (hash) and an age driven by time
+      const dropCount=Math.round(10*intensity);
+      for(let i=0;i<dropCount;i++){
+        const dx=((i*137+i*i*31)%W); // deterministic x per drop
+        const period=0.7+((i*73)%100)/100*0.6; // 0.7–1.3 s per cycle
+        const phase=(t+(i*0.41))%period/period; // 0→1 each cycle
+        // drop: brief flash at top, then expanding ripple ring
+        const dropY=surfaceY*(0.3+((i*53)%100)/100*0.7);
+        if(phase<0.12){
+          // impact flash — small bright dot
+          const fp=phase/0.12;
+          ctx.globalAlpha=(1-fp)*0.55*intensity;
+          ctx.fillStyle='rgba(200,235,255,0.9)';
+          ctx.beginPath(); ctx.arc(dx, dropY, 2.5*(1-fp*0.5), 0, Math.PI*2); ctx.fill();
+        }
+        // ripple ring expands outward after impact
+        if(phase>0.05){
+          const rp=(phase-0.05)/0.95; // 0→1 during expansion
+          const rippleR=rp*28*intensity;
+          const rippleAlpha=(1-rp)*0.32*intensity;
+          ctx.globalAlpha=rippleAlpha;
+          ctx.strokeStyle='rgba(180,220,255,0.9)';
+          ctx.lineWidth=1.2*(1-rp*0.5);
+          ctx.beginPath(); ctx.ellipse(dx, dropY, rippleR, rippleR*0.35, 0, 0, Math.PI*2); ctx.stroke();
+        }
       }
-      ctx.restore();
-      // storm: subtle surface shimmer only — no full-screen flash
-      if(wk==='storm'){
-        const pulse=Math.max(0,Math.sin(t*0.7)*Math.sin(t*1.3));
-        ctx.save(); ctx.globalAlpha=0.03+pulse*0.04;
-        const sg=ctx.createLinearGradient(0,0,0,rainH*1.6);
-        sg.addColorStop(0,'rgba(180,220,255,0.9)'); sg.addColorStop(1,'rgba(0,0,0,0)');
-        ctx.fillStyle=sg; ctx.fillRect(0,0,W,rainH*1.6); ctx.restore();
-      }
+      ctx.globalAlpha=1; ctx.restore();
     }
     if(wk==='night'){
       ctx.save(); ctx.globalAlpha=0.22; ctx.fillStyle='#0a0a2e'; ctx.fillRect(0,0,W,H); ctx.restore();
@@ -4332,7 +4325,7 @@ const Game = {
     br.fishB = serialize(fB);
     br.since = Date.now();
     br.lastEggTime = 0;
-    br.eggs = [];
+    // Don't clear existing eggs — they keep hatching
     this.state.tankFish = this.state.tankFish.filter(f=>f!==fA&&f!==fB);
     UIManager._selectedBreed={a:null,b:null};
     this.notify(`${fA.def.name} 和 ${fB.def.name} 已送入繁育室 🌿`, 'success');
@@ -4353,7 +4346,7 @@ const Game = {
     f.x=120+Math.random()*480; f.baseY=100+Math.random()*220; f.y=f.baseY;
     this.state.tankFish.push(f);
     if(which==='a') br.fishA=null; else br.fishB=null;
-    if(!br.fishA && !br.fishB){ br.eggs=[]; br.lastEggTime=0; }
+    // Eggs persist and keep hatching after fish is removed
     this.notify(`${FISH_TYPES[data.type]?.name} 已放回鱼缸`, 'info');
     UIManager.updateHUD();
     if(this.scene==='breed') UIManager.refresh('breed');
@@ -4361,38 +4354,47 @@ const Game = {
 
   _checkBreedRoom(){
     const br = this.state.breedRoom;
-    if(!br || !br.fishA || !br.fishB) return;
+    if(!br) return;
     const now = Date.now();
-    const season = getCurrentSeason();
-    const sc = SEASON_CONFIG[season];
-    const compat = getSpeciesCompatibility(br.fishA.type, br.fishB.type);
-    const elapsed = now - (br.lastEggTime || br.since || now - 1);
-    const interval = (10 + Math.random()*5)*60*1000 * sc.intervalMult * compat.intervalMult;
-    if(elapsed >= interval){
-      br.lastEggTime = now;
-      const count = sc.eggMin + Math.floor(Math.random()*(sc.eggMax - sc.eggMin + 1));
-      if(count === 0){
-        this.notify(`${sc.icon} ${sc.name}季繁育不活跃，这次没有产卵`, 'info');
-      } else {
-        const genesA = br.fishA.genes || assignGenes(br.fishA.rarity||'uncommon');
-        const genesB = br.fishB.genes || assignGenes(br.fishB.rarity||'uncommon');
-        for(let i=0;i<count;i++){
-          const offType = getBreedResult(br.fishA.type, br.fishB.type, compat.mutMult);
-          const genes = breedGenes(genesA, genesB);
-          const parentType = FISH_TYPES[offType]?.name;
-          const isMutation = offType!==br.fishA.type && offType!==br.fishB.type;
-          br.eggs.push({
-            genes, offType, isMutation,
-            laidAt: now + i*3000,
-            hatchAt: now + (5 + Math.random()*8)*60*1000 + i*3000,
-            gen: Math.max(br.fishA.generation||1, br.fishB.generation||1) + 1,
-          });
+
+    // Egg laying — only when both fish are present and under the 10-egg cap
+    if(br.fishA && br.fishB){
+      const season = getCurrentSeason();
+      const sc = SEASON_CONFIG[season];
+      const compat = getSpeciesCompatibility(br.fishA.type, br.fishB.type);
+      const elapsed = now - (br.lastEggTime || br.since || now - 1);
+      const interval = (10 + Math.random()*5)*60*1000 * sc.intervalMult * compat.intervalMult;
+      if(elapsed >= interval){
+        br.lastEggTime = now;
+        const pending = (br.eggs||[]).filter(e=>!e.hatched).length;
+        if(pending >= 10){
+          this.notify('🥚 繁育室已有10枚卵，请等待孵化', 'info');
+        } else {
+          const count = Math.min(sc.eggMin + Math.floor(Math.random()*(sc.eggMax - sc.eggMin + 1)), 10 - pending);
+          if(count === 0){
+            this.notify(`${sc.icon} ${sc.name}季繁育不活跃，这次没有产卵`, 'info');
+          } else {
+            const genesA = br.fishA.genes || assignGenes(br.fishA.rarity||'uncommon');
+            const genesB = br.fishB.genes || assignGenes(br.fishB.rarity||'uncommon');
+            for(let i=0;i<count;i++){
+              const offType = getBreedResult(br.fishA.type, br.fishB.type, compat.mutMult);
+              const genes = breedGenes(genesA, genesB);
+              const isMutation = offType!==br.fishA.type && offType!==br.fishB.type;
+              br.eggs.push({
+                genes, offType, isMutation,
+                laidAt: now + i*3000,
+                hatchAt: now + (5 + Math.random()*8)*60*1000 + i*3000,
+                gen: Math.max(br.fishA.generation||1, br.fishB.generation||1) + 1,
+              });
+            }
+            AudioManager.sfxBreed && AudioManager.sfxBreed();
+            this.notify(`${sc.icon} 繁育室发现了 ${count} 枚鱼卵！`, 'achievement');
+          }
         }
-        AudioManager.sfxBreed && AudioManager.sfxBreed();
-        this.notify(`${sc.icon} 繁育室发现了 ${count} 枚鱼卵！`, 'achievement');
       }
     }
-    // Hatch check
+
+    // Hatch check — runs regardless of whether fish are still present
     const hatched = br.eggs.filter(e => !e.hatched && now >= e.hatchAt);
     for(const egg of hatched){
       if(this.state.basket.length >= 8){
@@ -4411,8 +4413,8 @@ const Game = {
         baby.genes = egg.genes;
         baby.colorVariant = genesToVariant(baby.genes);
         baby.gender = Math.random()<0.5?'M':'F';
-        baby.parentA = { type:br.fishA.type, name:FISH_TYPES[br.fishA.type]?.name||'?', gender:br.fishA.gender, colorVariant:br.fishA.colorVariant, genes:br.fishA.genes };
-        baby.parentB = { type:br.fishB.type, name:FISH_TYPES[br.fishB.type]?.name||'?', gender:br.fishB.gender, colorVariant:br.fishB.colorVariant, genes:br.fishB.genes };
+        if(br.fishA) baby.parentA = { type:br.fishA.type, name:FISH_TYPES[br.fishA.type]?.name||'?', gender:br.fishA.gender, colorVariant:br.fishA.colorVariant, genes:br.fishA.genes };
+        if(br.fishB) baby.parentB = { type:br.fishB.type, name:FISH_TYPES[br.fishB.type]?.name||'?', gender:br.fishB.gender, colorVariant:br.fishB.colorVariant, genes:br.fishB.genes };
         baby.generation = egg.gen;
         this.state.basket.push(baby);
         this.state.addCollection(egg.offType, baby.colorVariant);
