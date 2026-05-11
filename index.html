@@ -85,19 +85,50 @@
           <span id="hud-pearls">0</span>
         </div>
         <button id="hud-sound-btn" class="hud-sound-btn" onclick="UIManager.toggleAudio('sound')" title="声音开关">🔊</button>
+        <button id="obs-toggle-btn" class="obs-toggle-btn" onclick="UIManager.toggleObsMode()" title="观赏模式">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><ellipse cx="9" cy="9" rx="8" ry="5" stroke="rgba(180,220,255,0.7)" stroke-width="1.3" fill="none"/><circle cx="9" cy="9" r="2.8" fill="rgba(100,190,255,0.75)"/><circle cx="10" cy="8" r="1" fill="rgba(255,255,255,0.55)"/></svg>
+        </button>
       </div>
     </div>
+    <!-- Observation mode exit button (shown when obs mode is active) -->
+    <button id="obs-exit-btn" class="obs-exit-btn hidden" onclick="UIManager.toggleObsMode()" title="退出观赏模式">↩</button>
 
     <!-- Main viewport -->
     <div id="viewport">
       <canvas id="game-canvas-hidden" style="display:none"></canvas>
       <!-- game-canvas is appended here by JS -->
 
-      <!-- Feed button overlay (tank scene only) -->
-      <button id="tank-feed-btn" class="tank-feed-btn hidden" onclick="Game.feedFish()" title="投食鱼粮">
-        <span class="tfb-icon">🍖</span>
-        <span class="tfb-count" id="tank-feed-count">0</span>
-      </button>
+      <!-- Unified feed FAB (tank + breed scenes) -->
+      <div id="feed-fab" class="feed-fab hidden">
+        <button class="feed-fab-btn" id="feed-fab-btn" onclick="UIManager.toggleFeedMenu()" title="喂食">
+          <!-- Custom drawn feed icon: bowl + pellets -->
+          <svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <ellipse cx="14" cy="19" rx="9" ry="4.5" fill="rgba(100,200,255,0.25)" stroke="rgba(120,210,255,0.7)" stroke-width="1.2"/>
+            <path d="M7 19 Q6 15 14 14 Q22 15 21 19" fill="rgba(80,170,230,0.35)" stroke="rgba(120,210,255,0.5)" stroke-width="0.8"/>
+            <circle cx="11" cy="11" r="2" fill="rgba(255,220,100,0.9)"/>
+            <circle cx="14.5" cy="9" r="1.5" fill="rgba(255,200,80,0.85)"/>
+            <circle cx="17.5" cy="11.5" r="1.8" fill="rgba(255,230,110,0.9)"/>
+            <circle cx="12.5" cy="13.5" r="1.3" fill="rgba(240,200,70,0.8)"/>
+            <path d="M11 11 Q12 16 14 16" stroke="rgba(255,220,100,0.4)" stroke-width="0.6"/>
+            <path d="M14.5 9 Q14 13 14 16" stroke="rgba(255,220,100,0.4)" stroke-width="0.6"/>
+            <path d="M17.5 11.5 Q16 15 14 16" stroke="rgba(255,220,100,0.4)" stroke-width="0.6"/>
+          </svg>
+        </button>
+        <!-- Feed options popup -->
+        <div id="feed-menu" class="feed-menu hidden">
+          <div class="feed-menu-title">选择饲料</div>
+          <button class="feed-opt" id="feed-opt-food" onclick="UIManager.doFeed('food')">
+            <svg width="20" height="20" viewBox="0 0 20 20"><circle cx="7" cy="8" r="2.2" fill="rgba(255,210,80,0.95)"/><circle cx="11" cy="6.5" r="1.7" fill="rgba(255,195,60,0.9)"/><circle cx="13.5" cy="9" r="2" fill="rgba(255,215,85,0.95)"/></svg>
+            <span class="feed-opt-name">基础鱼粮</span>
+            <span class="feed-opt-count" id="feed-count-food">×0</span>
+          </button>
+          <button class="feed-opt" id="feed-opt-shrimp" onclick="UIManager.doFeed('shrimp')">
+            <svg width="20" height="20" viewBox="0 0 20 20"><path d="M4 13 Q6 8 10 7 Q14 6 16 9 Q15 13 12 14 Q9 15 7 13 Z" fill="rgba(255,140,80,0.9)"/><circle cx="15" cy="8" r="1.2" fill="rgba(255,100,60,0.8)"/><path d="M10 7 Q9 5 8 4" stroke="rgba(255,120,70,0.8)" stroke-width="1" fill="none"/></svg>
+            <span class="feed-opt-name">丰年虾 <small style="color:var(--text-dim)">鱼苗专用</small></span>
+            <span class="feed-opt-count" id="feed-count-shrimp">×0</span>
+          </button>
+        </div>
+      </div>
 
       <!-- =================== CITY MAP =================== -->
       <div id="city-view" style="display:none">

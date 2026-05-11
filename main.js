@@ -1746,9 +1746,10 @@ class BreedingScene {
     this.gs = gs;
     this.active = false;
     this.t = 0;
-    this._fishA = null; // Fish instance for drawing
+    this._fishA = null;
     this._fishB = null;
-    this._eggAnim = []; // {x,y,pulse,laidAt} for egg visual positions
+    this._eggAnim = [];
+    this._fryAnims = []; // {x,y,vx,vy,facing,wobble,phase} per fry
     this._particles = [];
     this._heartTimer = 0;
   }
@@ -1776,6 +1777,20 @@ class BreedingScene {
       });
     }
     while(this._eggAnim.length > eggs.length) this._eggAnim.pop();
+    // Sync fry animation state
+    const fry = br.fry || [];
+    while(this._fryAnims.length < fry.length) {
+      this._fryAnims.push({
+        x: W*(0.3 + Math.random()*0.4),
+        y: H*(0.7 + Math.random()*0.15),
+        vx: (Math.random()>0.5?1:-1)*(0.3+Math.random()*0.4),
+        vy: (Math.random()-0.5)*0.2,
+        facing: 1,
+        wobble: 0,
+        phase: Math.random()*Math.PI*2,
+      });
+    }
+    while(this._fryAnims.length > fry.length) this._fryAnims.pop();
   }
 
   _makeFish(data, xFrac) {
@@ -1815,6 +1830,23 @@ class BreedingScene {
         f.vx = Math.max(-1.2, Math.min(1.2, f.vx + pull));
         if(Math.abs(f.vx) > 0.06) f.targetFacing = f.vx > 0 ? 1 : -1;
       }
+    });
+
+    // Update fry positions — slow drift that pulls toward centre-bottom
+    const fry = br.fry || [];
+    const gatherX = W*0.5, gatherY = H*0.78;
+    this._fryAnims.forEach((fa, i) => {
+      const pullX = (gatherX + Math.sin(this.t*0.3+i*1.1)*W*0.14 - fa.x) * 0.4 * dt;
+      const pullY = (gatherY + Math.cos(this.t*0.25+i*0.9)*H*0.05 - fa.y) * 0.6 * dt;
+      fa.vx = Math.max(-0.9, Math.min(0.9, fa.vx + pullX + (Math.random()-0.5)*0.04));
+      fa.vy = Math.max(-0.5, Math.min(0.5, fa.vy + pullY + (Math.random()-0.5)*0.02));
+      fa.x += fa.vx * 40 * dt;
+      fa.y += fa.vy * 40 * dt;
+      fa.x = Math.max(W*0.08, Math.min(W*0.92, fa.x));
+      fa.y = Math.max(H*0.55, Math.min(H*0.92, fa.y));
+      if(Math.abs(fa.vx) > 0.05) fa.facing = fa.vx > 0 ? 1 : -1;
+      fa.phase = (fa.phase||0) + dt*2.5;
+      fa.wobble = Math.sin(fa.phase) * 0.3;
     });
 
     // Update particles
@@ -1972,38 +2004,43 @@ class BreedingScene {
 
   _drawFry(ctx, W, H, fry) {
     if(!fry.length) return;
-    const t = this.t;
     fry.forEach((f, i) => {
+      const fa = this._fryAnims[i]; if(!fa) return;
       const progress = Math.min((f.fedCount||0) / 5, 1);
-      // Fry gather near the bottom center
-      const total = fry.length;
-      const spacing = Math.min(40, (W*0.5) / Math.max(total,1));
-      const bx = W*0.5 + (i - (total-1)/2) * spacing;
-      const by = H*0.82 + Math.sin(t*1.1 + i*0.8) * 4;
-      const sz = 4 + progress * 7; // grows from 4px to 11px
-      const gray = Math.floor(130 + progress * 55); // dark gray → light gray
-      const bodyCol = `rgb(${gray},${Math.min(255,gray+15)},${gray+5})`;
-      const finCol  = `rgba(${gray-30},${gray-20},${gray-20},0.7)`;
+      const sz = 4 + progress * 8;
+      const gray = Math.floor(118 + progress * 62);
+      const bodyCol = `rgb(${gray},${Math.min(255,gray+18)},${gray+8})`;
+      const finCol  = `rgba(${gray-35},${gray-25},${gray-25},0.75)`;
+      const dir = fa.facing;  // 1=right, -1=left
+      const wob = fa.wobble;
       ctx.save();
-      ctx.globalAlpha = 0.88;
+      ctx.translate(fa.x, fa.y);
+      ctx.scale(dir, 1);
+      ctx.globalAlpha = 0.9;
       // Tail fin
       ctx.beginPath();
-      ctx.moveTo(bx - sz, by);
-      ctx.bezierCurveTo(bx-sz*1.6, by-sz*0.5, bx-sz*1.8, by, bx-sz*1.6, by+sz*0.5);
+      ctx.moveTo(-sz, wob*sz*0.4);
+      ctx.bezierCurveTo(-sz*1.7, wob*sz*0.4-sz*0.5, -sz*1.9, wob*sz*0.4, -sz*1.7, wob*sz*0.4+sz*0.5);
       ctx.fillStyle = finCol; ctx.fill();
       // Body
-      ctx.beginPath(); ctx.ellipse(bx, by, sz, sz*0.52, 0, 0, Math.PI*2);
+      ctx.beginPath(); ctx.ellipse(0, 0, sz, sz*0.5, wob*0.18, 0, Math.PI*2);
       ctx.fillStyle = bodyCol; ctx.fill();
-      // Eye (appears when grown a bit)
+      // Dorsal nub
+      ctx.beginPath(); ctx.ellipse(sz*0.1, -sz*0.5, sz*0.25, sz*0.18, -0.3, 0, Math.PI*2);
+      ctx.fillStyle = finCol; ctx.fill();
+      // Eye
       if(sz > 5){
-        ctx.beginPath(); ctx.arc(bx + sz*0.5, by - sz*0.08, 1.4, 0, Math.PI*2);
-        ctx.fillStyle = '#222'; ctx.fill();
+        ctx.beginPath(); ctx.arc(sz*0.55, -sz*0.06, Math.max(1, sz*0.18), 0, Math.PI*2);
+        ctx.fillStyle = '#111'; ctx.fill();
+        ctx.beginPath(); ctx.arc(sz*0.58, -sz*0.10, Math.max(0.4, sz*0.07), 0, Math.PI*2);
+        ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fill();
       }
-      // Feeding progress dots
-      ctx.globalAlpha = 0.8;
+      ctx.restore();
+      // Growth progress dots above fry (unscaled)
+      ctx.save(); ctx.globalAlpha = 0.75;
       for(let j=0; j<5; j++){
-        ctx.beginPath(); ctx.arc(bx + (j-2)*4, by - sz - 6, 1.8, 0, Math.PI*2);
-        ctx.fillStyle = j < (f.fedCount||0) ? '#ffd43b' : 'rgba(255,255,255,0.18)';
+        ctx.beginPath(); ctx.arc(fa.x+(j-2)*4, fa.y-sz-7, 1.6, 0, Math.PI*2);
+        ctx.fillStyle = j < (f.fedCount||0) ? '#ffd43b' : 'rgba(255,255,255,0.15)';
         ctx.fill();
       }
       ctx.restore();
@@ -2940,6 +2977,11 @@ const UIManager = {
     // Track finger movement so scroll gestures don't trigger onclick
     document.addEventListener('touchstart', ()=>{ this._touchMoved=false; }, {passive:true});
     document.addEventListener('touchmove',  ()=>{ this._touchMoved=true;  }, {passive:true});
+    // Close feed menu on outside click
+    document.addEventListener('click', e=>{
+      const fab=document.getElementById('feed-fab');
+      if(fab && !fab.contains(e.target)) document.getElementById('feed-menu')?.classList.add('hidden');
+    });
   },
   toggle(id){ this.active===id?this.closePanel():this.openPanel(id); },
   openPanel(id){
@@ -3080,6 +3122,37 @@ const UIManager = {
     }
     el.innerHTML=html;
   },
+  toggleObsMode(){
+    const isObs = document.body.classList.toggle('obs-mode');
+    document.getElementById('obs-exit-btn')?.classList.toggle('hidden', !isObs);
+    // Resize canvas to fill new viewport
+    setTimeout(()=>{ if(Game.tank) Game.tank._resizeCanvas?.(); }, 50);
+  },
+
+  toggleFeedMenu(){
+    const m=document.getElementById('feed-menu'); if(!m) return;
+    const isHidden=m.classList.toggle('hidden');
+    if(!isHidden){
+      // Update disable state based on inventory
+      const inv=Game.state?.inventory||{};
+      const optFood=document.getElementById('feed-opt-food');
+      const optShrimp=document.getElementById('feed-opt-shrimp');
+      if(optFood)   optFood.disabled   = !(inv.fish_food>0);
+      if(optShrimp){ const hasFry=(Game.state?.breedRoom?.fry||[]).length>0; optShrimp.disabled=!(inv.brine_shrimp>0)||!hasFry; }
+    }
+  },
+  doFeed(type){
+    document.getElementById('feed-menu')?.classList.add('hidden');
+    if(type==='food'){ Game.feedFish(); }
+    else if(type==='shrimp'){
+      // Feed all fry in breed room one brine shrimp each (one call per fry)
+      const fry=Game.state?.breedRoom?.fry||[];
+      if(!fry.length){ Game.notify('繁育室没有鱼苗','info'); return; }
+      // Feed from last index to first so splices don't shift indices
+      for(let i=fry.length-1;i>=0;i--) Game.feedFry(i);
+    }
+  },
+
   _selectedBreed:{a:null,b:null},
   _touchMoved: false,
   selectBreed(col,idx){
@@ -3402,8 +3475,11 @@ const UIManager = {
     document.getElementById('hud-coins').textContent=gs.coins;
     const pearlEl=document.getElementById('hud-pearls');
     if(pearlEl) pearlEl.textContent=gs.pearls||0;
-    const feedCountEl=document.getElementById('tank-feed-count');
-    if(feedCountEl) feedCountEl.textContent=gs.inventory?.fish_food||0;
+    // Update feed FAB counts
+    const fcFood=document.getElementById('feed-count-food');
+    const fcShrimp=document.getElementById('feed-count-shrimp');
+    if(fcFood)   fcFood.textContent  = `×${gs.inventory?.fish_food||0}`;
+    if(fcShrimp) fcShrimp.textContent= `×${gs.inventory?.brine_shrimp||0}`;
     this._updateStaminaBar(gs);
     this._updateEnvStrip();
   },
@@ -3417,9 +3493,10 @@ const UIManager = {
     const we=document.getElementById('env-weather');
     const te=document.getElementById('env-time');
     const ce=document.getElementById('env-clock');
-    if(se) se.textContent=`${sc.icon} ${sc.name}`;
-    if(we) we.textContent=`${wt.icon} ${wt.name}`;
-    if(te){ te.textContent=`${tc.icon} ${tc.name}`; te.style.color=tod==='night'?'#b0aaff':tod==='evening'?'#ffb07a':'#c8e8ff'; }
+    // Icon + label split so .env-label can be hidden on narrow screens
+    if(se) se.innerHTML=`${sc.icon}<span class="env-label"> ${sc.name}</span>`;
+    if(we) we.innerHTML=`${wt.icon}<span class="env-label"> ${wt.name}</span>`;
+    if(te){ te.innerHTML=`${tc.icon}<span class="env-label"> ${tc.name}</span>`; te.style.color=tod==='night'?'#b0aaff':tod==='evening'?'#ffb07a':'#c8e8ff'; }
     if(ce) ce.textContent=`${hh}:${mm}`;
   },
 
@@ -3928,8 +4005,8 @@ const Game = {
     });
     document.getElementById('game-shell').dataset.scene='tank';
     document.querySelectorAll('.scene-tab').forEach(t=>t.classList.toggle('active',t.dataset.scene==='tank'));
-    const feedBtn=document.getElementById('tank-feed-btn');
-    if(feedBtn){ feedBtn.classList.remove('hidden'); }
+    const feedFab=document.getElementById('feed-fab');
+    if(feedFab){ feedFab.classList.remove('hidden'); }
     const staminaOverlay=document.getElementById('stamina-overlay');
     if(staminaOverlay){ staminaOverlay.classList.add('hidden'); }
     // Env strip: update immediately and refresh every 30s
@@ -3999,9 +4076,11 @@ const Game = {
       const ts=t.dataset.scene;
       t.classList.toggle('active', ts===s||(ts==='city'&&['city','zones','shop','aqua','bounty'].includes(s)));
     });
-    // Feed button visibility
-    const feedBtn=document.getElementById('tank-feed-btn');
-    if(feedBtn){ feedBtn.classList.toggle('hidden',s!=='tank'); }
+    // Feed FAB: visible in tank and breed scenes
+    const feedFab=document.getElementById('feed-fab');
+    if(feedFab){ feedFab.classList.toggle('hidden',s!=='tank'&&s!=='breed'); }
+    // Close feed menu when switching scenes
+    document.getElementById('feed-menu')?.classList.add('hidden');
     const staminaOverlay=document.getElementById('stamina-overlay');
     if(staminaOverlay){ staminaOverlay.classList.toggle('hidden',s!=='fishing'); }
     AudioManager.switchScene(s==='fishing'?'fishing':'tank');

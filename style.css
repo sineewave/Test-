@@ -1206,9 +1206,10 @@ html, body {
   #hud-resources { gap: 5px; }
   .hud-item { font-size: 11px; }
 
-  #env-strip { padding: 0 4px; gap: 3px; }
-  .env-chip  { padding: 1px 5px; font-size: 10px; }
-  .env-clock { display: none; }
+  #env-strip { padding: 0 3px; gap: 2px; }
+  .env-chip  { padding: 1px 4px; font-size: 13px; line-height: 1; }
+  .env-label { display: none; }
+  .env-clock { font-size: 10px; padding: 0 2px; }
 }
 
 /* ============================================
@@ -1318,6 +1319,38 @@ html, body {
 }
 .hud-sound-btn:hover  { opacity: 1; transform: scale(1.15); }
 .hud-sound-btn:active { transform: scale(0.92); }
+
+/* ── Observation mode toggle ── */
+.obs-toggle-btn {
+  background: none; border: none;
+  cursor: pointer; opacity: 0.65; padding: 2px 4px;
+  line-height: 1; border-radius: 6px;
+  transition: opacity 0.15s, transform 0.1s;
+}
+.obs-toggle-btn:hover  { opacity: 1; transform: scale(1.15); }
+.obs-toggle-btn:active { transform: scale(0.92); }
+.obs-exit-btn {
+  position: fixed;
+  top: 12px; right: 12px;
+  z-index: 200;
+  background: rgba(10,30,55,0.75);
+  border: 1px solid rgba(100,190,255,0.3);
+  border-radius: 20px;
+  color: rgba(180,220,255,0.85);
+  font-size: 14px;
+  padding: 5px 12px;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: opacity 0.2s;
+}
+.obs-exit-btn:hover { background: rgba(20,50,90,0.9); }
+/* Observation mode: hide top bar and menu bar */
+body.obs-mode #console-top  { display: none !important; }
+body.obs-mode #menu-bar      { display: none !important; }
+body.obs-mode #feed-fab      { bottom: 14px; }
+body.obs-mode #game-shell    { height: 100vh; }
+body.obs-mode #viewport      { height: 100vh; }
+body.obs-mode .stamina-overlay { top: 10px; }
 
 .settings-row {
   display: flex;
@@ -2655,37 +2688,62 @@ button.disabled { opacity: 0.38 !important; cursor: not-allowed !important; }
 }
 
 /* ── Tank feed button overlay ── */
-.tank-feed-btn {
+/* ── Unified Feed FAB ── */
+.feed-fab {
   position: absolute;
   bottom: 68px;
   right: 14px;
   z-index: 30;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  background: rgba(20, 60, 100, 0.82);
-  border: 1.5px solid rgba(120, 200, 255, 0.35);
-  border-radius: 14px;
-  padding: 8px 10px 5px;
+  align-items: flex-end;
+  gap: 6px;
+}
+.feed-fab.hidden { display: none; }
+.feed-fab-btn {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(15, 52, 88, 0.88);
+  border: 1.5px solid rgba(100, 190, 255, 0.45);
+  box-shadow: 0 3px 14px rgba(0,0,0,0.45), 0 0 0 1px rgba(100,190,255,0.08);
+  backdrop-filter: blur(6px);
   cursor: pointer;
-  backdrop-filter: blur(4px);
-  transition: background 0.15s, transform 0.1s;
-  box-shadow: 0 2px 12px rgba(0,0,0,0.35);
+  display: flex; align-items: center; justify-content: center;
+  transition: background 0.15s, transform 0.1s, box-shadow 0.15s;
+  flex-shrink: 0;
 }
-.tank-feed-btn:hover { background: rgba(30, 80, 130, 0.92); transform: scale(1.06); }
-.tank-feed-btn:active { transform: scale(0.96); }
-.tfb-icon { font-size: 22px; line-height: 1; }
-.tfb-count {
-  font-size: 11px;
-  font-weight: 700;
-  color: #a8e0ff;
-  background: rgba(0,0,0,0.3);
-  border-radius: 8px;
-  padding: 1px 6px;
-  min-width: 18px;
-  text-align: center;
+.feed-fab-btn:hover  { background: rgba(25,72,118,0.95); box-shadow: 0 4px 18px rgba(0,0,0,0.5), 0 0 12px rgba(80,180,255,0.25); }
+.feed-fab-btn:active { transform: scale(0.93); }
+.feed-menu {
+  background: rgba(12,36,62,0.95);
+  border: 1px solid rgba(100,190,255,0.3);
+  border-radius: 12px;
+  padding: 8px;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+  min-width: 180px;
+  display: flex; flex-direction: column; gap: 4px;
 }
+.feed-menu.hidden { display: none; }
+.feed-menu-title {
+  font-size: 10px; color: var(--text-dim); text-align: center;
+  letter-spacing: 1px; padding-bottom: 4px;
+  border-bottom: 1px solid rgba(255,255,255,0.07);
+  margin-bottom: 2px;
+}
+.feed-opt {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 10px; border-radius: 8px;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.07);
+  cursor: pointer; width: 100%;
+  transition: background 0.12s;
+}
+.feed-opt:hover:not(:disabled) { background: rgba(80,180,255,0.12); border-color: rgba(80,180,255,0.25); }
+.feed-opt:disabled { opacity: 0.38; cursor: default; }
+.feed-opt-name { flex: 1; font-size: 12px; color: var(--text-bright); text-align: left; }
+.feed-opt-count { font-size: 11px; font-weight: 700; color: #7ecfff; }
 
 /* ── Breed compatibility row ── */
 .breed-compat-row {
