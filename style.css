@@ -284,7 +284,7 @@ html, body {
 
 #hud-resources {
   display: flex;
-  gap: 12px;
+  gap: 8px;
   flex-shrink: 0;
 }
 
@@ -1189,6 +1189,20 @@ html, body {
     width: 100%;
     height: 100%;
   }
+
+  #console-brand { display: none; }
+
+  #console-top { gap: 6px; padding: 0 8px; }
+
+  .scene-tab { padding: 5px 9px; font-size: 11px; }
+  .tab-label { display: none; }
+
+  #hud-resources { gap: 5px; }
+  .hud-item { font-size: 11px; }
+
+  #env-strip { padding: 0 4px; gap: 3px; }
+  .env-chip  { padding: 1px 5px; font-size: 10px; }
+  .env-clock { display: none; }
 }
 
 /* ============================================
@@ -1717,7 +1731,7 @@ html, body {
 }
 
 .bounty-layout {
-  flex: 1; display: flex; gap: 0; overflow: hidden;
+  flex: 1; display: flex; gap: 0; overflow: hidden; min-height: 0;
 }
 
 /* NPC panel */
@@ -1772,12 +1786,16 @@ html, body {
 
 /* Bounty board (corkboard) */
 .bounty-board {
-  flex: 1; display: flex; gap: 12px; align-items: flex-start;
-  padding: 14px; overflow-x: auto;
+  flex: 1; display: flex; flex-direction: column; gap: 10px;
+  padding: 12px; overflow-y: auto; overflow-x: hidden;
   background: repeating-linear-gradient(
     -45deg, rgba(120,80,30,0.06) 0px, rgba(120,80,30,0.06) 1px,
     transparent 1px, transparent 8px
   );
+}
+.bounty-posters-row {
+  display: flex; gap: 12px; align-items: flex-start;
+  overflow-x: auto; padding-bottom: 4px;
 }
 
 /* Wanted poster */
@@ -2021,7 +2039,7 @@ button.disabled { opacity: 0.38 !important; cursor: not-allowed !important; }
   border: 1px solid rgba(255,180,0,0.35);
   border-radius: 10px;
   padding: 10px;
-  margin-bottom: 10px;
+  flex-shrink: 0;
 }
 .flash-bounty-card.flash-done {
   border-color: rgba(255,180,0,0.7);
@@ -2708,7 +2726,7 @@ button.disabled { opacity: 0.38 !important; cursor: not-allowed !important; }
 /* ── Stamina overlay (fishing scene) ── */
 .stamina-overlay {
   position: absolute;
-  top: 10px;
+  top: calc(var(--top-bar-h) + 10px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 30;
@@ -2819,7 +2837,9 @@ button.disabled { opacity: 0.38 !important; cursor: not-allowed !important; }
   align-items: center;
   gap: 5px;
   padding: 0 8px;
-  flex-shrink: 0;
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
 }
 .env-chip {
   font-size: 11px;
@@ -2830,6 +2850,7 @@ button.disabled { opacity: 0.38 !important; cursor: not-allowed !important; }
   padding: 2px 7px;
   white-space: nowrap;
   line-height: 1.4;
+  flex-shrink: 0;
 }
 .env-clock {
   font-size: 11px;
@@ -2837,6 +2858,7 @@ button.disabled { opacity: 0.38 !important; cursor: not-allowed !important; }
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.5px;
   padding: 0 4px;
+  flex-shrink: 0;
 }
 
 /* ── NPC SVG characters ── */
