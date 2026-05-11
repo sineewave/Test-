@@ -208,11 +208,18 @@ const GENE_DEFS = {
   },
 };
 
+// ── 游戏时钟 ─────────────────────────────────────────────────
+// 1 real second = 12 game seconds → 1 game day ≈ 2 real hours
+const GAME_SPEED = 12;
+function _getGameMs() { return Date.now() * GAME_SPEED; }
+function getGameHour()   { return Math.floor(_getGameMs() / 3600000) % 24; }
+function getGameMinute() { return Math.floor(_getGameMs() / 60000) % 60; }
+
 function getCurrentSeason() {
-  const m = new Date().getMonth(); // 0=Jan
-  if(m>=2&&m<=4) return 'spring';
-  if(m>=5&&m<=7) return 'summer';
-  if(m>=8&&m<=10) return 'autumn';
+  const d = Math.floor(_getGameMs() / 86400000) % 365;
+  if(d < 91)  return 'spring';
+  if(d < 182) return 'summer';
+  if(d < 273) return 'autumn';
   return 'winter';
 }
 const SEASON_CONFIG = {
@@ -224,11 +231,11 @@ const SEASON_CONFIG = {
 
 // ── 时段系统 ─────────────────────────────────────────────────
 function getCurrentTimeOfDay() {
-  const h = new Date().getHours();
+  const h = getGameHour();
   if(h>=5  && h<11)  return 'morning';
   if(h>=11 && h<17)  return 'noon';
   if(h>=17 && h<21)  return 'evening';
-  return 'night'; // 21:00 – 4:59
+  return 'night';
 }
 const TIME_CONFIG = {
   morning: { name:'清晨', icon:'🌅', overlay:'rgba(255,200,80,0.07)',  starsAlpha:0,    staminaDrain:1.0, ambientTop:'rgba(255,180,60,0.12)' },
@@ -591,7 +598,7 @@ const WEATHER_TYPES = {
 };
 const WEATHER_SEQ = ['sunny','sunny','sunny','cloudy','cloudy','rainy','rainy','storm','night','night','fog'];
 function getCurrentWeather() {
-  const h=Math.floor(Date.now()/7200000); // changes every 2 hours
+  const h=Math.floor(_getGameMs()/7200000); // changes every 2 game hours
   return WEATHER_SEQ[h%WEATHER_SEQ.length];
 }
 
@@ -636,6 +643,7 @@ const ZONE_MAP_POS = {
    SHOP ITEMS  (商场)
    ============================================ */
 const SHOP_ITEMS = [
+  { id:'brine_shrimp',name:'丰年虾',   icon:'🦐', desc:'繁育室鱼苗饲料：每喂5次鱼苗长成幼鱼',           price:20, maxOwn:99 },
   { id:'fish_food',   name:'基础鱼粮', icon:'🍖', desc:'消耗品：投喂鱼只增加亲昵度，亲昵满的鱼不再逃跑', price:15, maxOwn:99 },
   { id:'tank_light',  name:'鱼缸灯',   icon:'💡', desc:'鱼缸容量+2（上限3个，共+6）',         price:200, maxOwn:3 },
   { id:'lucky_bait',  name:'幸运鱼饵', icon:'🪱', desc:'捕捞场鱼出现更频繁（上限3个）',       price:120, maxOwn:3 },
@@ -843,13 +851,13 @@ function _hexDarken(hex, amt) {
   const [h,s,l]=_hexToHsl(hex);
   return _hslToRgbStr(h, Math.min(100,s+5), Math.max(4,l-amt*0.55));
 }
-// Radial gradient: vivid highlight → base → rich shadow, all fully saturated
+// Gentle radial gradient: subtle highlight → base color → mild shadow
 function _bodyGrad(ctx, hex, cx, cy, rx, ry) {
   const [h,s,l]=_hexToHsl(hex);
-  const gr=ctx.createRadialGradient(cx-rx*0.28, cy-ry*0.32, ry*0.05, cx, cy, Math.max(rx,ry)*0.95);
-  gr.addColorStop(0,   _hslToRgbStr(h, Math.min(100,s+14), Math.min(96,l+38)));
-  gr.addColorStop(0.42, hex);
-  gr.addColorStop(1,   _hslToRgbStr(h, Math.min(100,s+8),  Math.max(4,l-30)));
+  const gr=ctx.createRadialGradient(cx-rx*0.22, cy-ry*0.26, ry*0.08, cx, cy, Math.max(rx,ry)*1.05);
+  gr.addColorStop(0,    _hslToRgbStr(h, Math.min(100,s+6),  Math.min(88,l+16)));
+  gr.addColorStop(0.55, hex);
+  gr.addColorStop(1,    _hslToRgbStr(h, Math.min(100,s+8),  Math.max(10,l-10)));
   return gr;
 }
 
@@ -872,7 +880,7 @@ function _shapeRound(ctx, def, w, h, fish) {
   ctx.beginPath(); ctx.ellipse(bw*0.04, wy, bw/2, bh/2, 0, 0, Math.PI*2);
   ctx.fillStyle=_bodyGrad(ctx,def.body,bw*0.04,wy,bw/2,bh/2); ctx.fill();
   ctx.beginPath(); ctx.ellipse(0, wy-bh*0.1, bw*0.15, bh*0.1, -0.4, 0, Math.PI*2);
-  ctx.fillStyle='rgba(255,255,255,0.42)'; ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,0.12)'; ctx.fill();
   // 三叶飘尾
   const tw=fish.wobble*9; ctx.fillStyle=def.fin;
   [[bh*0.5,bh*0.65],[0,0],[-bh*0.5,-bh*0.65]].forEach(([ya,yb])=>{
@@ -896,7 +904,7 @@ function _shapeOval(ctx, def, w, h, fish) {
   ctx.beginPath(); ctx.ellipse(0, wy, bw/2, bh/2, 0, 0, Math.PI*2);
   ctx.fillStyle=_bodyGrad(ctx,def.body,0,wy,bw/2,bh/2); ctx.fill();
   ctx.beginPath(); ctx.ellipse(-bw*0.06, wy-bh*0.1, bw*0.16, bh*0.11, -0.4, 0, Math.PI*2);
-  ctx.fillStyle='rgba(255,255,255,0.40)'; ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,0.10)'; ctx.fill();
   const tw=fish.wobble*6; ctx.fillStyle=def.fin; ctx.globalAlpha=0.85;
   ctx.beginPath(); ctx.moveTo(-bw/2, wy);
   ctx.bezierCurveTo(-bw*0.72, tw-bh*0.5, -bw*1.04, tw-bh*0.5, -bw*0.97, tw);
@@ -943,7 +951,7 @@ function _shapeTall(ctx, def, w, h, fish) {
   ctx.bezierCurveTo(bw*0.05, wy+bh/2, bw/2, wy+bh*0.42, bw/2, wy);
   ctx.fillStyle=_bodyGrad(ctx,def.body,0,wy,bw/2,bh/2); ctx.fill();
   ctx.beginPath(); ctx.ellipse(bw*0.06, wy-bh*0.14, bw*0.12, bh*0.17, 0.3, 0, Math.PI*2);
-  ctx.fillStyle='rgba(255,255,255,0.38)'; ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,0.10)'; ctx.fill();
   // 尾巴
   const tw=fish.wobble*5; ctx.fillStyle=def.fin; ctx.globalAlpha=0.8;
   ctx.beginPath(); ctx.moveTo(-bw/2, wy);
@@ -974,7 +982,7 @@ function _shapeDisc(ctx, def, w, h, fish) {
     ctx.strokeStyle=def.fin; ctx.lineWidth=2; ctx.globalAlpha=0.22; ctx.stroke();
   } ctx.globalAlpha=1;
   ctx.beginPath(); ctx.arc(-r*0.2, wy-r*0.25, r*0.22, 0, Math.PI*2);
-  ctx.fillStyle='rgba(255,255,255,0.42)'; ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,0.12)'; ctx.fill();
   // 尾
   const tw=fish.wobble*4; ctx.fillStyle=def.fin; ctx.globalAlpha=0.8;
   ctx.beginPath(); ctx.moveTo(-r*0.86, wy-r*0.24);
@@ -999,7 +1007,7 @@ function _shapeBetta(ctx, def, w, h, fish) {
   ctx.beginPath(); ctx.ellipse(bw*0.04, wy, bw/2, bh/2, 0, 0, Math.PI*2);
   ctx.fillStyle=_bodyGrad(ctx,def.body,0,wy,bw/2,bh/2); ctx.fill();
   ctx.beginPath(); ctx.ellipse(0, wy-bh*0.1, bw*0.14, bh*0.1, -0.3, 0, Math.PI*2);
-  ctx.fillStyle='rgba(255,255,255,0.42)'; ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,0.12)'; ctx.fill();
   // 长尾彩带射线
   for (let ray=-3; ray<=3; ray++) {
     const spread=ray*bh*0.24, tw=fish.wobble*11;
@@ -1029,7 +1037,7 @@ function _shapeButterfly(ctx, def, w, h, fish) {
   ctx.beginPath(); ctx.ellipse(-bw*0.22, wy, bw*0.055, bh*0.44, 0, 0, Math.PI*2);
   ctx.fillStyle=def.fin; ctx.globalAlpha=0.38; ctx.fill(); ctx.globalAlpha=1;
   ctx.beginPath(); ctx.ellipse(-bw*0.06, wy-bh*0.12, bw*0.14, bh*0.1, -0.3, 0, Math.PI*2);
-  ctx.fillStyle='rgba(255,255,255,0.42)'; ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,0.12)'; ctx.fill();
   const tw=fish.wobble*5; ctx.fillStyle=def.fin; ctx.globalAlpha=0.78;
   ctx.beginPath(); ctx.moveTo(-bw/2, wy-bh*0.1);
   ctx.bezierCurveTo(-bw*0.82, tw-bh*0.42, -bw*1.02, tw, -bw*0.97, tw);
@@ -1058,7 +1066,7 @@ function _shapeKoi(ctx, def, w, h, fish) {
     ctx.fillStyle=def.fin; ctx.globalAlpha=0.48; ctx.fill(); ctx.globalAlpha=1;
   });
   ctx.beginPath(); ctx.ellipse(bw*0.1, wy-bh*0.12, bw*0.2, bh*0.13, -0.2, 0, Math.PI*2);
-  ctx.fillStyle='rgba(255,255,255,0.2)'; ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,0.08)'; ctx.fill();
   // 尾（分叉）
   const tw=fish.wobble*8; ctx.fillStyle=def.fin; ctx.globalAlpha=0.8;
   [[-1],[1]].forEach(([s])=>{
@@ -1173,7 +1181,7 @@ function _shapeParrot(ctx, def, w, h, fish) {
   ctx.beginPath(); ctx.ellipse(bw*0.02, wy, bw/2, bh/2, 0, 0, Math.PI*2);
   ctx.fillStyle=_bodyGrad(ctx,def.body,bw*0.02,wy,bw/2,bh/2); ctx.fill();
   ctx.beginPath(); ctx.ellipse(-bw*0.06, wy-bh*0.12, bw*0.16, bh*0.12, -0.3, 0, Math.PI*2);
-  ctx.fillStyle='rgba(255,255,255,0.40)'; ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,0.10)'; ctx.fill();
   // 小嘴（血鹦鹉特征）
   ctx.beginPath();
   ctx.moveTo(bw/2, wy);
@@ -1246,7 +1254,7 @@ function _shapeMola(ctx, def, w, h, fish) {
   ctx.fillStyle=_bodyGrad(ctx,def.body,0,wy,r,r); ctx.fill();
   // 光泽
   ctx.beginPath(); ctx.arc(-r*0.22, wy-r*0.28, r*0.25, 0, Math.PI*2);
-  ctx.fillStyle='rgba(255,255,255,0.38)'; ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,0.10)'; ctx.fill();
   // 皮肤纹理（弧线）
   for (let i=1; i<=4; i++) {
     ctx.beginPath();
@@ -1490,7 +1498,7 @@ const SaveSystem = {
         collection:   gs.collection, achievements: gs.achievements,
         stats:        gs.stats, coins: gs.coins,
         dailyIncome:  gs.dailyIncome, dailyDate: gs.dailyDate,
-        breedRoom: { fishA: gs.breedRoom?.fishA||null, fishB: gs.breedRoom?.fishB||null, eggs: gs.breedRoom?.eggs||[], lastEggTime: gs.breedRoom?.lastEggTime||0, since: gs.breedRoom?.since||0 },
+        breedRoom: { fishA: gs.breedRoom?.fishA||null, fishB: gs.breedRoom?.fishB||null, eggs: gs.breedRoom?.eggs||[], fry: gs.breedRoom?.fry||[], lastEggTime: gs.breedRoom?.lastEggTime||0, since: gs.breedRoom?.since||0 },
         score:        gs.score, currentZone: gs.currentZone,
         inventory:    gs.inventory, bounties: gs.bounties, aquaStock: gs.aquaStock,
         unlockedZones:gs.unlockedZones,
@@ -1827,6 +1835,7 @@ class BreedingScene {
     this._drawBg(ctx, W, H);
     this._drawPlants(ctx, W, H);
     this._drawEggs(ctx, W, H, br.eggs||[]);
+    this._drawFry(ctx, W, H, br.fry||[]);
     if(this._fishA) drawFish(ctx, this._fishA, dt);
     if(this._fishB) drawFish(ctx, this._fishB, dt);
     this._drawParticles(ctx);
@@ -1957,6 +1966,46 @@ class BreedingScene {
       ctx.save(); ctx.globalAlpha=0.55;
       ctx.fillStyle='#7dd8ff'; ctx.font='8px sans-serif'; ctx.textAlign='center';
       ctx.fillText(remMin>0?`${remMin}m`:'即将孵化', ea.x, ea.y+16);
+      ctx.restore();
+    });
+  }
+
+  _drawFry(ctx, W, H, fry) {
+    if(!fry.length) return;
+    const t = this.t;
+    fry.forEach((f, i) => {
+      const progress = Math.min((f.fedCount||0) / 5, 1);
+      // Fry gather near the bottom center
+      const total = fry.length;
+      const spacing = Math.min(40, (W*0.5) / Math.max(total,1));
+      const bx = W*0.5 + (i - (total-1)/2) * spacing;
+      const by = H*0.82 + Math.sin(t*1.1 + i*0.8) * 4;
+      const sz = 4 + progress * 7; // grows from 4px to 11px
+      const gray = Math.floor(130 + progress * 55); // dark gray → light gray
+      const bodyCol = `rgb(${gray},${Math.min(255,gray+15)},${gray+5})`;
+      const finCol  = `rgba(${gray-30},${gray-20},${gray-20},0.7)`;
+      ctx.save();
+      ctx.globalAlpha = 0.88;
+      // Tail fin
+      ctx.beginPath();
+      ctx.moveTo(bx - sz, by);
+      ctx.bezierCurveTo(bx-sz*1.6, by-sz*0.5, bx-sz*1.8, by, bx-sz*1.6, by+sz*0.5);
+      ctx.fillStyle = finCol; ctx.fill();
+      // Body
+      ctx.beginPath(); ctx.ellipse(bx, by, sz, sz*0.52, 0, 0, Math.PI*2);
+      ctx.fillStyle = bodyCol; ctx.fill();
+      // Eye (appears when grown a bit)
+      if(sz > 5){
+        ctx.beginPath(); ctx.arc(bx + sz*0.5, by - sz*0.08, 1.4, 0, Math.PI*2);
+        ctx.fillStyle = '#222'; ctx.fill();
+      }
+      // Feeding progress dots
+      ctx.globalAlpha = 0.8;
+      for(let j=0; j<5; j++){
+        ctx.beginPath(); ctx.arc(bx + (j-2)*4, by - sz - 6, 1.8, 0, Math.PI*2);
+        ctx.fillStyle = j < (f.fedCount||0) ? '#ffd43b' : 'rgba(255,255,255,0.18)';
+        ctx.fill();
+      }
       ctx.restore();
     });
   }
@@ -2795,10 +2844,10 @@ class FishingScene {
 
   _drawWeatherBadge(ctx, W) {
     const wk=getCurrentWeather(), wt=WEATHER_TYPES[wk];
-    // Time until next 2-hour slot
-    const msLeft=7200000-(Date.now()%7200000);
-    const mLeft=Math.floor(msLeft/60000), sLeft=Math.floor((msLeft%60000)/1000);
-    const timeStr=`${mLeft}:${String(sLeft).padStart(2,'0')}`;
+    // Time until next weather change (2 game hours = 10 real minutes)
+    const realMsLeft=(7200000-(_getGameMs()%7200000))/GAME_SPEED;
+    const mLeft=Math.floor(realMsLeft/60000), sLeft=Math.floor((realMsLeft%60000)/1000);
+    const timeStr=`${String(mLeft).padStart(2,'0')}:${String(sLeft).padStart(2,'0')}`;
     // Rare mult hint
     const rm=wt.rareMult, line2=rm>1?`稀有鱼 ×${rm.toFixed(1)} ↑`:rm<1?`稀有鱼 ×${rm.toFixed(1)} ↓`:'';
     const badgeW=108, badgeH=line2?46:28, badgeX=W-badgeW-8, badgeY=8;
@@ -2828,9 +2877,10 @@ class GameState {
     this.tankFish=[]; this.basket=[]; this.collection={}; this.achievements={};
     this.stats={ caught:0, bred:0, released:0 };
     this.coins=0; this.pearls=0; this.dailyIncome=0; this.dailyDate=new Date().toDateString();
-    this.breedRoom={ fishA:null, fishB:null, eggs:[], lastEggTime:0, since:0 };
+    this.breedRoom={ fishA:null, fishB:null, eggs:[], fry:[], lastEggTime:0, since:0 };
     // fishA/fishB: serialized fish data { type, genes, colorVariant, gender, generation, birthScale, age, level, xp, parentA, parentB }
     // eggs: [{ genes, offType, laidAt, hatchAt, gen }]
+    // fry: [{ type, genes, colorVariant, gender, gen, fedCount, isMutation, parentA, parentB }]
     this.score=0; this.currentZone='river';
     this.inventory={};
     this.bounties=null; this.aquaStock=null;
@@ -3067,9 +3117,27 @@ const UIManager = {
           html+=`<div class="brs-egg-row">卵 ${i+1}：${rem>0?`约${rem}分钟后孵化`:'即将孵化！'}</div>`;
         });
         html+='</div>';
-      } else {
+      } else if(!(br.fry&&br.fry.length)){
         const waitMin=Math.max(0,10-Math.floor((Date.now()-(br.lastEggTime||br.since||Date.now()))/60000));
         html+=`<div class="brs-hint">水草上还没有鱼卵...${waitMin>0?`预计${waitMin}分钟后可能出现`:''}</div>`;
+      }
+      // Fry section
+      if(br.fry&&br.fry.length){
+        const hasBrine=(gs.inventory?.brine_shrimp||0)>0;
+        html+=`<div class="brs-fry-section"><div class="brs-fry-header">🐟 鱼苗 ×${br.fry.length}　<small style="color:var(--text-dim)">丰年虾×${gs.inventory?.brine_shrimp||0}</small></div>`;
+        br.fry.forEach((fry,i)=>{
+          const def=FISH_TYPES[fry.type];
+          const pct=Math.min((fry.fedCount||0)/5*100,100);
+          const pctLabel=`${fry.fedCount||0}/5`;
+          html+=`<div class="brs-fry-row">
+            <span class="brs-fry-icon">🐟</span>
+            <span class="brs-fry-name">${def?.name||'?'}</span>
+            <div class="brs-fry-bar"><div class="progress-bar" style="width:52px"><div class="progress-fill" style="width:${pct}%"></div></div><span class="brs-fry-cnt">${pctLabel}</span></div>
+            <button class="btn-tiny${hasBrine?'':' disabled'}" ${hasBrine?`onclick="Game.feedFry(${i})"`:'disabled'}>🦐喂</button>
+          </div>`;
+        });
+        if(!hasBrine) html+=`<div style="font-size:10px;color:#f5a623;margin-top:2px">⚠ 丰年虾不足，请在商店购买</div>`;
+        html+='</div>';
       }
       html+=`<button class="btn-breed" onclick="Game.switchScene('breed')">进入繁育室 🔍</button>`;
       html+='</div>';
@@ -3332,8 +3400,7 @@ const UIManager = {
     const season=getCurrentSeason(), sc=SEASON_CONFIG[season];
     const weather=getCurrentWeather(), wt=WEATHER_TYPES[weather];
     const tod=getCurrentTimeOfDay(), tc=TIME_CONFIG[tod];
-    const now=new Date();
-    const hh=String(now.getHours()).padStart(2,'0'), mm=String(now.getMinutes()).padStart(2,'0');
+    const hh=String(getGameHour()).padStart(2,'0'), mm=String(getGameMinute()).padStart(2,'0');
     const se=document.getElementById('env-season');
     const we=document.getElementById('env-weather');
     const te=document.getElementById('env-time');
@@ -3809,6 +3876,7 @@ const Game = {
     this.state.dailyDate   = d.dailyDate||new Date().toDateString();
     if(d.breedRoom) {
       this.state.breedRoom = d.breedRoom;
+      if(!this.state.breedRoom.fry) this.state.breedRoom.fry = [];
     } else if(d.breedQueue && d.breedQueue.length) {
       // Migrate old saves: convert first breedQueue entry to breedRoom
       const b = d.breedQueue[0];
@@ -4346,10 +4414,45 @@ const Game = {
     f.x=120+Math.random()*480; f.baseY=100+Math.random()*220; f.y=f.baseY;
     this.state.tankFish.push(f);
     if(which==='a') br.fishA=null; else br.fishB=null;
-    // Eggs persist and keep hatching after fish is removed
     this.notify(`${FISH_TYPES[data.type]?.name} 已放回鱼缸`, 'info');
     UIManager.updateHUD();
     if(this.scene==='breed') UIManager.refresh('breed');
+  },
+
+  feedFry(idx){
+    const br = this.state.breedRoom;
+    if(!br || !br.fry) return;
+    const fry = br.fry[idx];
+    if(!fry){ this.notify('找不到这条鱼苗','warning'); return; }
+    const inv = this.state.inventory;
+    if(!(inv.brine_shrimp > 0)){ this.notify('🦐 没有丰年虾！在商店购买（20金币/份）', 'warning'); return; }
+    inv.brine_shrimp--;
+    fry.fedCount = (fry.fedCount||0) + 1;
+    if(fry.fedCount >= 5){
+      if(this.state.basket.length >= 8){
+        fry.fedCount = 4; // revert last feed, basket full
+        this.notify('🧺 鱼篮已满！请先腾出空间', 'warning');
+        UIManager.refresh('breed'); return;
+      }
+      const baby = new Fish(fry.type, 'basket'); baby.age = 0;
+      baby.genes = fry.genes; baby.colorVariant = fry.colorVariant;
+      baby.gender = fry.gender; baby.generation = fry.gen;
+      baby.parentA = fry.parentA||null; baby.parentB = fry.parentB||null;
+      this.state.basket.push(baby);
+      br.fry.splice(idx, 1);
+      this.state.addCollection(fry.type, baby.colorVariant);
+      this.state.stats.bred++;
+      const unlocked = this.state.checkAchievements();
+      AudioManager.sfxBreed && AudioManager.sfxBreed();
+      const def = FISH_TYPES[fry.type];
+      if(fry.isMutation) setTimeout(()=>this.showRareCatch(baby,'🧬 基因突变！'),200);
+      else this.notify(`✨ ${def?.name} 长大成幼鱼了！已移入鱼篮`, 'achievement');
+      unlocked.forEach((a,i)=>setTimeout(()=>this.notify(`🏆 成就：${a}`,'achievement'),500+i*400));
+    } else {
+      this.notify(`🦐 喂食了！还需 ${5-fry.fedCount} 次`, 'info');
+    }
+    UIManager.refresh('breed');
+    UIManager.updateHUD();
   },
 
   _checkBreedRoom(){
@@ -4397,42 +4500,30 @@ const Game = {
     // Hatch check — runs regardless of whether fish are still present
     const hatched = br.eggs.filter(e => !e.hatched && now >= e.hatchAt);
     for(const egg of hatched){
-      if(this.state.basket.length >= 8){
-        // Basket full — pause this egg rather than silently dropping it
-        if(!egg._basketFullNotified){
-          egg._basketFullNotified=true;
-          this.notify('🧺 鱼篮已满！请先腾出空间，鱼卵暂停孵化', 'warning');
-        }
-        // Delay hatch by 5 minutes to give player time
-        egg.hatchAt = now + 5*60*1000;
-        continue;
-      }
       egg.hatched = true;
-      if(true){
-        const baby = new Fish(egg.offType, 'basket'); baby.age=0;
-        baby.genes = egg.genes;
-        baby.colorVariant = genesToVariant(baby.genes);
-        baby.gender = Math.random()<0.5?'M':'F';
-        if(br.fishA) baby.parentA = { type:br.fishA.type, name:FISH_TYPES[br.fishA.type]?.name||'?', gender:br.fishA.gender, colorVariant:br.fishA.colorVariant, genes:br.fishA.genes };
-        if(br.fishB) baby.parentB = { type:br.fishB.type, name:FISH_TYPES[br.fishB.type]?.name||'?', gender:br.fishB.gender, colorVariant:br.fishB.colorVariant, genes:br.fishB.genes };
-        baby.generation = egg.gen;
-        this.state.basket.push(baby);
-        this.state.addCollection(egg.offType, baby.colorVariant);
-        this.state.stats.bred++;
-        const unlocked=this.state.checkAchievements();
-        AudioManager.sfxBreed && AudioManager.sfxBreed();
-        const hatchMsg = egg.isMutation
-          ? `🌟 基因突变！意外孵化了 ${FISH_TYPES[egg.offType]?.name}！`
-          : `🐣 ${FISH_TYPES[egg.offType]?.name} 孵化了！`;
-        const hatchRare=baby.def.rarity==='rare'||baby.def.rarity==='legendary'||egg.isMutation;
-        if(hatchRare) setTimeout(()=>this.showRareCatch(baby, egg.isMutation?'🧬 基因突变！':null),200);
-        else this.notify(hatchMsg, 'achievement');
-        unlocked.forEach((a,i)=>setTimeout(()=>this.notify(`🏆 成就：${a}`,'achievement'),500+i*400));
-        // Spawn hatch particles in breeding scene
-        if(this.scene==='breed' && this.breeding) {
-          const ea = this.breeding._eggAnim[br.eggs.indexOf(egg)];
-          if(ea) this.breeding.spawnHatchParticles(ea.x, ea.y);
-        }
+      // Eggs hatch into fry, not directly into the basket
+      if(!br.fry) br.fry = [];
+      const fry = {
+        type: egg.offType,
+        genes: egg.genes,
+        colorVariant: genesToVariant(egg.genes),
+        gender: Math.random()<0.5?'M':'F',
+        gen: egg.gen,
+        fedCount: 0,
+        isMutation: egg.isMutation,
+        parentA: br.fishA ? { type:br.fishA.type, name:FISH_TYPES[br.fishA.type]?.name||'?', gender:br.fishA.gender, colorVariant:br.fishA.colorVariant, genes:br.fishA.genes } : null,
+        parentB: br.fishB ? { type:br.fishB.type, name:FISH_TYPES[br.fishB.type]?.name||'?', gender:br.fishB.gender, colorVariant:br.fishB.colorVariant, genes:br.fishB.genes } : null,
+      };
+      br.fry.push(fry);
+      AudioManager.sfxBreed && AudioManager.sfxBreed();
+      const hatchMsg = egg.isMutation
+        ? `🌟 基因突变！孵出了 ${FISH_TYPES[egg.offType]?.name} 鱼苗！喂丰年虾帮它长大`
+        : `🐣 ${FISH_TYPES[egg.offType]?.name} 孵化为鱼苗！在繁育室用丰年虾喂养`;
+      this.notify(hatchMsg, 'achievement');
+      // Spawn hatch particles in breeding scene
+      if(this.scene==='breed' && this.breeding) {
+        const ea = this.breeding._eggAnim[br.eggs.indexOf(egg)];
+        if(ea) this.breeding.spawnHatchParticles(ea.x, ea.y);
       }
     }
     br.eggs = br.eggs.filter(e => !e.hatched);

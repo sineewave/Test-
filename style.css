@@ -2465,6 +2465,31 @@ button.disabled { opacity: 0.38 !important; cursor: not-allowed !important; }
   text-align: center;
   padding: 6px 0;
 }
+.brs-fry-section {
+  background: rgba(255,220,100,0.07);
+  border: 1px solid rgba(255,220,100,0.22);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-top: 6px;
+}
+.brs-fry-header {
+  font-size: 12px;
+  font-weight: 600;
+  color: #ffd43b;
+  margin-bottom: 6px;
+}
+.brs-fry-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+}
+.brs-fry-row:last-of-type { border-bottom: none; }
+.brs-fry-icon { font-size: 14px; }
+.brs-fry-name { flex: 1; font-size: 11px; }
+.brs-fry-bar { display: flex; align-items: center; gap: 4px; }
+.brs-fry-cnt { font-size: 10px; color: var(--text-dim); white-space: nowrap; }
 
 /* ── Fish Detail Modal ── */
 #fish-detail-overlay {
