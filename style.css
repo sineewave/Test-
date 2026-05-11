@@ -1395,43 +1395,89 @@ body.obs-mode .stamina-overlay { top: 10px; }
 @keyframes waveShift { from { transform: translateX(0); } to { transform: translateX(-40px); } }
 .map-waves { animation: waveShift 6s linear infinite; }
 
-/* Location pins */
+/* Map SVG cloud drift animations */
+@keyframes cloudDrift1 {
+  0%   { transform: translateX(0px); }
+  50%  { transform: translateX(-60px); }
+  100% { transform: translateX(0px); }
+}
+@keyframes cloudDrift2 {
+  0%   { transform: translateX(0px); }
+  40%  { transform: translateX(50px); }
+  100% { transform: translateX(0px); }
+}
+/* Sailing boat: drift right then wrap */
+@keyframes boatSail {
+  0%   { transform: translateX(-200px); }
+  100% { transform: translateX(600px); }
+}
+/* Lighthouse beam glow pulse */
+@keyframes lighthouseBeam {
+  0%, 100% { opacity: 0; transform: scale(1); }
+  50%       { opacity: 1; transform: scale(2.4); }
+}
+.lighthouse-glow { transform-origin: 32.5px 246px; fill: rgba(255,220,80,0.32); }
+
+/* Location pins — card style */
 .map-pin {
   position: absolute;
   transform: translate(-50%, -50%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   cursor: pointer;
-  transition: transform 0.2s ease;
-  filter: drop-shadow(0 4px 8px rgba(0,0,0,0.5));
+  transition: transform 0.18s ease, filter 0.18s ease;
+  filter: drop-shadow(0 6px 14px rgba(0,0,0,0.55));
+  z-index: 5;
 }
-.map-pin:hover { transform: translate(-50%, -50%) scale(1.12) translateY(-3px); }
-.map-pin:active { transform: translate(-50%, -50%) scale(0.97); }
+.map-pin:hover  { transform: translate(-50%, -50%) scale(1.13) translateY(-4px); filter: drop-shadow(0 10px 20px rgba(0,0,0,0.65)); }
+.map-pin:active { transform: translate(-50%, -50%) scale(0.96); }
 
-.pin-bldg {
-  font-size: 30px;
-  line-height: 1;
-  filter: drop-shadow(0 2px 6px rgba(0,0,0,0.6));
+/* Pulsing ring behind the icon circle */
+@keyframes pinPulse {
+  0%, 100% { transform: scale(1);   opacity: 0.55; }
+  50%       { transform: scale(1.55); opacity: 0; }
+}
+.pin-ring {
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 48px; height: 48px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%) scale(1);
+  border: 2px solid currentColor;
+  animation: pinPulse 2.4s ease-out infinite;
+  pointer-events: none;
 }
 
+/* Icon circle */
+.pin-icon {
+  width: 48px; height: 48px;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  position: relative;
+  border: 2px solid rgba(255,255,255,0.25);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.2);
+}
+.pin-icon svg { width: 26px; height: 26px; display: block; }
+
+/* Labels */
 .pin-name {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   color: #fff;
-  text-shadow: 0 1px 4px rgba(0,0,0,0.9), 0 0 8px rgba(0,0,0,0.5);
+  text-shadow: 0 1px 4px rgba(0,0,0,0.95);
   white-space: nowrap;
-  background: rgba(0,0,0,0.48);
+  background: rgba(0,0,0,0.52);
   padding: 2px 8px;
   border-radius: 8px;
-  border: 1px solid rgba(255,255,255,0.12);
+  border: 1px solid rgba(255,255,255,0.14);
+  backdrop-filter: blur(4px);
 }
-
 .pin-sub {
   font-size: 9px;
-  color: rgba(200,230,255,0.75);
-  text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+  color: rgba(200,230,255,0.78);
+  text-shadow: 0 1px 3px rgba(0,0,0,0.9);
   white-space: nowrap;
 }
 

@@ -307,45 +307,132 @@
           <!-- Harbor district -->
           <rect x="280" y="304" width="50" height="28" rx="3" fill="#3a4a30" opacity="0.18"/>
 
+          <!-- ── Animated clouds ── -->
+          <g class="map-cloud" style="animation:cloudDrift1 28s linear infinite">
+            <ellipse cx="440" cy="52" rx="34" ry="14" fill="rgba(255,255,255,0.07)"/>
+            <ellipse cx="460" cy="46" rx="22" ry="11" fill="rgba(255,255,255,0.06)"/>
+            <ellipse cx="420" cy="50" rx="18" ry="9"  fill="rgba(255,255,255,0.05)"/>
+          </g>
+          <g class="map-cloud" style="animation:cloudDrift2 38s linear infinite">
+            <ellipse cx="560" cy="80" rx="28" ry="11" fill="rgba(255,255,255,0.055)"/>
+            <ellipse cx="578" cy="74" rx="18" ry="9"  fill="rgba(255,255,255,0.045)"/>
+          </g>
+
+          <!-- ── Animated sailing boat ── -->
+          <g class="map-boat" transform="translate(150,318)" style="animation:boatSail 22s linear infinite">
+            <!-- Hull -->
+            <path d="M-18,4 Q0,10 18,4 L14,-2 L-14,-2 Z" fill="#c87040" opacity="0.82"/>
+            <!-- Mast -->
+            <line x1="0" y1="-2" x2="0" y2="-20" stroke="#8a5828" stroke-width="1.5" opacity="0.78"/>
+            <!-- Sail -->
+            <path d="M1,-19 L1,-4 L14,-8 Z" fill="rgba(240,235,215,0.75)" stroke="rgba(200,190,160,0.4)" stroke-width="0.5"/>
+            <path d="M-1,-19 L-1,-4 L-12,-8 Z" fill="rgba(240,235,215,0.55)" stroke="rgba(200,190,160,0.3)" stroke-width="0.5"/>
+            <!-- Wake lines -->
+            <path d="M18,6 Q28,4 38,6" stroke="rgba(180,230,255,0.28)" stroke-width="1.2" fill="none"/>
+            <path d="M18,9 Q30,7 42,9" stroke="rgba(180,230,255,0.18)" stroke-width="1" fill="none"/>
+          </g>
+
+          <!-- ── Lighthouse glow ── -->
+          <circle cx="32.5" cy="246" r="8" fill="rgba(255,220,80,0)" class="lighthouse-glow" style="animation:lighthouseBeam 3s ease-in-out infinite"/>
+
           <!-- ── Nautical labels ── -->
-          <text x="620" y="375" fill="rgba(140,210,255,0.22)" font-size="11" text-anchor="middle" font-style="italic" letter-spacing="2">深  海</text>
-          <text x="640" y="395" fill="rgba(140,210,255,0.14)" font-size="9"  text-anchor="middle" font-style="italic">～ ～ ～</text>
-          <text x="38"  cy="398" fill="rgba(140,210,255,0.18)" font-size="9" text-anchor="middle">～</text>
+          <text x="600" y="378" fill="rgba(140,210,255,0.22)" font-size="11" text-anchor="middle" font-style="italic" letter-spacing="3">深    海</text>
+          <text x="38"  y="400" fill="rgba(140,210,255,0.18)" font-size="9" text-anchor="middle">～ ～</text>
 
           <!-- ── Compass rose ── -->
-          <g transform="translate(656,386)" opacity="0.45">
-            <circle r="15" fill="rgba(255,255,255,0.04)" stroke="rgba(200,220,240,0.35)" stroke-width="1.2"/>
-            <polygon points="0,-13 3,-5 0,-7 -3,-5" fill="rgba(255,80,80,0.88)"/>
-            <polygon points="0,13 3,5 0,7 -3,5"   fill="rgba(220,230,240,0.72)"/>
-            <polygon points="-13,0 -5,-3 -7,0 -5,3" fill="rgba(220,230,240,0.72)"/>
-            <polygon points="13,0 5,-3 7,0 5,3"    fill="rgba(220,230,240,0.72)"/>
-            <text x="0" y="-18" text-anchor="middle" fill="rgba(220,230,240,0.72)" font-size="8" font-weight="600">N</text>
+          <g transform="translate(656,386)" opacity="0.55">
+            <circle r="16" fill="rgba(0,20,40,0.35)" stroke="rgba(160,210,240,0.45)" stroke-width="1.2"/>
+            <polygon points="0,-13 3,-5 0,-7 -3,-5" fill="rgba(255,90,90,0.92)"/>
+            <polygon points="0,13 3,5 0,7 -3,5"   fill="rgba(220,235,250,0.80)"/>
+            <polygon points="-13,0 -5,-3 -7,0 -5,3" fill="rgba(220,235,250,0.75)"/>
+            <polygon points="13,0 5,-3 7,0 5,3"    fill="rgba(220,235,250,0.75)"/>
+            <text x="0" y="-19" text-anchor="middle" fill="rgba(220,235,250,0.80)" font-size="8" font-weight="700">N</text>
           </g>
         </svg>
 
         <!-- Location pins -->
+        <!-- 我的家 — warm amber -->
         <div class="map-pin" onclick="Game.switchScene('tank')" style="left:14%;top:25%">
-          <div class="pin-bldg">🏠</div>
+          <div style="position:relative;width:48px;height:48px">
+            <div class="pin-ring" style="color:#f5a623"></div>
+            <div class="pin-icon" style="background:linear-gradient(145deg,#f5a623,#c76b18)">
+              <svg viewBox="0 0 26 26" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M13 4L2 13h3v9h6v-6h4v6h6v-9h3L13 4z" fill="rgba(255,255,255,0.92)" stroke="rgba(255,255,255,0.3)" stroke-width="0.5"/>
+                <rect x="10" y="17" width="6" height="5" rx="1" fill="rgba(255,200,100,0.8)"/>
+              </svg>
+            </div>
+          </div>
           <div class="pin-name">我的家</div>
           <div class="pin-sub">管理鱼缸</div>
         </div>
+
+        <!-- 码头 — ocean teal -->
         <div class="map-pin" onclick="Game.switchScene('zones')" style="left:10%;top:58%">
-          <div class="pin-bldg">⚓</div>
+          <div style="position:relative;width:48px;height:48px">
+            <div class="pin-ring" style="color:#2ec4b6"></div>
+            <div class="pin-icon" style="background:linear-gradient(145deg,#1a8fa0,#0d5f72)">
+              <svg viewBox="0 0 26 26" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <circle cx="13" cy="9" r="2.5" stroke="rgba(255,255,255,0.9)" stroke-width="1.5" fill="none"/>
+                <line x1="13" y1="11.5" x2="13" y2="20" stroke="rgba(255,255,255,0.9)" stroke-width="1.5" stroke-linecap="round"/>
+                <path d="M7 20 Q10 17 13 20 Q16 17 19 20" stroke="rgba(255,255,255,0.85)" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+                <line x1="7" y1="14" x2="13" y2="14" stroke="rgba(255,255,255,0.75)" stroke-width="1.2" stroke-linecap="round"/>
+              </svg>
+            </div>
+          </div>
           <div class="pin-name">码头</div>
           <div class="pin-sub">出发捕鱼</div>
         </div>
+
+        <!-- 商场 — purple -->
         <div class="map-pin" onclick="Game.switchScene('shop')" style="left:60%;top:16%">
-          <div class="pin-bldg">🏪</div>
+          <div style="position:relative;width:48px;height:48px">
+            <div class="pin-ring" style="color:#b48ef5"></div>
+            <div class="pin-icon" style="background:linear-gradient(145deg,#8e44c9,#5a1e90)">
+              <svg viewBox="0 0 26 26" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M5 11h16l-2 10H7L5 11z" fill="rgba(255,255,255,0.85)" stroke="rgba(255,255,255,0.25)" stroke-width="0.5"/>
+                <path d="M8 11V8a5 5 0 0 1 10 0v3" stroke="rgba(255,255,255,0.85)" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+                <rect x="10" y="14" width="6" height="4" rx="1" fill="rgba(180,120,255,0.7)"/>
+              </svg>
+            </div>
+          </div>
           <div class="pin-name">商场</div>
           <div class="pin-sub">鱼具装备</div>
         </div>
+
+        <!-- 水族市场 — deep sea blue -->
         <div class="map-pin" onclick="Game.switchScene('aqua')" style="left:70%;top:49%">
-          <div class="pin-bldg">🐚</div>
+          <div style="position:relative;width:48px;height:48px">
+            <div class="pin-ring" style="color:#4fc3f7"></div>
+            <div class="pin-icon" style="background:linear-gradient(145deg,#1565c0,#0a3880)">
+              <svg viewBox="0 0 26 26" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M4 13 Q9 7 14 13 Q19 19 24 13" stroke="rgba(255,255,255,0.9)" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+                <path d="M20 10 L24 13 L20 16" stroke="rgba(255,255,255,0.9)" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="10" cy="13" r="1.5" fill="rgba(150,230,255,0.9)"/>
+                <path d="M4 18 Q7 16 10 18" stroke="rgba(150,230,255,0.55)" stroke-width="1" fill="none" stroke-linecap="round"/>
+                <path d="M4 20 Q7 18 10 20" stroke="rgba(150,230,255,0.35)" stroke-width="1" fill="none" stroke-linecap="round"/>
+              </svg>
+            </div>
+          </div>
           <div class="pin-name">水族市场</div>
           <div class="pin-sub">购买鱼种</div>
         </div>
+
+        <!-- 赏金猎人 — red-orange -->
         <div class="map-pin" onclick="Game.switchScene('bounty')" style="left:40%;top:70%">
-          <div class="pin-bldg">📋</div>
+          <div style="position:relative;width:48px;height:48px">
+            <div class="pin-ring" style="color:#ff6b6b"></div>
+            <div class="pin-icon" style="background:linear-gradient(145deg,#d93b2b,#8a1212)">
+              <svg viewBox="0 0 26 26" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <circle cx="13" cy="13" r="8" stroke="rgba(255,255,255,0.85)" stroke-width="1.5" fill="none"/>
+                <circle cx="13" cy="13" r="4.5" stroke="rgba(255,255,255,0.65)" stroke-width="1.2" fill="none"/>
+                <circle cx="13" cy="13" r="1.5" fill="rgba(255,200,100,0.95)"/>
+                <line x1="13" y1="5" x2="13" y2="3" stroke="rgba(255,255,255,0.7)" stroke-width="1.2" stroke-linecap="round"/>
+                <line x1="13" y1="21" x2="13" y2="23" stroke="rgba(255,255,255,0.7)" stroke-width="1.2" stroke-linecap="round"/>
+                <line x1="5" y1="13" x2="3" y2="13" stroke="rgba(255,255,255,0.7)" stroke-width="1.2" stroke-linecap="round"/>
+                <line x1="21" y1="13" x2="23" y2="13" stroke="rgba(255,255,255,0.7)" stroke-width="1.2" stroke-linecap="round"/>
+              </svg>
+            </div>
+          </div>
           <div class="pin-name">赏金猎人</div>
           <div class="pin-sub">每日任务</div>
         </div>
