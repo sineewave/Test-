@@ -100,12 +100,12 @@ const Game = {
   _teardown(){
     if(this._tickTimer){ clearInterval(this._tickTimer); this._tickTimer=null; }
     if(this.raf){ cancelAnimationFrame(this.raf); this.raf=null; }
-    for(const sc of [this.tank,this.fishing,this.breeding]){
+    for(const sc of [this.tank,this.fishing,this.breeding,this.home]){
       if(!sc) continue;
       sc.active=false;
       try{ sc.destroy?.(); }catch(e){ console.warn('scene destroy failed',e); }
     }
-    this.tank=null; this.fishing=null; this.breeding=null;
+    this.tank=null; this.fishing=null; this.breeding=null; this.home=null;
   },
 
   _startGame(){
@@ -116,15 +116,17 @@ const Game = {
     this.tank     = new TankScene(this.canvas, this.state);
     this.fishing  = new FishingScene(this.canvas, this.state);
     this.breeding = new BreedingScene(this.canvas, this.state);
-    this.scene='tank'; this.tank.active=true; this.fishing.active=false; this.breeding.active=false;
+    this.home     = new HomeScene(this.canvas, this.state);   // phase 5: every run starts at home
+    this._p5InitState?.();
+    this.scene='home'; this.tank.active=false; this.fishing.active=false; this.breeding.active=false; this.home.active=true;
     this.canvas.style.display='';
     ['city-view','zone-view','scene-shop','scene-aqua','scene-bounty'].forEach(id=>{
       const el=document.getElementById(id); if(el) el.style.display='none';
     });
-    document.getElementById('game-shell').dataset.scene='tank';
-    document.querySelectorAll('.scene-tab').forEach(t=>t.classList.toggle('active',t.dataset.scene==='tank'));
+    document.getElementById('game-shell').dataset.scene='home';
+    document.querySelectorAll('.scene-tab').forEach(t=>t.classList.toggle('active',t.dataset.scene==='home'));
     const feedFab=document.getElementById('feed-fab');
-    if(feedFab){ feedFab.classList.remove('hidden'); }
+    if(feedFab){ feedFab.classList.add('hidden'); }
     const staminaOverlay=document.getElementById('stamina-overlay');
     if(staminaOverlay){ staminaOverlay.classList.add('hidden'); }
     // Env strip: update immediately and refresh every 30s
@@ -157,7 +159,7 @@ const Game = {
     this._tickTimer=setInterval(()=>{
       if(++this._tickCount%60===0) this._requestAutosave(); // periodic autosave every 60s
       if(this._tickCount%5===1) this._noteAllTraits(); // codex traits of caught / bought / bred fish
-      this._checkBreedRoom(); UIManager.updateHUD();
+      this._checkBreedRoom(); this._p5Tick?.(); UIManager.updateHUD();
       if(UIManager.active==='breed') UIManager.refresh('breed');
       UIManager._updateTimers();
       for(const f of this.state.tankFish){
@@ -194,12 +196,13 @@ const Game = {
     const frame=()=>{
       this.raf=requestAnimationFrame(frame);
       const now=performance.now(), dt=Math.min((now-this.last)/1000,0.05); this.last=now;
-      if(this.scene==='tank'||this.scene==='fishing'||this.scene==='breed'){
+      if(this.scene==='tank'||this.scene==='fishing'||this.scene==='breed'||this.scene==='home'){
         Viewport.fit(this.canvas); // cheap when unchanged; also re-applies the DPR transform
         const {W,H}=viewSize(this.canvas);
         this.ctx.clearRect(0,0,W,H);
         if(this.scene==='tank')       this.tank?.render(dt);
         else if(this.scene==='breed') this.breeding?.render(dt);
+        else if(this.scene==='home')  this.home?.render(dt);
         else                          this.fishing?.render(dt);
       }
     };
@@ -208,13 +211,14 @@ const Game = {
 
   switchScene(s){
     if(s!=='aqua') UIManager._stopAquaPreview();
-    // New fishing trip (entering from another scene) → 小憩 available again
-    if(s==='fishing'&&this.scene!=='fishing'&&this.state) this.state.napUsedThisTrip=false;
+    // (phase 5: 小憩 resets per boat trip in Game.goToZone; a trip ends when you leave the water)
+    if(s!=='fishing') this._onTrip=false;
     this.scene=s; this.tank.active=s==='tank'; this.fishing.active=s==='fishing';
+    if(this.home) this.home.active=s==='home';
     if(this.breeding) this.breeding.active=s==='breed';
     document.getElementById('game-shell').dataset.scene=s;
     // Canvas visibility
-    this.canvas.style.display=(s==='tank'||s==='fishing'||s==='breed')?'':'none';
+    this.canvas.style.display=(s==='tank'||s==='fishing'||s==='breed'||s==='home')?'':'none';
     // HTML scenes
     const htmlScenes={city:'city-view',zones:'zone-view',shop:'scene-shop',aqua:'scene-aqua',bounty:'scene-bounty'};
     for(const [k,id] of Object.entries(htmlScenes)){
@@ -503,18 +507,22 @@ const Game = {
     if(UIManager.activeCityPanel==='shop') UIManager._cityShop(this.state);
   },
 
+  // 小憩: +25, once per fishing trip (plan §4.1)
   restStamina(){
-    const st=this.state.stamina??100;
-    if(this.state.napUsedThisTrip){ this.notify('这次出海已经小憩过了，回城后再出发才能再休息 💤','warning'); return; }
-    if(st>=100){ this.notify('体力充沛，不需要休息 💪','info'); return; }
+    const st=this.state.stamina??100, mx=this.state.maxStamina||100;
+    if(this.state.napUsedThisTrip){ this.notify('这次出海已经小憩过了，下次出海再休息吧 💤','warning'); return; }
+    if(st>=mx){ this.notify('体力充沛，不需要休息 💪','info'); return; }
     this.state.napUsedThisTrip=true;
-    this.state.stamina=Math.min(100,st+40);
+    this.state.stamina=Math.min(mx,st+25);
     UIManager._updateStaminaBar(this.state);
     this.notify('小憩片刻，恢复了一些体力 💤','success');
     UIManager.updateHUD();
   },
 
+  // Phase 5: sleeping happens only at home, in bed (Game.askSleep / Game.sleep below).
+  // Kept as a compatibility entry point: at home it asks to sleep, elsewhere it explains.
   goSleep(){
+    if(this.askSleep){ if(this.scene==='home') this.askSleep(); else this.notify('只能回家在床上睡觉哦 🛏️','info'); return; }
     const st=this.state.stamina??100;
     if(st>=95){ this.notify('精力充沛，还不困呢 💪','info'); return; }
     // Full-screen fade to black, then restore stamina
@@ -553,7 +561,7 @@ const Game = {
     }
     // Eating while fishing restores a little stamina
     if(this.scene==='fishing'){
-      this.state.stamina=Math.min(100,(this.state.stamina??0)+12);
+      this.state.stamina=Math.min(this.state.maxStamina||100,(this.state.stamina??0)+12);
       UIManager._updateStaminaBar(this.state);
     }
     UIManager.updateHUD();

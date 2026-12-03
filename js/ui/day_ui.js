@@ -1,0 +1,231 @@
+'use strict';
+// AquaWorld — 一天的界面（阶段 5）：日结算卡、睡觉确认、淡入淡出、坐船过场、外公的信、HUD 补充
+/* ==========================================================================
+   PHASE 5 UI — added to UIManager (Object.assign) plus a few runtime wraps of
+   existing UIManager methods (env strip, stamina bar, settings). Loaded after ui.js.
+   Markup lives in index.html: #p5-modal, #p5-travel, #sleep-overlay, #energy-btn, #home-btn.
+   ========================================================================== */
+const P5_GRANDPA_LETTER = name => `
+  <p class="lt-salute">亲爱的${_esc(name)}：</p>
+  <p>见字如面。</p>
+  <p>等你读到这封信的时候，外公大概已经坐上去远方的船了。别难过——我只是去找一条找了大半辈子、还没找到的鱼。</p>
+  <p>这间小屋，还有隔壁的水族馆，从今天起就交给你啦。缸里那两条老伙计认得人，记得常去看看它们。</p>
+  <p>码头的<b>铁钩船长</b>是我的老朋友，嗓门大、心肠软。去找他吧，他会教你钓鱼。钓到的第一条鱼，就放进咱们的鱼缸里——水族馆就算正式开张了。</p>
+  <p>大海很大，慢慢来。累了就回家睡一觉，明天的潮水还会再来。</p>
+  <p class="lt-sign">爱你的外公</p>
+  <p class="lt-ps">P.S. 床头柜里有我的日记。等你准备好了，再一页一页地读。</p>`;
+const P5_DIARY = [
+  { title: '关于钓鱼', need: gs => gs.story && gs.story.letterRead,
+    body: '浮漂轻轻点两下，那是鱼在试探；猛地一沉，才是真的咬钩。别急，钓鱼的人，最要紧的是耐心。' },
+  { title: '关于鱼缸', need: gs => gs.story && gs.story.done,
+    body: '每条鱼都有自己的脾气。多喂它们几次，它们就会游到玻璃边来看你。水族馆不是关鱼的地方，是给它们一个家。' },
+  { title: '关于那条鱼', need: () => false, lock: '第六章解锁', body: '' },
+];
+
+Object.assign(UIManager, {
+  /* ---------- generic modal ---------- */
+  p5Modal(html, cls = '', opts = {}) {
+    const m = document.getElementById('p5-modal'); if (!m) return null;
+    const card = m.querySelector('.p5-card');
+    card.className = 'p5-card ' + cls;
+    card.innerHTML = html;
+    this._injectIcons(card);
+    m.classList.remove('hidden'); m.classList.remove('closing');
+    m.onclick = e => { if (e.target === m && opts.dismissable) this.p5CloseModal(); };
+    this._p5OnClose = opts.onClose || null;
+    requestAnimationFrame(() => m.classList.add('show'));
+    return card;
+  },
+  p5CloseModal(silent) {
+    const m = document.getElementById('p5-modal'); if (!m || m.classList.contains('hidden')) return;
+    m.classList.remove('show'); m.classList.add('hidden');
+    const cb = this._p5OnClose; this._p5OnClose = null;
+    if (!silent && cb) cb();
+  },
+  p5Confirm({ title, body, ok = '确定', cancel = '取消', icon: ic = 'info', onOk }) {
+    const card = this.p5Modal(`
+      <div class="p5c-ic">${icon(ic, 28)}</div>
+      <h3 class="p5c-title">${title}</h3>
+      <div class="p5c-body">${body}</div>
+      <div class="p5c-actions"><button class="btn" data-a="no">${cancel}</button><button class="btn btn-primary" data-a="ok">${ok}</button></div>`, 'p5-confirm', { dismissable: true });
+    if (!card) return;
+    card.querySelector('[data-a=no]').onclick = () => this.p5CloseModal();
+    card.querySelector('[data-a=ok]').onclick = () => { this.p5CloseModal(true); onOk && onOk(); };
+    setTimeout(() => card.querySelector('[data-a=ok]')?.focus(), 50);
+  },
+
+  /* ---------- fade to night / morning ---------- */
+  p5Fade(on, { text = '', sub = '', ms = 900, hold = 0 } = {}, cb) {
+    const ov = document.getElementById('sleep-overlay'); if (!ov) { cb && cb(); return; }
+    const t = ov.querySelector('.sleep-text'), s = ov.querySelector('.sleep-sub');
+    if (on) {
+      if (t) t.innerHTML = text ? `${icon('sleep', 30)}<span>${_esc(text)}</span>` : '';
+      if (s) s.textContent = sub || '';
+      ov.classList.remove('hidden'); ov.style.transition = 'none'; ov.style.opacity = '0';
+      void ov.offsetWidth;
+      ov.style.transition = `opacity ${ms}ms ease`; ov.style.opacity = '1';
+      setTimeout(() => cb && cb(), ms + hold);
+    } else {
+      if (t) t.innerHTML = ''; if (s) s.textContent = '';
+      ov.style.transition = `opacity ${ms}ms ease`; ov.style.opacity = '0';
+      setTimeout(() => { ov.classList.add('hidden'); cb && cb(); }, ms);
+    }
+  },
+
+  /* ---------- boat travel ---------- */
+  p5Travel(show, text = '', minutes = 30, light) {
+    const el = document.getElementById('p5-travel'); if (!el) return;
+    clearInterval(this._p5TravelT);
+    if (!show) { el.classList.remove('show'); setTimeout(() => { if (!el.classList.contains('show')) el.classList.add('hidden'); }, 400); return; }
+    el.classList.toggle('light', !!light);
+    el.innerHTML = `<div class="p5t-sea"><div class="p5t-boat">${icon('boat', light ? 22 : 40)}</div><div class="p5t-waves"></div></div>
+      <div class="p5t-txt"><b>${_esc(text)}</b><span class="p5t-clock">${icon('time', 14)}<span id="p5t-time">${Clock.hhmm()}</span> · +${minutes} 分钟</span></div>`;
+    el.classList.remove('hidden'); void el.offsetWidth; el.classList.add('show');
+    this._p5TravelT = setInterval(() => { const tt = document.getElementById('p5t-time'); if (tt) tt.textContent = Clock.hhmm(); }, 100);
+  },
+
+  /* ---------- grandpa's letters & diary ---------- */
+  openLetters(opts = {}) {
+    const gs = Game.state; if (!gs) return;
+    const name = gs.player?.name || '团子';
+    if (opts.naming) {
+      const card = this.p5Modal(`
+        <div class="lt-paper lt-naming">
+          <canvas class="lt-cat" width="160" height="160"></canvas>
+          <h3 class="lt-q">这只小白猫，叫什么名字呢？</h3>
+          <input class="lt-name" type="text" maxlength="8" value="${_esc(name)}" aria-label="猫咪的名字">
+          <button class="btn btn-primary lt-go">就叫这个名字</button>
+        </div>`, 'p5-letter');
+      const cv = card.querySelector('.lt-cat'), cx = cv.getContext('2d');
+      const draw = () => { if (!cv.isConnected) return; const dpr = devicePixelRatio || 1; if (cv.width !== 160 * dpr) { cv.width = 160 * dpr; cv.height = 160 * dpr; } cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, 160, 160); Cat.draw(cx, 80, 142, { pose: 'sit', scale: 1.85, t: performance.now() / 1000, facing: 1 }); requestAnimationFrame(draw); };
+      draw();
+      const inp = card.querySelector('.lt-name'), go = () => {
+        const v = inp.value.trim().slice(0, 8); gs.player.name = v || '团子';
+        GameBus.emit('player:named', gs.player.name);
+        this.openLetters({ ...opts, naming: false });
+      };
+      card.querySelector('.lt-go').onclick = go;
+      inp.onkeydown = e => { if (e.key === 'Enter') go(); };
+      setTimeout(() => { inp.focus(); inp.select(); }, 80);
+      return;
+    }
+    const tab = opts.tab || 'letter';
+    const diary = P5_DIARY.map((d, i) => d.need(gs)
+      ? `<article class="lt-entry"><h4>日记 · 第${i + 1}页　${d.title}</h4><p>${d.body}</p></article>`
+      : `<article class="lt-entry locked">${icon('lock', 16)}<span>日记 · 第${i + 1}页　${d.lock || '继续冒险来解锁'}</span></article>`).join('');
+    const card = this.p5Modal(`
+      <div class="lt-tabs"><button class="lt-tab ${tab === 'letter' ? 'on' : ''}" data-t="letter">外公的信</button><button class="lt-tab ${tab === 'diary' ? 'on' : ''}" data-t="diary">外公的日记</button></div>
+      <div class="lt-paper">${tab === 'letter' ? P5_GRANDPA_LETTER(name) : `<div class="lt-diary">${diary}</div>`}</div>
+      <div class="p5c-actions"><button class="btn btn-primary lt-close">${tab === 'letter' && opts.first ? '收好信，出发！' : '收起来'}</button></div>`,
+      'p5-letter', { dismissable: !opts.first, onClose: opts.onClose });
+    card.querySelectorAll('.lt-tab').forEach(b => b.onclick = () => this.openLetters({ ...opts, tab: b.dataset.t }));
+    card.querySelector('.lt-close').onclick = () => this.p5CloseModal();
+    if (tab === 'letter' && gs.story && !gs.story.letterRead) { gs.story.letterRead = true; }
+  },
+
+  /* ---------- 日结算 ---------- */
+  showDaySummary(sum, onDone) {
+    const sc = SEASON_CONFIG[Clock.seasonOf(sum.day)];
+    const byType = {};
+    for (const c of sum.catches) (byType[c.type] = byType[c.type] || { n: 0, rarity: c.rarity }).n++;
+    const chips = Object.entries(byType).sort((a, b) => b[1].n - a[1].n).slice(0, 8)
+      .map(([t, v]) => `<span class="ds-fish r-${v.rarity}">${_esc(FISH_TYPES[t]?.name || '?')}${v.n > 1 ? ` ×${v.n}` : ''}</span>`).join('');
+    const codex = sum.newCodex.map(t => `<span class="ds-fish r-${FISH_TYPES[t]?.rarity || 'common'}">${_esc(FISH_TYPES[t]?.name || '?')}</span>`).join('');
+    const wk = sum.tomorrowWeather, wt = WEATHER_TYPES[wk] || WEATHER_TYPES.sunny;
+    const tSeason = SEASON_CONFIG[Clock.seasonOf(sum.tomorrowDay)];
+    const row = (ic, k, v, extra = '') => `<div class="ds-row"><span class="ds-ic">${icon(ic, 18)}</span><span class="ds-k">${k}</span><span class="ds-v">${v}</span>${extra}</div>`;
+    const card = this.p5Modal(`
+      <div class="ds-sky" aria-hidden="true"><canvas class="ds-cat" width="220" height="110"></canvas></div>
+      <div class="ds-head">
+        <div class="ds-kicker" style="color:${sc.color}">${Clock.longDateLabel(sum.day)}</div>
+        <h3 class="ds-title">${sum.kind === 'passout' ? '漫长的一天' : '日结算'}</h3>
+      </div>
+      <div class="ds-body">
+        ${row('fishing', '今日渔获', sum.catches.length ? `${sum.catches.length} 条` : '一条也没有', chips ? `<div class="ds-chips">${chips}</div>` : '')}
+        ${row('coin', '金币', `<span class="ds-plus">+${sum.coinsEarned}</span> <span class="ds-minus">−${sum.coinsSpent}</span>`)}
+        ${sum.coinLoss ? row('warning', '船长的船费', `<span class="ds-minus">−${sum.coinLoss}</span>`) : ''}
+        ${row('codex', '新图鉴', sum.newCodex.length ? `${sum.newCodex.length} 种` : '—', codex ? `<div class="ds-chips">${codex}</div>` : '')}
+        ${row('egg', '繁育室', `产卵 ${sum.eggsLaid} · 孵化 ${sum.eggsHatched}`)}
+        ${sum.exercised ? row('stamina', '锻炼', '完成 ✓') : ''}
+      </div>
+      <div class="ds-tomorrow">
+        <div class="ds-tm-l"><small>明天</small><b>${tSeason.name} ${Clock.dayOfSeason(sum.tomorrowDay)}日 · 周${Clock.weekdayOf(sum.tomorrowDay)}</b></div>
+        <div class="ds-tm-w">${iconFor(wk, 22)}<span>${wt.name}</span></div>
+        <div class="ds-tm-s">${icon('stamina', 16)}${sum.wakeStamina}/${sum.maxStamina}</div>
+      </div>
+      <div class="ds-quote"><canvas class="ds-face" width="44" height="44"></canvas><p>${_esc(this._p5CatLine(sum))}</p></div>
+      <div class="p5c-actions"><button class="btn btn-primary ds-go">${icon('sunrise', 18)}迎接新的一天</button></div>`, 'p5-summary', { onClose: onDone });
+    if (!card) { onDone && onDone(); return; }
+    // little sleeping cat on the night sky + a face for the quote
+    const dpr = devicePixelRatio || 1;
+    const cv = card.querySelector('.ds-cat'), fc = card.querySelector('.ds-face');
+    cv.width = 220 * dpr; cv.height = 110 * dpr; fc.width = 44 * dpr; fc.height = 44 * dpr;
+    const loop = () => {
+      if (!cv.isConnected) return;
+      const t = performance.now() / 1000, c = cv.getContext('2d');
+      c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, 220, 110);
+      c.fillStyle = 'rgba(255,240,210,0.16)'; c.beginPath(); c.ellipse(110, 100, 70, 9, 0, 0, Math.PI * 2); c.fill();
+      Cat.draw(c, 104, 100, { pose: 'sleep', t, scale: 1.55, light: 0.8, tint: 'rgba(60,50,120,0.12)' });
+      const f = fc.getContext('2d'); f.setTransform(dpr, 0, 0, dpr, 0, 0); f.clearRect(0, 0, 44, 44);
+      Cat.portrait(f, 22, 24, 34, { t, mood: sum.kind === 'passout' ? 'sad' : sum.catches.length ? 'happy' : 'neutral' });
+      requestAnimationFrame(loop);
+    };
+    loop();
+    card.querySelector('.ds-go').onclick = () => this.p5CloseModal();
+  },
+  _p5CatLine(s) {
+    const n = s.catches.length, rare = s.catches.some(c => c.rarity === 'rare' || c.rarity === 'legendary');
+    if (s.kind === 'passout') return '呜…下次一定早点回家。船长的背好宽好暖和…';
+    if (rare) return '今天钓到了不得了的家伙！外公要是看到，一定会摸摸我的头。';
+    if (s.newCodex.length) return `图鉴上又多了 ${s.newCodex.length} 种新朋友，明天也要去见见新的鱼！`;
+    if (n >= 6) return '今天收获满满，胡子都翘起来啦！睡个好觉～';
+    if (n > 0) return '小小的收获也是收获。听着海浪声，眼皮好重…';
+    if (s.exercised) return '虽然没钓鱼，但跑了步，身体暖暖的。晚安～';
+    return '今天什么也没钓到也没关系，海风很舒服呀。明天再加油！';
+  },
+});
+
+/* ---------- wraps of existing UIManager methods ---------- */
+(() => {
+  // Env strip: add the date chip and a forecast line in the popover.
+  const origEnv = UIManager._updateEnvStrip;
+  UIManager._updateEnvStrip = function (...a) {
+    const r = origEnv.apply(this, a);
+    if (!Game.state || !Game.state.clock) return r;
+    const de = document.getElementById('env-day'), lbl = Clock.dateLabel();
+    if (de && de._k !== lbl) { de._k = lbl; de.innerHTML = `${icon('time', 16)}<span class="env-label env-day-txt">${lbl}</span>`; }
+    const pop = document.getElementById('env-pop');
+    if (pop && !pop.classList.contains('hidden') && !pop.querySelector('.env-pop-day')) {
+      const wx = Clock.state().wx || {};
+      pop.insertAdjacentHTML('afterbegin', `<div class="env-pop-row env-pop-day"><span class="env-pop-ic">${icon('time', 18)}</span><span class="env-pop-k">日期</span><span class="env-pop-v">${Clock.longDateLabel()}</span></div>`);
+      pop.insertAdjacentHTML('beforeend', `<div class="env-pop-note">${iconFor(wx.tomorrow || 'sunny', 14)}今天${Clock.todayForecastText()} · 明天${WEATHER_TYPES[wx.tomorrow]?.name || '晴天'}</div>`);
+    }
+    return r;
+  };
+  // Stamina: percentages of maxStamina; energy-bar button only when you own one.
+  UIManager._updateStaminaBar = function (gs) {
+    if (!gs) return;
+    const mx = gs.maxStamina || 100, st = Math.round(gs.stamina ?? mx), pct = Math.round(st / mx * 100);
+    const bar = document.getElementById('stamina-fill'), txt = document.getElementById('stamina-txt');
+    if (bar) { bar.style.width = pct + '%'; bar.style.background = pct > 60 ? 'linear-gradient(90deg,var(--kelp-500),var(--kelp-300))' : pct > 25 ? 'linear-gradient(90deg,var(--apricot-300),var(--sun-200))' : 'linear-gradient(90deg,var(--coral-400),var(--apricot-300))'; }
+    if (txt) txt.textContent = `${st}/${mx}`;
+    const eb = document.getElementById('energy-btn'), n = gs.inventory?.energy_bar || 0;
+    if (eb) { eb.classList.toggle('hidden', n <= 0); const c = eb.querySelector('.eb-n'); if (c) c.textContent = `×${n}`; }
+    const nap = document.getElementById('nap-btn'); if (nap) nap.classList.toggle('used', !!gs.napUsedThisTrip);
+    const hb = document.getElementById('home-btn'); if (hb) hb.classList.toggle('sleep-btn-glow', getCurrentTimeOfDay() === 'night' || pct <= 25);
+    const hs = document.getElementById('hud-stamina');
+    if (hs) { hs.querySelector('.hs-fill').style.width = pct + '%'; hs.querySelector('.hs-txt').textContent = st; hs.title = `体力 ${st}/${mx}`; hs.classList.toggle('low', pct <= 25); }
+  };
+  // Settings: 跳过新手引导
+  const origSettings = UIManager._settings;
+  UIManager._settings = function (gs) {
+    const r = origSettings.call(this, gs);
+    const el = this._c('settings'); if (!el || !gs) return r;
+    const st = gs.story || {}, active = !st.done;
+    el.insertAdjacentHTML('afterbegin', `<div class="settings-section"><div class="section-head">${icon('star', 16)}剧情</div><div class="settings-card">
+      <div class="settings-row"><span class="settings-row-label">${icon('codex', 20)}<span>外公的信<small class="settings-hint">随时重读外公的信和日记</small></span></span><button class="btn btn-sm" onclick="UIManager.closePanel();UIManager.openLetters()">打开</button></div>
+      <div class="settings-row"><span class="settings-row-label">${icon('flat', 20)}<span>跳过新手引导<small class="settings-hint">${active ? '直接自由游玩（不会获得第一章奖励）' : '新手引导已完成'}</small></span></span><button class="btn btn-sm" ${active ? '' : 'disabled'} onclick="Story.skip();UIManager.refresh('settings')">${active ? '跳过' : '已完成'}</button></div>
+    </div></div>`);
+    return r;
+  };
+})();

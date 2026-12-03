@@ -638,10 +638,7 @@ class TankScene {
 
     const now=Date.now(), today=new Date().toDateString();
     if (this.gs.dailyDate!==today) { this.gs.dailyDate=today; this.gs.dailyIncome=0; }
-    // Stamina recovery while in tank (1 point per 3 seconds real time)
-    if((this.gs.stamina??100)<100){
-      this.gs.stamina=Math.min(100,(this.gs.stamina??0)+dt*(1/3));
-    }
+    // (phase 5: no passive stamina regeneration — nap, energy bar or sleep at home)
     // B8: only touch the DOM when the displayed (rounded) value changes.
     const stamShown=Math.round(this.gs.stamina??100);
     if(stamShown!==this._lastStaminaShown){ this._lastStaminaShown=stamShown; UIManager._updateStaminaBar(this.gs); }

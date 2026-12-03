@@ -47,6 +47,7 @@ const SHOP_ITEMS = [
   { id:'deco_plant',  name:'翠绿水草', icon:'🌿', desc:'鱼缸被动收益+8%（最多3株）',           price:160, maxOwn:3 },
   { id:'deco_stone',  name:'奇幻礁石', icon:'🪨', desc:'鱼缸被动收益+12%（最多2块）',          price:300, maxOwn:2 },
   { id:'deco_coral',  name:'珊瑚丛',   icon:'🪸', desc:'鱼缸被动收益+18%（最多2株）',          price:480, maxOwn:2 },
+  { id:'energy_bar',  name:'能量棒',   icon:'🍫', desc:'出海时吃一根：体力 +30',               price:60,  maxOwn:99 },
 ];
 
 const SHOP_ITEMS_PEARL = [
