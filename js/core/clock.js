@@ -206,7 +206,7 @@ function getCurrentWeather() {
 }
 
 // Time-of-day toasts (replaces genes.js): once per day, and none on the title screen.
-let _p5LastTodKey = ''; // (genes.js owns the old _lastTimeNotified)
+let _p5LastTodKey = ''; // last time-of-day we announced
 function _checkTimeTransition() {
   if (typeof Game === 'undefined' || !Game.state || !Game.state.clock) return;
   const key = Game.state.clock.day + ':' + getCurrentTimeOfDay();

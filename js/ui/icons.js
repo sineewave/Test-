@@ -150,7 +150,6 @@ const ICON_FOR = {
   carbon_rod: 'fishing', alloy_rod: 'fishing', master_rod: 'fishing', legend_rod: 'fishing',
   smooth_reel: 'reel', pro_reel: 'reel', braided_line: 'spool', titan_line: 'spool', glow_bait: 'bait', hook_sharp: 'hook', energy_bar: 'energy',
   breed_boost: 'flask', lucky_gene: 'dna', golden_tank: 'trophy', skin_slot: 'palette',
-  energy_bar: 'stamina',
   // zones
   river: 'plant', coastal: 'wave', mangrove: 'palm', ocean: 'wave', tropical: 'coral', polar: 'winter', deep: 'lantern',
   // market categories

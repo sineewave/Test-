@@ -48,20 +48,8 @@ const GENE_DEFS = {
   },
 };
 
-// ── 游戏时钟 ─────────────────────────────────────────────────
-// 1 real second = 12 game seconds → 1 game day ≈ 2 real hours
-const GAME_SPEED = 12;
-function _getGameMs() { return Date.now() * GAME_SPEED; }
-function getGameHour()   { return Math.floor(_getGameMs() / 3600000) % 24; }
-function getGameMinute() { return Math.floor(_getGameMs() / 60000) % 60; }
+// ── 游戏时钟：见 js/core/clock.js（存档内时钟）────────────────
 
-function getCurrentSeason() {
-  const d = Math.floor(_getGameMs() / 86400000) % 365;
-  if(d < 91)  return 'spring';
-  if(d < 182) return 'summer';
-  if(d < 273) return 'autumn';
-  return 'winter';
-}
 const SEASON_CONFIG = {
   spring: { name:'春', icon:'🌸', color:'#ffb7c5', intervalMult:0.60, eggMax:4, eggMin:1 },
   summer: { name:'夏', icon:'☀️',  color:'#7de8ff', intervalMult:0.85, eggMax:3, eggMin:0 },
@@ -70,13 +58,6 @@ const SEASON_CONFIG = {
 };
 
 // ── 时段系统 ─────────────────────────────────────────────────
-function getCurrentTimeOfDay() {
-  const h = getGameHour();
-  if(h>=5  && h<11)  return 'morning';
-  if(h>=11 && h<17)  return 'noon';
-  if(h>=17 && h<21)  return 'evening';
-  return 'night';
-}
 const TIME_CONFIG = {
   morning: { name:'清晨', icon:'🌅', overlay:'rgba(255,200,80,0.07)',  starsAlpha:0,    staminaDrain:1.0, ambientTop:'rgba(255,180,60,0.12)' },
   noon:    { name:'午间', icon:'☀️',  overlay:'rgba(255,255,200,0.04)', starsAlpha:0,    staminaDrain:1.0, ambientTop:'rgba(200,230,255,0.05)' },
@@ -84,17 +65,6 @@ const TIME_CONFIG = {
   night:   { name:'深夜', icon:'🌙', overlay:'rgba(10,20,60,0.30)',    starsAlpha:0.55, staminaDrain:2.5, ambientTop:'rgba(20,30,80,0.35)' },
 };
 
-let _lastTimeNotified = '';
-function _checkTimeTransition() {
-  const tod = getCurrentTimeOfDay();
-  if(tod !== _lastTimeNotified) {
-    _lastTimeNotified = tod;
-    const tc = TIME_CONFIG[tod];
-    if(tod==='evening') setTimeout(()=>Game.notify(`${tc.icon} 傍晚了，体力消耗加快，早点收工吧`, 'info'), 50);
-    if(tod==='night')   setTimeout(()=>Game.notify(`${tc.icon} 夜深了！体力恢复极慢，考虑回去睡觉 🛌`, 'warning'), 50);
-    if(tod==='morning') setTimeout(()=>Game.notify(`${tc.icon} 新的一天开始了！精力充沛`, 'info'), 50);
-  }
-}
 
 function _drawTimeOverlay(ctx, W, H, t) {
   const tod = getCurrentTimeOfDay();
@@ -431,11 +401,6 @@ const WEATHER_TYPES = {
   night:  { name:'深夜',   icon:'🌙',  rareMult:1.1, commonMult:0.7 },
   fog:    { name:'浓雾',   icon:'🌫️', rareMult:1.5, commonMult:0.45 },
 };
-const WEATHER_SEQ = ['sunny','sunny','sunny','cloudy','cloudy','rainy','rainy','storm','night','night','fog'];
-function getCurrentWeather() {
-  const h=Math.floor(_getGameMs()/7200000); // changes every 2 game hours
-  return WEATHER_SEQ[h%WEATHER_SEQ.length];
-}
 
 const RARITY_COLORS = { common:'#95d5b2', uncommon:'#74c0fc', rare:'#da77f2', legendary:'#ffd43b' };
 
