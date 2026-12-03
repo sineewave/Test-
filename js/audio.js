@@ -76,6 +76,33 @@ const AudioManager = {
   sfxSell()   { [880,1108.7,1396.9].forEach((f,i)=>this._tone(f,'triangle',0.15,0.01,0.06,0.24,null,i*0.055)); },
   sfxButton() { this._tone(880,'sine',0.1,0.005,0.01,0.08); },
 
+  // ── 钓鱼 2.0 音效 ──
+  // 滤波噪声（水声、风声）
+  _noise(dur, freq, q, vol, type='bandpass', delay=0, sweepTo=null) {
+    const c=this._gc(); if(!c) return;
+    const len=Math.max(1,Math.floor(c.sampleRate*dur)), buf=c.createBuffer(1,len,c.sampleRate), d=buf.getChannelData(0);
+    for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/len,1.6);
+    const src=c.createBufferSource(), f=c.createBiquadFilter(), g=c.createGain(), t=c.currentTime+delay;
+    src.buffer=buf; f.type=type; f.frequency.setValueAtTime(freq,t); f.Q.value=q;
+    if(sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo,t+dur);
+    g.gain.value=vol; src.connect(f); f.connect(g); g.connect(this._sfx); src.start(t);
+  },
+  sfxCastWhoosh(p=0.5) { this._noise(0.28+p*0.15, 500, 0.8, 0.22+p*0.12, 'bandpass', 0, 2400); },
+  sfxPlop()      { this._tone(420,'sine',0.2,0.005,0.02,0.12); this._tone(240,'sine',0.14,0.005,0.03,0.16,null,0.02); this._noise(0.18,900,1.1,0.18); },
+  sfxNibble()    { this._tone(1250,'sine',0.07,0.002,0.01,0.05); this._tone(980,'sine',0.05,0.002,0.01,0.05,null,0.05); },
+  sfxBiteAlarm() { this._noise(0.3,700,0.9,0.3); [880,1175].forEach((f,i)=>this._tone(f,'triangle',0.16,0.005,0.06,0.14,null,i*0.08)); },
+  sfxHookSet(perfect) { this._tone(perfect?660:520,'triangle',0.18,0.005,0.04,0.12); if(perfect) this._tone(990,'sine',0.14,0.005,0.05,0.2,null,0.07); },
+  sfxReelClick(tension=0.3) { this._tone(500+tension*900,'square',0.025,0.001,0.004,0.025); },
+  sfxWarn()      { this._tone(300,'sawtooth',0.05,0.02,0.1,0.12); this._tone(360,'sawtooth',0.05,0.02,0.1,0.12,null,0.12); },
+  sfxSnap()      { this._noise(0.08,3000,0.7,0.4,'highpass'); this._tone(180,'sawtooth',0.12,0.002,0.02,0.25); [392,330,262].forEach((f,i)=>this._tone(f,'triangle',0.1,0.01,0.08,0.2,null,0.18+i*0.12)); },
+  sfxSpook()     { this._tone(520,'sine',0.08,0.005,0.02,0.1); this._tone(390,'sine',0.07,0.005,0.02,0.12,null,0.07); },
+  sfxSplash()    { this._noise(0.45,800,0.6,0.32,'bandpass',0,300); this._noise(0.25,2200,0.8,0.12,'bandpass',0.05); },
+  sfxCatchChime(rarity='common', isNew=false) {
+    const seq={common:[523.25,659.25,783.99],uncommon:[523.25,659.25,783.99,1046.5],rare:[587.3,739.99,880,1174.7,1480],legendary:[523.25,659.25,783.99,1046.5,1318.5,1568,2093]}[rarity]||[523.25,659.25,783.99];
+    seq.forEach((f,i)=>this._tone(f,'sine',0.22,0.02,0.1,0.35,null,i*0.085));
+    if(isNew||rarity==='rare'||rarity==='legendary') seq.slice(-2).forEach((f,i)=>this._tone(f*2,'triangle',0.08,0.01,0.05,0.4,null,seq.length*0.085+i*0.07));
+  },
+
   // ── 背景音乐 ──
   _nextNote() {
     if(!this.musicEnabled||!this.enabled) return;
