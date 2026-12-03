@@ -200,7 +200,7 @@ class FishingScene {
     const rodLen = Math.max(105, Math.min(250, Math.min(W * 0.24, L.waterY * 0.95)));
     const vs = Math.max(0.85, Math.min(1.9, Math.min(W, H * 1.6) / 600)); // fish view scale
     const castMin = butt.x + rodLen * 0.62 + 40, castMax = W - Math.max(36, W * 0.05);
-    return { ...L, boat, dockW, deckY, butt, rodLen, vs, castMin, castMax, catSpot: { x: dockW * 0.3, y: deckY } };
+    return { ...L, boat, dockW, deckY, butt, rodLen, vs, castMin, castMax, catSpot: { x: butt.x - Math.max(16, dockW * 0.16), y: deckY } };
   }
   _rodTip(G, bend = 0, swing = 0) {
     const a = -0.92 + swing - bend * 0.35;
@@ -219,7 +219,7 @@ class FishingScene {
   /* ---------- stamina / basket ---------- */
   _basketSpaceLeft() { return _FISHING_BASKET_CAP - this.gs.basket.length; }
   _canCast() {
-    if ((this.gs.stamina ?? 100) <= 0) { Game.notify('体力耗尽！回鱼缸休息一下再来 😴', 'warning'); return false; }
+    if ((this.gs.stamina ?? 100) <= 0) { Game.notify('体力耗尽！吃根能量棒，或者回家睡一觉吧 😴', 'warning'); return false; }
     if (this._basketSpaceLeft() <= 0) { Game.notify('鱼篮已满，先去整理鱼篮', 'warning'); return false; }
     return true;
   }
@@ -749,6 +749,7 @@ class FishingScene {
     this._drawRipples(ctx);
     this._drawDock(ctx, G);
     this._drawRodAndLine(ctx, G);
+    this._drawCat(ctx, G); // phase 5: 团子 on the cushion, paws on the rod
     if (this.hooked && this.state === 'land') this._drawFishAt(ctx, this.hooked, dt, G, this.hooked._rot || 0);
     this._drawParticles(ctx);
     this.env.drawFront(ctx, this.t, dt);
@@ -768,6 +769,31 @@ class FishingScene {
     drawFish(ctx, f, dt);
     if (typeof _drawFishSparkles === 'function') _drawFishSparkles(ctx, f, this.t);
     ctx.restore();
+  }
+
+  /* ---------- phase 5: the cat on the cushion ---------- */
+  // Reacts to the line: tense in a fight (leans back, sweats near the red zone), happy hop on a
+  // catch, a sad droop after a snap or a lost fish, yawns when tired. Drawn after the rod so the
+  // paws sit on the handle.
+  _drawCat(ctx, G) {
+    if (typeof Cat === 'undefined') return;
+    const st = this.state, t = this.t;
+    if (st === 'lost') this._catSadUntil = t + 2.2;
+    if (st === 'land' || st === 'reveal') this._catHappyUntil = t + 1.4;
+    const cs = G.catSpot, sc = Math.max(0.62, Math.min(1.15, G.dockW / 150)), bob = G.boat ? Math.sin(t * 1.4) * 2 : 0;
+    const y = G.deckY - 6 - (G.boat ? 4 : 0) + bob;
+    const tip = this._rodTip(G, this.rodBend, this.rodSwing), u = 0.1;
+    const grip = { x: G.butt.x + (tip.x - G.butt.x) * u, y: G.butt.y + (tip.y - G.butt.y) * u + bob };
+    const tired = (this.gs.stamina ?? 100) < (this.gs.maxStamina || 100) * 0.3;
+    let o;
+    if (st === 'land' || (this._catHappyUntil > t && st !== 'fight')) o = { pose: 'hop', mood: 'happy' };
+    else if (this._catSadUntil > t) o = { pose: 'fish', mood: 'sad', grip };
+    else if (st === 'fight') o = { pose: 'fish', mood: 'tense', grip, tension: this.fight ? Math.min(1, this.fight.T) : 0.5 };
+    else if (st === 'bite') o = { pose: 'fish', mood: 'tense', grip, tension: 0.2 };
+    else if (st === 'idle' && tired) o = { pose: 'yawn', mood: 'sleepy' };
+    else o = { pose: 'fish', mood: 'neutral', grip, tension: st === 'charge' ? 0.15 : 0 };
+    if (st === 'reveal') return; // the reveal card covers the scene
+    Cat.draw(ctx, cs.x, y, { ...o, t, scale: sc, facing: 1, light: Math.max(0.45, this.env.light ?? 1) });
   }
 
   _drawDock(ctx, G) {
@@ -1015,7 +1041,8 @@ class FishingScene {
     ctx.fillStyle = '#ffb86b'; ctx.beginPath(); ctx.moveTo(bx + 3, by - 8); ctx.lineTo(bx - 3, by + 1); ctx.lineTo(bx + 1, by + 1); ctx.lineTo(bx - 1, by + 8); ctx.lineTo(bx + 5, by - 1); ctx.lineTo(bx + 1, by - 1); ctx.closePath(); ctx.fill();
     const tw = sw - (phone ? 70 : 84);
     ctx.fillStyle = 'rgba(168,224,227,0.15)'; this._rr(ctx, bx + 12, by - 3.5, tw, 7, 3.5); ctx.fill();
-    ctx.fillStyle = st > 60 ? '#86c07a' : st > 25 ? '#ffb86b' : '#ff8a6b'; this._rr(ctx, bx + 12, by - 3.5, Math.max(4, tw * st / 100), 7, 3.5); ctx.fill();
+    const mxSt = this.gs.maxStamina || 100, stF = st / mxSt;
+    ctx.fillStyle = stF > 0.6 ? '#86c07a' : stF > 0.25 ? '#ffb86b' : '#ff8a6b'; this._rr(ctx, bx + 12, by - 3.5, Math.max(4, tw * Math.min(1, stF)), 7, 3.5); ctx.fill();
     this._text(ctx, `${st}`, pad + sw - 12, by, fs, '#eaf6f7', 'right', false, '700');
     if (drain > 1) this._text(ctx, `消耗×${drain}`, pad + 4, pad + h + 10, 11, '#ffb86b', 'left', true);
     if (this._staminaFlash) { const u = this._staminaFlash.t / 1.2; ctx.globalAlpha = 1 - u; this._text(ctx, `-${this._staminaFlash.v}`, pad + sw + 8, by - u * 10, fs, '#ff8a6b', 'left', true, '700'); ctx.globalAlpha = 1; }

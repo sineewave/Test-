@@ -51,6 +51,9 @@
       <!-- Scenes: segmented control; the indicator is positioned by UIManager._syncTabIndicator -->
       <nav id="scene-tabs" aria-label="场景">
         <span class="tab-indicator" aria-hidden="true"></span>
+        <button class="scene-tab" data-scene="home" title="家" aria-label="家">
+          <span class="tab-icon" data-icon="home"></span><span class="tab-label">家</span>
+        </button>
         <button class="scene-tab" data-scene="city" title="城市" aria-label="城市">
           <span class="tab-icon" data-icon="city"></span><span class="tab-label">城市</span>
         </button>
@@ -67,6 +70,7 @@
       <div class="top-right">
         <!-- 季节/天气/时段 常驻信息条：桌面为一组标签，手机为单个可展开标签 -->
         <button id="env-strip" type="button" aria-expanded="false" aria-controls="env-pop" title="季节 / 天气 / 时段">
+          <span id="env-day" class="env-chip" title="日期"></span>
           <span id="env-season" class="env-chip" title="季节"></span>
           <span id="env-weather" class="env-chip" title="天气"></span>
           <span id="env-time" class="env-chip" title="时段"></span>
@@ -76,6 +80,10 @@
           <div class="hud-item hud-coins" title="金币">
             <span class="hud-icon" data-icon="coin" data-icon-size="18"></span>
             <span id="hud-coins">0</span>
+          </div>
+          <div class="hud-item hud-stamina" id="hud-stamina" title="体力">
+            <span class="hud-icon" data-icon="stamina" data-icon-size="18"></span>
+            <span class="hs-track"><span class="hs-fill"></span></span><span class="hs-txt">100</span>
           </div>
           <div class="hud-item hud-pearl" title="珍珠（稀有货币）">
             <span class="hud-icon" data-icon="pearl" data-icon-size="18"></span>
@@ -348,7 +356,7 @@
 
         <!-- Location pins -->
         <!-- 我的家 — warm amber -->
-        <div class="map-pin" onclick="Game.switchScene('tank')" style="left:14%;top:25%">
+        <div class="map-pin" onclick="Game.switchScene('home')" style="left:14%;top:25%">
           <div class="pin-wrap pin-home"><div class="pin-ring"></div><div class="pin-icon" data-icon="home" data-icon-size="24"></div></div>
           <div class="pin-name">我的家</div>
           <div class="pin-sub">管理鱼缸</div>
@@ -717,15 +725,21 @@
           <div id="stamina-fill" class="stamina-fill" style="width:100%"></div>
         </div>
         <span id="stamina-txt" class="stamina-txt">100%</span>
-        <button class="stamina-rest-btn btn btn-sm" onclick="Game.restStamina()" title="小憩恢复体力" data-icon="rest" data-icon-size="16">小憩</button>
-        <button class="stamina-sleep-btn btn btn-sm" id="sleep-btn" onclick="Game.goSleep()" title="回家睡觉，完全恢复" data-icon="sleep" data-icon-size="16">睡觉</button>
+        <button class="stamina-rest-btn btn btn-sm" id="nap-btn" onclick="Game.restStamina()" title="小憩：体力 +25（每次出海一次）" data-icon="rest" data-icon-size="16">小憩</button>
+        <button class="stamina-rest-btn btn btn-sm hidden" id="energy-btn" onclick="Game.useEnergyBar()" title="能量棒：体力 +30" data-icon="stamina" data-icon-size="16">能量棒<span class="eb-n">×0</span></button>
+        <button class="stamina-sleep-btn btn btn-sm" id="home-btn" onclick="Game.goHome()" title="坐船回家（+30 分钟）" data-icon="home" data-icon-size="16">回家</button>
       </div>
 
     <!-- Full-screen sleep overlay -->
     <div id="sleep-overlay" class="sleep-overlay hidden">
       <div class="sleep-stars"></div>
       <div class="sleep-text" data-icon="sleep" data-icon-size="32">zzz…</div>
+      <div class="sleep-sub"></div>
     </div>
+
+    <!-- Phase 5: modal (letter / sleep confirm / day summary) and the boat-travel strip -->
+    <div id="p5-modal" class="p5-modal hidden" role="dialog" aria-modal="true"><div class="p5-card"></div></div>
+    <div id="p5-travel" class="p5-travel hidden" aria-live="polite"></div>
 
     <!-- Rare/Legendary catch flash popup -->
     <div id="rare-catch-overlay" class="rare-catch-overlay hidden">
@@ -755,6 +769,7 @@
 
 <script src="js/core/data.js"></script>
 <script src="js/core/genes.js"></script>
+<script src="js/core/clock.js"></script>
 <script src="js/core/content.js"></script>
 <script src="js/render/fish_shapes.js"></script>
 <script src="js/render/fish2.js"></script>
@@ -768,11 +783,16 @@
 <script src="js/scenes/tank.js"></script>
 <script src="js/scenes/fishing_env.js"></script>
 <script src="js/scenes/fishing.js"></script>
+<script src="js/render/cat.js"></script>
+<script src="js/scenes/home.js"></script>
 <script src="js/core/state.js"></script>
 <script src="js/ui/icons.js"></script>
 <script src="js/ui/ui.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/game.js"></script>
+<script src="js/day.js"></script>
+<script src="js/ui/day_ui.js"></script>
+<script src="js/story.js"></script>
 <script src="js/title.js"></script>
 </body>
 </html>

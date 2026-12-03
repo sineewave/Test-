@@ -107,7 +107,7 @@ const _ICON_BODIES = (() => {
     market: `<path d="M9.8 3.5L12 5.4l2.2-1.9"/><path${D} d="M9.5 6c-3.8 2.6-5.5 6-5.5 8.8A5.7 5.7 0 0 0 9.7 20.5h4.6a5.7 5.7 0 0 0 5.7-5.7c0-2.8-1.7-6.2-5.5-8.8z"/><path d="M9.5 6h5"/>${fishBody(8.6, 14.6)}`,
     bounty: `<rect${D} x="4.5" y="4" width="15" height="16.5" rx="2"/><circle cx="12" cy="4" r="1.4"/><circle cx="12" cy="10.8" r="3"/><path d="M12 6.6v1.4M12 13.6V15M7.8 10.8h1.4M14.8 10.8h1.4"/><path d="M8.5 17.5h7"/>`,
     dock: `<circle${D} cx="12" cy="5" r="2"/><path d="M12 7v13.5M8.5 10.5h7"/><path d="M4.5 13a7.5 7.5 0 0 0 15 0"/><path d="M3 14.4l1.5-1.6 1.6 1.4M21 14.4l-1.5-1.6-1.6 1.4"/>`,
-    home: `<path${D} d="M4 10.5L12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z"/><path d="M10 20.5V15h4v5.5"/>`,
+    home: `<path${D} d="M4 10.5L12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z"/><path d="M16 7.3V4.5h2.2v4.6"/><path d="M10 20.5v-4.2a2 2 0 0 1 4 0v4.2"/><path d="M12 12.2c-.7-.9-2.2-.6-2.2.6 0 1 1.3 1.7 2.2 2.3.9-.6 2.2-1.3 2.2-2.3 0-1.2-1.5-1.5-2.2-.6z" fill="currentColor" stroke="none"/>`,
     boat: `<path${D} d="M3 15.5h18l-2.3 3.6a2 2 0 0 1-1.7.9H7a2 2 0 0 1-1.7-.9z"/><path d="M12 15.5v-12"/><path${D} d="M12 4l6 9.5h-6z"/><path d="M10 6.5l-4.5 7H10"/>`,
     wave: `<path d="M2.5 8c2 0 2.8-1.8 4.8-1.8S10.1 8 12.1 8s2.8-1.8 4.8-1.8S19.5 8 21.5 8"/><path${D} d="M2.5 12.5c2 0 2.8-1.8 4.8-1.8s2.8 1.8 4.8 1.8 2.8-1.8 4.8-1.8 2.6 1.8 4.6 1.8v4c-2 0-2.6-1.8-4.6-1.8s-2.8 1.8-4.8 1.8-2.8-1.8-4.8-1.8-2.8 1.8-4.8 1.8z"/>`,
     plant: `<path${D} d="M12 20.5C9 15 9 9 12 3.5c3 5.5 3 11.5 0 17z"/><path d="M10.5 20.5C7 18 4.5 14 4.5 9.5c3 1.2 5 3.5 6 6.5"/><path d="M13.5 20.5c3.5-2.5 6-6.5 6-11-3 1.2-5 3.5-6 6.5"/><path d="M6 20.5h12"/>`,
@@ -144,6 +144,7 @@ const ICON_FOR = {
   brine_shrimp: 'shrimp', fish_food: 'food', tank_light: 'bulb', lucky_bait: 'bait', rare_rod: 'fishing',
   deluxe_tank: 'tank', deco_plant: 'plant', deco_stone: 'stone', deco_coral: 'coral',
   breed_boost: 'flask', lucky_gene: 'dna', golden_tank: 'trophy', skin_slot: 'palette',
+  energy_bar: 'stamina',
   // zones
   river: 'plant', coastal: 'wave', mangrove: 'palm', ocean: 'wave', tropical: 'coral', polar: 'winter', deep: 'lantern',
   // market categories

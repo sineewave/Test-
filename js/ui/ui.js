@@ -31,9 +31,9 @@ const UIManager = {
     this._injectIcons();
     document.querySelectorAll('.menu-btn').forEach(btn=>btn.addEventListener('click',()=>this.toggle(btn.dataset.panel)));
     document.getElementById('panel-backdrop').addEventListener('click',()=>this.closePanel());
+    // Phase 5: tabs go through Game.navTab (捕捞 → dock map; leaving the water = boat ride home)
     document.querySelectorAll('.scene-tab').forEach(tab=>tab.addEventListener('click',()=>{
-      document.querySelectorAll('.scene-tab').forEach(t=>t.classList.remove('active'));
-      tab.classList.add('active'); Game.switchScene(tab.dataset.scene);
+      if(Game.navTab) Game.navTab(tab.dataset.scene); else Game.switchScene(tab.dataset.scene);
     }));
     this._initTabIndicator();
     // Track finger movement so scroll gestures don't trigger onclick
