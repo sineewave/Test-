@@ -507,6 +507,12 @@ class TankScene {
     return this.env;
   }
 
+  /** Fish art is authored for a ~1000px-wide tank; shrink it on small (phone) tanks. */
+  _fishScale(){
+    const k=Math.min(this.W/1000, this.H/640);
+    return k>=1 ? 1 : Math.max(0.55, k);
+  }
+
   _fishBounds(){
     const W=this.W, H=this.H;
     const m=Math.min(75, W*0.16);
@@ -523,8 +529,9 @@ class TankScene {
     for(const f of this.gs.tankFish||[]){
       if(this._placed.has(f)) continue;
       this._placed.add(f);
-      if(isFinite(f.x)&&f.x>=0&&f.x<=700) f.x=f.x/700*W;
-      if(isFinite(f.baseY)&&f.baseY>=0&&f.baseY<=420){ const k=H/420; f.baseY*=k; f.y*=k; }
+      const b=this._fishBounds();
+      f.x=b.minX+b.m*0.5+Math.random()*Math.max(1,b.maxX-b.minX-b.m);
+      f.baseY=b.minY+Math.random()*Math.max(1,b.maxY-b.minY); f.y=f.baseY;
     }
   }
 
@@ -605,7 +612,7 @@ class TankScene {
     let best=null, bestD=Infinity;
     for(const f of this.gs.tankFish){
       const bs=f.birthScale||0.6, gsc=bs+(1-bs)*Math.min((f.age||0)/7200,1);
-      const radius=Math.max(24, Math.max(f.def.size.w, f.def.size.h)*0.5*gsc+10);
+      const radius=Math.max(24, Math.max(f.def.size.w, f.def.size.h)*0.5*gsc*this._fishScale()+10);
       const d=Math.hypot(f.x-x, f.y-y);
       if(d<=radius && d<bestD){ best=f; bestD=d; }
     }
@@ -773,7 +780,11 @@ class TankScene {
     } else this._renderClassicBg(ctx, W, H);
     // Gene-based outer halo (only fish with glow gene, ~5% chance)
     for(const f of this.gs.tankFish){ _drawGlowHalo(ctx, f, this.t); }
-    for (const f of this.gs.tankFish) { drawFish(ctx,f,dt); }
+    const fs=this._fishScale();
+    for (const f of this.gs.tankFish) {
+      if(fs===1){ drawFish(ctx,f,dt); continue; }
+      ctx.save(); ctx.translate(f.x,f.y); ctx.scale(fs,fs); ctx.translate(-f.x,-f.y); drawFish(ctx,f,dt); ctx.restore();
+    }
     if(proc){
       ctx.save();
       for (const b of this.bubbles) Env.drawBubble(ctx, b.x, b.y, b.r, b.alpha*0.8);

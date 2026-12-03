@@ -107,6 +107,8 @@ function _fishGeneInfo(fish) {
 // Outer halo drawn BEFORE the fish — only for fish with glow gene expressed.
 // The gradient starts at the fish body edge and fades outward, never overlapping the fish.
 function _drawGlowHalo(ctx, fish, t) {
+  // Fish 2.0 draws its own soft glow for glowing phenotypes; the v1 ring halo only applies to image assets.
+  if(typeof Fish2!=='undefined' && !imgReady(ASSETS.fish[`fish_${fish.type}`])) return;
   if(!fish.genes) return;
   const ph = _fishGeneInfo(fish).ph;
   if(!ph || ph.glow === '0') return; // only glow-gene fish
