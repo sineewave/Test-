@@ -533,7 +533,7 @@ const Game = {
     inv.fish_food-=1;
     // Spawn food particles in TankScene
     if(this.tank){
-      const W=this.tank.canvas.width;
+      const W=this.tank.canvas.logicalW||this.tank.canvas.width;
       for(let i=0;i<4;i++){
         const fx=W*0.2+Math.random()*W*0.6;
         this.tank._foodParticles.push({ x:fx, y:0, vy:0.8+Math.random()*0.5, sway:Math.random()*Math.PI*2, eaten:false, alpha:1 });
