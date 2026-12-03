@@ -183,25 +183,39 @@ const Genetics2 = (() => {
   // ── Phenotype for the renderer ─────────────────────────────────────────────
   // `tpl` is the species' Fish 2.0 template (base/second colours, body, tail, length, depth…).
   // Genes steer colours toward the allele colours but keep the species recognisable.
+  // tpl.relative = { BC, SC, BS, FN } — the species' wild-type alleles. When given, genes act as a
+  // DIFFERENCE from wild type: a fish homozygous for its wild-type alleles looks exactly like the species
+  // template (dark anglerfish stay dark, silver pomfret stay silver), while other alleles shift hue,
+  // saturation and lightness by (expressed − wild) × geneWeight. Without it, colours blend toward the allele.
   function phenotype(g, tpl = {}) {
-    const e = express(g), q = g.q || {};
+    const e = express(g), q = g.q || {}, rel = tpl.relative || null;
     const geneW = tpl.geneWeight ?? 0.6; // how strongly genes override species colouring
     const blend = (spc, gc) => spc ? { h: mixHue(spc.h, gc.h, geneW), s: spc.s + (gc.s - spc.s) * geneW, l: spc.l + (gc.l - spc.l) * geneW } : { h: gc.h, s: gc.s, l: gc.l };
-    let base = blend(tpl.base, e.base), second = blend(tpl.second, e.second);
-    // Polygenic fine-tuning: every fish is slightly unique.
-    base = { h: (base.h + (q.hue || 0) * 10 + 360) % 360, s: clamp(base.s + (q.sat || 0) * 10, 0, 100), l: clamp(base.l + (q.lum || 0) * 7, 6, 94) };
-    second = { h: (second.h + (q.hue || 0) * 6 + 360) % 360, s: clamp(second.s + (q.sat || 0) * 8, 0, 100), l: second.l };
+    const shift = (spc, gc, wildAllele, w) => {
+      const wc = COLORS[wildAllele] || gc, dh = ((gc.h - wc.h + 540) % 360) - 180;
+      // hue only matters once the colour is saturated enough to show it
+      const hk = Math.min(1, Math.min(gc.s, Math.max(spc.s, 25)) / 30);
+      return { h: (spc.h + dh * w * hk + 360) % 360, s: clamp(spc.s + (gc.s - wc.s) * w * 0.75, 0, 100), l: clamp(spc.l + (gc.l - wc.l) * w * 0.7, 6, 94) };
+    };
+    let base = rel && tpl.base ? shift(tpl.base, e.base, rel.BC, geneW) : blend(tpl.base, e.base);
+    let second = rel && tpl.second ? shift(tpl.second, e.second, rel.SC || rel.BC, geneW * 0.8) : blend(tpl.second, e.second);
+    // Polygenic fine-tuning: every fish is slightly unique (siblings differ visibly).
+    base = { h: (base.h + (q.hue || 0) * 14 + 360) % 360, s: clamp(base.s + (q.sat || 0) * 12, 0, 100), l: clamp(base.l + (q.lum || 0) * 8, 6, 94) };
+    second = { h: (second.h + (q.hue || 0) * 8 + 360) % 360, s: clamp(second.s + (q.sat || 0) * 8, 0, 100), l: second.l };
     if (homo(g.BC, 'm')) base = { h: base.h, s: 18, l: 13 }; // melanistic
     const pattern = e.pattern.type === 'none' && tpl.pattern
       ? { ...tpl.pattern, seed: hashGenome(g) % 100000 }                         // species default marking
       : { type: e.pattern.type, scale: e.pattern.scale * (tpl.patternScale || 1), intensity: e.pattern.intensity, overlay: e.pattern.overlay, seed: (hashGenome(g) + Math.round((q.phase || 0) * 1000)) % 100000 };
+    const wb = rel && BODIES[rel.BS] ? BODIES[rel.BS] : { depth: 1, length: 1 };
+    const wf = rel && FINS[rel.FN] ? FINS[rel.FN] : { finLen: 1 };
+    const lock = !!tpl.lockBody;
     return {
       base, second,
-      length: (tpl.length || 100) * e.body.length,
-      depth: (tpl.depth || 0.42) * e.body.depth,
-      body: tpl.lockBody ? tpl.body : e.body.profile,
+      length: (tpl.length || 100) * (lock ? 1 : e.body.length / wb.length),
+      depth: (tpl.depth || 0.42) * (lock ? 1 : e.body.depth / wb.depth),
+      body: lock ? tpl.body : e.body.profile,
       tail: e.fin.tail || tpl.tail || 'fork',
-      finLen: (tpl.finLen || 1) * e.fin.finLen,
+      finLen: (tpl.finLen || 1) * (lock ? 1 : e.fin.finLen / wf.finLen),
       dorsal: tpl.dorsal ?? 1, anal: tpl.anal ?? 1,
       sizeMul: e.size.mul,
       pattern,
@@ -305,12 +319,15 @@ const Genetics2 = (() => {
   }
 
   // ── Naming & value ─────────────────────────────────────────────────────────
-  function strainName(g, speciesName = '鱼') {
+  // wild (optional) = the species' wild-type alleles { BC, FN }: traits every wild fish of the species
+  // already has (its usual colour, a tuna's forked tail) are left out, so names highlight what is special.
+  function strainName(g, speciesName = '鱼', wild = null) {
     const e = express(g), parts = [];
     if (e.special.names.length) parts.push(e.special.names[0]);
-    if (!e.special.albino) parts.push(e.base.name.length > 1 ? e.base.name.slice(0, 2) : e.base.name);
+    const wildColour = wild && wild.BC && homo(g.BC, wild.BC);
+    if (!e.special.albino && !wildColour) parts.push(e.base.name.length > 1 ? e.base.name.slice(0, 2) : e.base.name);
     if (e.pattern.name) parts.push(e.pattern.name);
-    if (e.fin.name) parts.push(e.fin.name);
+    if (e.fin.name && !(wild && wild.FN && FINS[wild.FN] && e.fin.tail === FINS[wild.FN].tail)) parts.push(e.fin.name);
     if (e.size.name) parts.push(e.size.name);
     return parts.filter(Boolean).join('·') + (parts.length ? ' ' : '') + speciesName;
   }
@@ -362,8 +379,27 @@ const Genetics2 = (() => {
   // Short gene code for UI chips, e.g. "BC o/b · PT V/N …"
   function code(g) { return LOCUS_KEYS.map(k => `${k} ${g[k][0]}/${g[k][1]}`).join(' · '); }
 
+  // Compact string form for ancestor snapshots in saves: 16 allele chars ~ q×100 ~ gen
+  //   e.g. "obkkVNmcndlvNN0A~12,-30,5,70~3"  (≈30 bytes instead of ≈250 for the object)
+  function pack(g) {
+    if (!g) return '';
+    const q = g.q || {};
+    return LOCUS_KEYS.map(k => g[k][0] + g[k][1]).join('') + '~' +
+      ['hue', 'sat', 'lum', 'phase'].map(k => Math.round((q[k] || 0) * 100)).join(',') + '~' + (g.gen || 1);
+  }
+  function unpack(s) {
+    if (s && typeof s === 'object') return sanitize(JSON.parse(JSON.stringify(s)));
+    const [al = '', qs = '', gen = '1'] = String(s || '').split('~');
+    const g = { v: 2 };
+    LOCUS_KEYS.forEach((k, i) => { g[k] = [al[i * 2], al[i * 2 + 1]]; });
+    const qv = qs.split(',').map(Number);
+    g.q = { hue: (qv[0] || 0) / 100, sat: (qv[1] || 0) / 100, lum: (qv[2] || 0) / 100, phase: (qv[3] ?? 50) / 100 };
+    g.gen = parseInt(gen, 10) || 1;
+    return sanitize(g);
+  }
+
   const api = { LOCI, LOCUS_KEYS, COLORS, PATTERNS, FINS, BODIES, SIZES, SPECIALS, ZONE_POOLS,
-    express, phenotype, wild, breed, odds, strainName, valueMultiplier, fromV1, sanitize, hashGenome, code, rng };
+    express, phenotype, wild, breed, odds, strainName, valueMultiplier, fromV1, sanitize, hashGenome, code, rng, pack, unpack };
   return api;
 })();
 

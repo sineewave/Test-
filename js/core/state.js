@@ -8,10 +8,11 @@ class GameState {
     this.tankFish=[]; this.basket=[]; this.collection={}; this.achievements={};
     this.stats={ caught:0, bred:0, released:0 };
     this.coins=0; this.pearls=0; this.dailyIncome=0; this.dailyDate=new Date().toDateString();
-    this.breedRoom={ fishA:null, fishB:null, eggs:[], fry:[], lastEggTime:0, since:0 };
+    this.breedRoom={ fishA:null, fishB:null, eggs:[], fry:[], lastEggTime:0, since:0, eggRoll:0 };
     // fishA/fishB: serialized fish data { type, genes, colorVariant, gender, generation, birthScale, age, level, xp, parentA, parentB }
-    // eggs: [{ genes, offType, laidAt, hatchAt, gen }]
-    // fry: [{ type, genes, colorVariant, gender, gen, fedCount, isMutation, parentA, parentB }]
+    // eggs: [{ genes(v2), offType, laidAt, hatchAt, gen, mutations, parentA, parentB }]
+    // fry: [{ type, genes(v2), colorVariant, gender, gen, fedCount, isMutation, mutations, parentA, parentB }]
+    // eggRoll: this cycle's random 10–15 min base interval (Game.nextEggAt)
     this.score=0; this.currentZone='river';
     this.inventory={};
     this.bounties=null; this.aquaStock=null;
@@ -35,6 +36,17 @@ class GameState {
       this.completedSpecies[typeId]=true; return 3;
     }
     return 0;
+  }
+  // Codex traits: remember every visible gene trait seen per species ("typeId_trait_albino" in collectionVariants).
+  // Returns the newly discovered trait keys.
+  noteTraits(fish){
+    if(!fish||typeof genomeTraits!=='function') return [];
+    const type=fish.type??fish.def?.id, fresh=[];
+    for(const t of genomeTraits(genomeOf(fish))){
+      const key=`${type}_trait_${t}`;
+      if(!this.collectionVariants[key]){ this.collectionVariants[key]=true; fresh.push(t); }
+    }
+    return fresh;
   }
   checkAchievements(){
     const defs=[

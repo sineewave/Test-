@@ -1673,3 +1673,137 @@ body.obs-mode .hint-overlay { bottom: calc(var(--safe-b) + 72px); }
 /* In the fishing scene the canvas draws its own HUD row + hint at the top; keep toasts below them. */
 #game-shell[data-scene="fishing"] #notification-area { top: calc(var(--top-bar-h) + var(--safe-t) + 96px); }
 body.obs-mode #game-shell[data-scene="fishing"] #notification-area { top: calc(var(--safe-t) + 96px); }
+/* ============================================================================
+   Breeding 2.0 (Phase 3): genome rows, Punnett odds bars, sample offspring,
+   strain names, rename, lineage tree, codex traits. New classes only (g2-*, lin-*).
+   ============================================================================ */
+.g2-strain-sub { flex-basis: 100%; font-size: 11px; color: var(--text-300); line-height: 1.3; }
+.g2-ellipsis { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brs-fish-name { min-width: 0; }
+.brs-fry-name { display: flex; flex-direction: column; gap: 2px; }
+.g2-gen-chip, .g2-mut-chip {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: var(--r-pill);
+  font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.g2-gen-chip { background: var(--kelp-soft); color: var(--kelp-300); }
+.g2-mut-chip { background: rgba(215,139,255,0.16); color: var(--rarity-mutant); box-shadow: inset 0 0 0 1px rgba(215,139,255,0.35); align-self: flex-start; }
+.g2-opt-strain { font-size: 11px; color: var(--text-300); line-height: 1.3; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g2-sub { font-size: 11px; font-weight: 500; letter-spacing: 0; color: var(--text-muted); }
+
+/* cards */
+.g2-card { background: rgba(7,22,36,0.38); border: 1px solid var(--hairline); border-radius: var(--r-card); padding: var(--sp-3); margin: var(--sp-2) 0; }
+.g2-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: var(--sp-2); font-size: var(--fs-14); font-weight: 600; color: var(--text-100); }
+.g2-card-head > span:first-child { display: inline-flex; align-items: center; gap: 6px; }
+.g2-card-head .ico { color: var(--rarity-mutant); }
+.g2-legend { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 500; color: var(--text-300); white-space: nowrap; }
+.g2-legend .g2-chip { width: 16px; height: 16px; font-size: 10px; margin-left: 4px; }
+
+/* allele chips */
+.g2-chip {
+  display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; flex: none;
+  font-style: normal; font-size: 11px; font-weight: 700; line-height: 1; color: #fff;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.55); background: var(--c, #567);
+}
+.g2-chip.g2-on { box-shadow: 0 0 0 1.5px rgba(234,246,247,0.75), 0 0 8px -1px var(--c); }
+.g2-chip.g2-off { opacity: 0.38; filter: saturate(0.6); box-shadow: inset 0 0 0 1px rgba(234,246,247,0.35); }
+.g2-chip.g2-dark { color: var(--ink-900); text-shadow: none; }
+.g2-chip.g2-q {
+  background: repeating-linear-gradient(135deg, rgba(215,139,255,0.28) 0 4px, rgba(215,139,255,0.12) 4px 8px);
+  color: var(--rarity-mutant); text-shadow: none; box-shadow: inset 0 0 0 1px rgba(215,139,255,0.6);
+  animation: g2Wink 2.4s ease-in-out infinite;
+}
+@keyframes g2Wink { 0%, 100% { transform: none; } 50% { transform: translateY(-1px) rotate(-6deg); } }
+
+/* genome grid: [locus] [parent A] [parent B]  (or one fish in the detail view) */
+.g2-grid { display: grid; grid-template-columns: 34px 1fr 1fr; gap: 5px 8px; align-items: center; }
+.g2-grid-1 { grid-template-columns: 34px 1fr; }
+.g2-ph { display: flex; align-items: center; gap: 4px; min-width: 0; padding-bottom: 4px; border-bottom: 1px solid var(--hairline); }
+.g2-ph img { width: 34px !important; height: 27px !important; flex: none; }
+.g2-ph-txt { min-width: 0; display: flex; align-items: center; font-size: 12px; line-height: 1.25; }
+.g2-ph-txt b { font-weight: 600; color: var(--text-100); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.g2-locus { font-size: 11px; font-weight: 600; color: var(--text-300); white-space: nowrap; cursor: help; }
+.g2-cell { display: flex; align-items: center; gap: 3px; min-width: 0; }
+.g2-val { margin-left: 3px; font-size: 12px; color: var(--text-100); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g2-carrier { flex: none; font-size: 10px; font-weight: 700; color: var(--rarity-mutant); background: rgba(215,139,255,0.14); padding: 1px 5px; border-radius: var(--r-pill); }
+.g2-carrier.g2-proven { color: var(--apricot-300); background: var(--apricot-soft); }
+
+/* Punnett odds: one segmented bar per trait */
+.g2-odds { display: flex; flex-direction: column; gap: 5px; }
+.g2-odds-row { display: grid; grid-template-columns: 34px 1fr; gap: 8px; align-items: center; }
+.g2-odds-k { font-size: 11px; font-weight: 600; color: var(--text-300); }
+.g2-bar { display: flex; height: 20px; border-radius: 6px; overflow: hidden; background: var(--surface-2); gap: 2px; }
+.g2-seg {
+  min-width: 4px; display: grid; place-items: center; overflow: hidden; white-space: nowrap;
+  font-size: 11px; font-weight: 700; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.6); padding: 0 4px;
+  transform-origin: left; animation: g2Grow 0.5s var(--ease) both;
+}
+@keyframes g2Grow { from { transform: scaleX(0); } to { transform: none; } }
+.g2-odds-more { margin: -2px 0 2px 42px; font-size: 11px; color: var(--text-300); }
+.g2-surprise { margin-top: 4px; padding: 6px 8px; border-radius: var(--r-sm); background: rgba(215,139,255,0.1); color: var(--rarity-mutant); font-size: 12px; }
+
+/* sample offspring strip */
+.g2-reroll { height: 28px; font-size: 12px; }
+.g2-samples { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.g2-sample { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
+.g2-sample canvas { width: 100%; aspect-ratio: 7 / 5; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--hairline); animation: g2Pop 0.45s var(--ease) both; }
+.g2-sample:nth-child(2) canvas { animation-delay: 0.06s; } .g2-sample:nth-child(3) canvas { animation-delay: 0.12s; } .g2-sample:nth-child(4) canvas { animation-delay: 0.18s; }
+@keyframes g2Pop { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: none; } }
+.g2-sample-name { font-size: 10.5px; line-height: 1.25; color: var(--text-300); text-align: center; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.g2-chart-note { margin-top: 6px; text-align: center; color: var(--rarity-legendary); }
+
+/* breed room: next clutch / courtship, egg colour dots */
+.g2-next-egg { font-size: 13px; color: var(--text-300); text-align: center; min-height: 18px; }
+.g2-next-egg.g2-courting { color: #ff9ec4; font-weight: 600; animation: g2Beat 1.1s ease-in-out infinite; }
+@keyframes g2Beat { 0%, 100% { transform: none; } 50% { transform: scale(1.04); } }
+.g2-egg-dot { width: 10px; height: 12px; border-radius: 50%; flex: none; align-self: center; box-shadow: inset -2px -2px 3px rgba(0,0,0,0.25), 0 0 6px rgba(255,240,200,0.35); }
+
+/* fish detail: rename, mutations, value */
+.g2-rename { display: flex; gap: 6px; margin: var(--sp-2) 0 0; }
+.g2-rename input {
+  flex: 1; min-width: 0; height: 32px; padding: 0 10px; border-radius: var(--r-sm); font: inherit; font-size: 14px;
+  color: var(--text-100); background: var(--surface-1); border: 1px solid var(--hairline);
+}
+.g2-rename input:focus { outline: none; border-color: var(--water-300); }
+.g2-muts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: var(--sp-2); }
+.g2-value { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: var(--r-pill); font-size: 11px; font-weight: 700; color: var(--sun-200); background: rgba(255,214,102,0.12); }
+
+/* lineage tree: grandparents → parents → this fish */
+.lin-tree { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.lin-row { display: flex; justify-content: center; gap: 10px; width: 100%; }
+.lin-pair { position: relative; display: flex; justify-content: center; gap: 4px; flex: 1; max-width: 230px; }
+.lin-row:not(:last-child) .lin-pair::after { /* bracket joining a pair, with a stem down to the child */
+  content: ''; position: absolute; left: 24%; right: 24%; bottom: -8px; height: 8px;
+  border: 1.5px solid rgba(168,224,227,0.28); border-top: none; border-radius: 0 0 8px 8px;
+}
+.lin-row:not(:last-child) .lin-pair::before { content: ''; position: absolute; left: 50%; bottom: -14px; width: 1.5px; height: 6px; background: rgba(168,224,227,0.28); }
+.lin-gp .lin-pair::before { height: 8px; bottom: -16px; }
+.lin-node {
+  display: flex; flex-direction: column; align-items: center; gap: 1px; flex: 1; min-width: 0; max-width: 104px;
+  padding: 4px 3px 5px; border-radius: 10px; background: var(--surface-1); border: 1px solid var(--hairline);
+}
+.lin-gp .lin-node { max-width: 80px; }
+.lin-gp .lin-node .lin-thumb img { width: 36px !important; height: 29px !important; }
+.lin-node.lin-self { max-width: 140px; border-color: var(--coral-400); background: var(--coral-soft); }
+.lin-node.lin-unknown { border-style: dashed; opacity: 0.6; }
+.lin-thumb { height: 37px; display: grid; place-items: center; color: var(--text-300); font-weight: 700; }
+.lin-gp .lin-thumb { height: 29px; }
+.lin-name { max-width: 100%; font-size: 11px; font-weight: 600; color: var(--text-100); line-height: 1.25; text-align: center;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.lin-role { font-size: 10px; color: var(--text-300); }
+.lin-role .gender-F { color: #ff9ec4; } .lin-role .gender-M { color: var(--rarity-rare); }
+.lin-note { font-size: 12px; color: var(--text-300); text-align: center; max-width: 280px; }
+
+/* codex: gene traits seen on a species */
+.g2-traits { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 6px; }
+.g2-trait { display: inline-grid; place-items: center; min-width: 34px; height: 24px; padding: 0 8px; border-radius: var(--r-pill);
+  font-size: 12px; color: var(--text-muted); border: 1px dashed var(--ink-600); }
+.g2-trait.g2-trait-on { color: var(--text-100); border: 1px solid rgba(215,139,255,0.45); background: rgba(215,139,255,0.14); }
+
+@media (max-width: 380px) {
+  .g2-grid { grid-template-columns: 30px 1fr 1fr; gap: 4px 5px; }
+  .g2-chip { width: 18px; height: 18px; font-size: 10px; }
+  .g2-val { font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .g2-chip.g2-q, .g2-seg, .g2-sample canvas, .g2-next-egg.g2-courting { animation: none; }
+}

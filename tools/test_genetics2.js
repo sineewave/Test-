@@ -60,4 +60,41 @@ const name = G.strainName(fancy, '斗鱼');
 ok(name.includes('荧光') && name.includes('虎纹') && name.includes('飘纱') && name.endsWith('斗鱼'), `strain name: ${name}`);
 ok(G.valueMultiplier(fancy) > 3 && G.valueMultiplier(base()) < 1.6, `value: fancy ×${G.valueMultiplier(fancy)}, plain ×${G.valueMultiplier(base())}`);
 
+// 10b. Strain names skip the species' wild-type colour and fin
+{
+  const w = base(); w.BC = ['y','y']; w.FN = ['x','x'];
+  ok(G.strainName(w, '蝴蝶鱼', { BC: 'y', FN: 'x' }) === '蝴蝶鱼', `wild type is just the species name ("${G.strainName(w, '蝴蝶鱼', { BC: 'y', FN: 'x' })}")`);
+  const m = base(); m.BC = ['b','b']; m.FN = ['x','x']; m.PT = ['V','V'];
+  ok(G.strainName(m, '蝴蝶鱼', { BC: 'y', FN: 'x' }) === '蓝·虎纹 蝴蝶鱼', `mutant colour + pattern named ("${G.strainName(m, '蝴蝶鱼', { BC: 'y', FN: 'x' })}")`);
+}
+
+// 11. Compact pack/unpack round trip (ancestor snapshots)
+{
+  let same = 0;
+  for (let i = 0; i < 300; i++) {
+    const g = G.wild({ zone: 'tropical', rarity: 'rare', seed: 3000 + i }); g.gen = 1 + (i % 5);
+    const u = G.unpack(G.pack(g));
+    if (G.LOCUS_KEYS.every(k => u[k].join('') === g[k].join('')) && u.gen === g.gen &&
+        Object.keys(g.q).every(k => Math.abs(u.q[k] - g.q[k]) < 0.006)) same++;
+  }
+  ok(same === 300, `pack/unpack round-trips (${same}/300), e.g. "${G.pack(G.wild({ seed: 1 }))}"`);
+  ok(G.pack(G.wild({ seed: 2 })).length < 40, 'packed genome is under 40 bytes');
+  ok(G.unpack('').v === 2 && G.unpack(null).BC.length === 2, 'unpack tolerates empty input');
+  const obj = G.wild({ seed: 4 }); ok(G.hashGenome(G.unpack(obj)) === G.hashGenome(obj), 'unpack accepts a genome object (deep copy)');
+}
+
+// 12. Relative phenotype: wild type looks like the species template; other alleles shift it
+{
+  const tpl = { base: { h: 330, s: 35, l: 12 }, second: { h: 330, s: 30, l: 22 }, geneWeight: 0.5, relative: { BC: 'r', SC: 'r', BS: 'n', FN: 'n' }, depth: 0.7 };
+  const wildT = base(); wildT.BC = ['r', 'r']; wildT.SC = ['r', 'r'];
+  const p = G.phenotype(wildT, tpl);
+  ok(Math.abs(p.base.l - 12) < 1 && Math.abs(p.base.h - 330) < 1 && Math.abs(p.depth - 0.7) < 1e-9, `wild type keeps template colour (l=${p.base.l.toFixed(1)}) and depth`);
+  const blue = base(); blue.BC = ['b', 'b'];
+  const pb = G.phenotype(blue, tpl);
+  ok(Math.abs(((pb.base.h - 330 + 540) % 360) - 180) > 40 && pb.base.l < 25, `b/b shifts hue (${pb.base.h.toFixed(0)}) but a dark species stays dark (l=${pb.base.l.toFixed(0)})`);
+  const deep = base(); deep.BS = ['r', 'r'];
+  ok(G.phenotype(deep, tpl).depth > 0.8, 'round body deepens relative to wild type');
+  ok(G.phenotype(deep, { ...tpl, lockBody: true, body: 'eel' }).depth === 0.7, 'lockBody ignores body genes');
+}
+
 console.log(fail ? `\n${fail} FAILED` : '\nall passed'); process.exit(fail ? 1 : 0);

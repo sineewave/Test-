@@ -169,7 +169,7 @@ function drawGlow(ctx, x, y, r, color, alpha=1) {
 /* ============================================
    FISH 2.0 MODEL CACHE
    A built model (texture + derived colours) is cached on the fish (non-enumerable, never saved)
-   and in a shared LRU keyed by signature(genes, variant, type, id) + texture-size bucket.
+   and in a shared LRU keyed by signature(species, genome hash, tint) + texture-size bucket.
    Rebuilt only when that signature changes.
    ============================================ */
 const _F2_CACHE = new Map();
@@ -202,7 +202,9 @@ function _drawFish2Static(ctx, def, fish) {
   const live = typeof Fish !== 'undefined' && fish instanceof Fish;
   const now = performance.now() / 1000;
   const phase = live ? now * m.ph.swim.freq * 0.6 + (fish.id || 0) : (fish.wobblePhase ?? 1.2) + 0.4;
-  Fish2.draw(ctx, m, 0, 0, { phase, time: live ? now : 0.7, facing: 1, scale: 1, swim: live ? 0.6 : 0.45, halo: !tint });
+  // Giants (SZ ×1.4) still read bigger in a fixed thumbnail box, just without overflowing it.
+  const sm = m.ph.sizeMul || 1, scale = sm > 1 ? Math.pow(sm, -0.6) : 1;
+  Fish2.draw(ctx, m, 0, 0, { phase, time: live ? now : 0.7, facing: 1, scale, swim: live ? 0.6 : 0.45, halo: !tint });
 }
 
 function _drawFishV1Body(ctx, fish, w, h) {
