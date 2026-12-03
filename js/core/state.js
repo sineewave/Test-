@@ -23,6 +23,7 @@ class GameState {
     this.flashBounty = null;
     this.stacks={};  // typeId → count, for stackable fish
     this.stamina=100; this.maxStamina=100;
+    this.napUsedThisTrip=false; // transient: 💤 小憩 once per fishing trip (not saved)
   }
   addCollection(typeId, variant='normal'){
     this.collection[typeId]=(this.collection[typeId]||0)+1;
