@@ -1,7 +1,8 @@
 'use strict';
-// AquaWorld — 基因系统、游戏时间/季节、天气、繁育表
+// AquaWorld — 基因桥（Genetics 2.0 ↔ 游戏）、游戏时间/季节、天气、繁育表
 /* ============================================
-   GENE SYSTEM  (4 loci, diploid)
+   LEGACY v1 GENE TABLE (4 loci) — only read by migration and v1 fallback drawing.
+   Live genomes are Genetics 2.0 (js/core/genetics2.js); see "GENES 2.0 BRIDGE" below.
    ============================================ */
 const GENE_DEFS = {
   color: {
@@ -143,6 +144,13 @@ function _drawTimeBadge(ctx, W) {
   ctx.restore();
 }
 
+/* ============================================
+   GENES 2.0 BRIDGE
+   Every fish carries a Genetics2 genome (fish.genes, v:2). This section connects it to the game:
+   species wild types, catching zones, colour-variant labels, migration, strain names, lineage snapshots.
+   GENE_DEFS / _resolveAllele / expressGenes / genesToVariant above-below are the v1 view, kept for
+   old code paths (v1 shapes, image assets); they accept v2 genomes too.
+   ============================================ */
 function _resolveAllele(locus, a1, a2) {
   const defs=GENE_DEFS[locus]?.alleles; if(!defs) return a1;
   const d1=defs[a1], d2=defs[a2]; if(!d1||!d2) return a1;
@@ -151,20 +159,34 @@ function _resolveAllele(locus, a1, a2) {
   if(d2.recessive) return a1;
   return d1.dom>=d2.dom ? a1 : a2;
 }
+const isGenome2 = g => !!g && g.v===2 && Array.isArray(g.BC);
 
+// v1 view of a v2 genome (only for legacy tint code: _computeGeneDef, v1 shapes).
+function _v1ViewOf(g){
+  const e=Genetics2.express(g);
+  const dom=g.BC[0]===g.BC[1]?g.BC[0]:(Genetics2.COLORS[g.BC[0]].rec?g.BC[1]:g.BC[0]);
+  const color={k:'s',t:'b',m:'s'}[dom]||dom;
+  const pt=e.pattern.type;
+  const pattern=g.BC[0]==='m'&&g.BC[1]==='m'?'M':e.special.metallic?'I':pt==='gradient'?'G':(pt==='vbars'||pt==='hstripe')?'K':pt==='spots'?'T':'N';
+  const fin={veil:'l',lyre:'l',fan:'f',fork:'x'}[e.fin.tail]||'n';
+  return { color, pattern, fin, glow:e.special.glow?'G':'0' };
+}
 function expressGenes(genes) {
   if(!genes) return {color:'o',pattern:'N',fin:'n',glow:'0'};
+  if(isGenome2(genes)) return _v1ViewOf(genes);
   return {
-    color:   _resolveAllele('color',   genes.color[0],   genes.color[1]),
-    pattern: _resolveAllele('pattern', genes.pattern[0], genes.pattern[1]),
-    fin:     _resolveAllele('fin',     genes.fin[0],     genes.fin[1]),
-    glow:    _resolveAllele('glow',    genes.glow[0],    genes.glow[1]),
+    color:   _resolveAllele('color',   genes.color?.[0],   genes.color?.[1]),
+    pattern: _resolveAllele('pattern', genes.pattern?.[0], genes.pattern?.[1]),
+    fin:     _resolveAllele('fin',     genes.fin?.[0],     genes.fin?.[1]),
+    glow:    _resolveAllele('glow',    genes.glow?.[0],    genes.glow?.[1]),
   };
 }
-
+// The colour-variant label (codex dots, chips, aqua market) derived from genes.
 function genesToVariant(genes) {
   if(!genes) return 'normal';
-  const {color,pattern,fin,glow}=expressGenes(genes);
+  if(isGenome2(genes)) return genomeVariant(genes);
+  if(!genes.color||!genes.pattern||!genes.fin||!genes.glow) return 'normal';
+  const {color,pattern,fin}=expressGenes(genes);
   if(genes.color[0]==='w'&&genes.color[1]==='w') return 'albino';
   if(genes.pattern[0]==='M'&&genes.pattern[1]==='M') return 'melanistic';
   if(genes.glow[0]==='G'&&genes.glow[1]==='G') return 'sparkle';
@@ -176,286 +198,229 @@ function genesToVariant(genes) {
   return 'normal';
 }
 
-function assignGenes(rarity) {
-  const pools={
-    color:{
-      common:   'rrooyyssgg',
-      uncommon: 'rroobbyygp',
-      rare:     'rrbpbpwwyy',
-      legendary:'ppbbrrwwwp',
-    },
-    pattern:{
-      common:   'NNNNNKKTNN',
-      uncommon: 'NNKKTGGKNT',
-      rare:     'KKIIGGTMKI',
-      legendary:'IIIIGMMMKI',
-    },
-    fin:{
-      common:   'nnnnssnnnn',
-      uncommon: 'nnllfnnlnn',
-      rare:     'llfxxlflnx',
-      legendary:'xxxllfxfxx',
-    },
-    glow:{
-      common:   '000000000G',
-      uncommon: '00000G000G',
-      rare:     '00GGG0GG00',
-      legendary:'GGGGGG00GG',
-    },
-  };
-  const r=rarity||'common';
-  const pick=(pool)=>{ const s=pools[pool][r]; return s[Math.floor(Math.random()*s.length)]; };
-  return {
-    color:   [pick('color'),   pick('color')],
-    pattern: [pick('pattern'), pick('pattern')],
-    fin:     [pick('fin'),     pick('fin')],
-    glow:    [pick('glow'),    pick('glow')],
-  };
+/** The ONE function that turns a genome into the back-compat colorVariant label. */
+function genomeVariant(g) {
+  if(!isGenome2(g)) return genesToVariant(g);
+  const e=Genetics2.express(g), sp=e.special;
+  if(sp.albino) return 'albino';
+  if(g.BC[0]==='m'&&g.BC[1]==='m') return 'melanistic';
+  if(sp.glow) return 'sparkle';
+  if(sp.ghost) return 'skeleton';
+  if(sp.dragon||sp.metallic) return 'iridescent';
+  const pt=e.pattern.type;
+  if(pt==='gradient') return 'gradient';
+  if(pt==='vbars'||pt==='hstripe') return 'stripe';
+  if(pt==='spots') return 'spot';
+  return 'normal';
 }
 
-// Returns genes whose genesToVariant() === variant. First tries the rarity's
-// natural allele pools (bounded retry), then constructs the genotype directly
-// from GENE_DEFS. Returns null only if the variant is not gene-expressible;
-// callers then keep colorVariant as a non-heritable trait.
-function genesForVariant(variant, rarity) {
-  variant = variant || 'normal';
-  for(let i=0;i<300;i++){
-    const g=assignGenes(rarity);
-    if(genesToVariant(g)===variant) return g;
+// Catching zones (FISHING_ZONES ids) → Genetics2.ZONE_POOLS keys.
+const GENE_ZONE_MAP = { river:'river', coastal:'beach', mangrove:'mangrove', ocean:'ocean', tropical:'tropical', polar:'polar', deep:'deep' };
+function geneZoneFor(zoneId){ return GENE_ZONE_MAP[zoneId]||null; }
+
+// Body plans where genes only touch colour / pattern / size (no body or fin reshaping).
+const GENE_LOCK_PLANS = new Set(['eel','ray','seahorse','slug','mola']);
+const _BS_OF_BODY = { slender:'s', torpedo:'s', arowana:'s', eel:'s', standard:'n', arched:'n', pointy:'n', flat:'n', angler:'r',
+  deep:'d', disc:'d', diamond:'d', round:'r', mola:'r', slug:'n', seahorse:'n' };
+const _FN_OF_TAIL = { fork:'x', lunate:'x', emarg:'x', shark:'x', fan:'f', lyre:'l' };
+function _hexHsl(hex){
+  const n=parseInt(String(hex||'#888888').replace(/[^0-9a-f]/gi,'').padStart(6,'8').slice(0,6),16);
+  const r=(n>>16)/255, g=((n>>8)&255)/255, b=(n&255)/255, mx=Math.max(r,g,b), mn=Math.min(r,g,b), d=mx-mn, l=(mx+mn)/2;
+  let h=0, s=0;
+  if(d>0){ s=l>0.5?d/(2-mx-mn):d/(mx+mn); h=mx===r?((g-b)/d+(g<b?6:0)):mx===g?((b-r)/d+2):((r-g)/d+4); h*=60; }
+  return { h, s:s*100, l:l*100 };
+}
+/** Nearest non-recessive colour allele to a hex colour (greys → 银 k). */
+function nearestColorAllele(hex){
+  const c=_hexHsl(hex);
+  if(c.s<24||c.l<8) return 'k';
+  let best='o', bd=1e9;
+  for(const k of ['r','o','y','g','t','b','p']){
+    const a=Genetics2.COLORS[k], dh=Math.abs(((a.h-c.h+540)%360)-180);
+    if(dh<bd){ bd=dh; best=k; }
   }
-  const g=assignGenes(rarity);
-  const nonW=['r','o','y','g','b','p','s'];
-  const pickNonW=()=>nonW[Math.floor(Math.random()*nonW.length)];
-  // neutral defaults: no albino, no melanism, no glow, plain pattern, non-forked fin
-  if(g.color[0]==='w'&&g.color[1]==='w') g.color=[pickNonW(), g.color[1]];
-  g.pattern=['N','N']; g.glow=['0','0'];
-  if(g.fin[0]==='x'||g.fin[1]==='x') g.fin=['n','n'];
+  return best;
+}
+const _hintCache={};
+/** The species' wild-type alleles, read off its Fish 2.0 template: wild clownfish look like clownfish. */
+function speciesGeneHint(typeId){
+  if(_hintCache[typeId]) return _hintCache[typeId];
+  const def=FISH_TYPES[typeId]||{}, T=(typeof SPECIES2!=='undefined'&&SPECIES2[typeId])||{};
+  const bodyName=typeof T.body==='string'?T.body:(T.body&&T.body.a)||'standard';
+  const hint={
+    BC: nearestColorAllele(T.base||def.body),
+    SC: nearestColorAllele(T.second||def.fin),
+    PT: 'N', // 'N' = the species' own default marking (bands, saddles, mottle…)
+    BS: _BS_OF_BODY[bodyName]||'n',
+    FN: _FN_OF_TAIL[T.tail&&T.tail.type]||'n',
+  };
+  return (_hintCache[typeId]=hint);
+}
+const _strHash = s => { let h=2166136261; for(let i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619); } return h>>>0; };
+
+/** A wild genome for a species. opts: { zone (FISHING_ZONES id), seed } */
+function wildGenome(typeId, opts={}){
+  const def=FISH_TYPES[typeId]||{};
+  return Genetics2.wild({ zone:geneZoneFor(opts.zone), rarity:def.rarity||'common', speciesHint:speciesGeneHint(typeId), seed:opts.seed });
+}
+
+// Force the alleles that make `variant` show (used for bought fish, codex samples, legacy saves).
+function _applyVariant(g, variant, hint){
+  const clearSP=()=>{ g.SP=['0','0']; };
+  const unMelan=()=>{ if(g.BC[0]==='m'&&g.BC[1]==='m') g.BC=[hint.BC||'o', 'm']; };
+  const plainPT=()=>{ const t=Genetics2.express(g).pattern.type; if(['gradient','vbars','hstripe','spots'].includes(t)) g.PT=['N','N']; };
   switch(variant){
-    case 'albino':     g.color=['w','w']; break;
-    case 'melanistic': g.pattern=['M','M']; break;
-    case 'sparkle':    g.glow=['G','G']; break;
-    case 'iridescent': g.pattern=['I','N']; break;
-    case 'gradient':   g.pattern=['G','N']; break;
-    case 'stripe':     g.pattern=['K','N']; break;
-    case 'spot':       g.pattern=['T','N']; break;
-    case 'skeleton':   g.color=['s','s']; g.fin=['x','n']; break;
-    default: break;
+    case 'albino':     g.SP=['A','A']; break;
+    case 'melanistic': clearSP(); g.BC=['m','m']; break;
+    case 'sparkle':    unMelan(); g.SP=['F','F']; break;
+    case 'skeleton':   unMelan(); g.SP=['H','H']; break;
+    case 'iridescent': unMelan(); g.SP=['M', g.SP.includes('M')?'M':'0']; break;
+    case 'gradient':   unMelan(); clearSP(); g.PT=['G','G']; break;
+    case 'stripe':     unMelan(); clearSP(); g.PT=['V','V']; break;
+    case 'spot':       unMelan(); clearSP(); g.PT=['S','S']; break;
+    default:           unMelan(); clearSP(); plainPT(); break;
   }
-  return genesToVariant(g)===variant ? g : null;
+  return g;
+}
+/** A genome that shows `variant` (deterministic for a seed). */
+function genomeForVariant(typeId, variant='normal', seed){
+  const hint=speciesGeneHint(typeId);
+  const s=seed ?? _strHash(`${typeId}|${variant}`);
+  for(let i=0;i<40;i++){ // search seeds first: keeps natural-looking allele combos
+    const g=wildGenome(typeId,{seed:s+i*7919});
+    if(genomeVariant(g)===variant) return g;
+  }
+  return Genetics2.sanitize(_applyVariant(wildGenome(typeId,{seed:s}), variant, hint));
 }
 
-function breedGenes(genesA, genesB) {
-  const pick=(pair)=>pair[Math.floor(Math.random()*2)];
-  return {
-    color:   [pick(genesA.color),   pick(genesB.color)],
-    pattern: [pick(genesA.pattern), pick(genesB.pattern)],
-    fin:     [pick(genesA.fin),     pick(genesB.fin)],
-    glow:    [pick(genesA.glow),    pick(genesB.glow)],
-  };
+/** Convert any stored genes (v1 4-locus, v2, or none + variant) to a v2 genome. */
+function migrateGenes(old, variant, typeId, seed){
+  if(isGenome2(old)) return Genetics2.sanitize(old);
+  const hint=speciesGeneHint(typeId);
+  const v1=old&&Array.isArray(old.color)?old:null;
+  if(!v1) return genomeForVariant(typeId, variant||'normal', seed);
+  const g=Genetics2.fromV1(v1, variant, hint, seed);
+  // v1 'o' (暖橙) was the neutral allele: it left the species palette untouched → map it to the wild type.
+  g.BC=g.BC.map((a,i)=>v1.color[i]==='o'?hint.BC:a);
+  if(variant && genomeVariant(g)!==variant) _applyVariant(g, variant, hint);
+  return Genetics2.sanitize(g);
 }
 
-// ── Gene chromosome canvas helpers ──────────────────────────────────────────
-function _hexToRgb(hex){
-  const n=parseInt((hex||'#888').replace('#',''),16);
-  return [(n>>16)&0xff,(n>>8)&0xff,n&0xff];
-}
-function _chromRRect(ctx,x,y,w,h,r){
-  if(typeof r==='number') r=[r,r,r,r];
-  const[tl,tr,br,bl]=r;
-  ctx.beginPath();
-  ctx.moveTo(x+tl,y); ctx.lineTo(x+w-tr,y); ctx.quadraticCurveTo(x+w,y,x+w,y+tr);
-  ctx.lineTo(x+w,y+h-br); ctx.quadraticCurveTo(x+w,y+h,x+w-br,y+h);
-  ctx.lineTo(x+bl,y+h); ctx.quadraticCurveTo(x,y+h,x,y+h-bl);
-  ctx.lineTo(x,y+tl); ctx.quadraticCurveTo(x,y,x+tl,y);
-  ctx.closePath();
-}
-
-function _drawChromBand(ctx,x,y,w,h,allele,ld,isDominant,caps){
-  const ad=ld.alleles[allele]||{hex:'#556677',label:allele};
-  const[r,g,b]=_hexToRgb(ad.hex||'#556677');
-  ctx.save();
-  // clip to band shape (rounded only at chromosome caps)
-  _chromRRect(ctx,x,y,w,h,caps); ctx.clip();
-  if(isDominant){
-    ctx.shadowColor=ad.hex; ctx.shadowBlur=10;
-    ctx.fillStyle=`rgba(${r},${g},${b},0.92)`; ctx.fillRect(x,y,w,h);
-    ctx.shadowBlur=0;
-    const lg=ctx.createLinearGradient(x,y,x+w,y);
-    lg.addColorStop(0,'rgba(255,255,255,0.28)'); lg.addColorStop(1,'rgba(0,0,0,0.06)');
-    ctx.fillStyle=lg; ctx.fillRect(x,y,w,h);
-  } else {
-    ctx.fillStyle=`rgba(${r},${g},${b},0.13)`; ctx.fillRect(x,y,w,h);
-    // diagonal hatch pattern
-    ctx.strokeStyle=`rgba(${r},${g},${b},0.22)`; ctx.lineWidth=0.8;
-    ctx.beginPath();
-    for(let d=0;d<w+h;d+=5){
-      ctx.moveTo(x+Math.max(0,d-h), y+Math.min(h,d));
-      ctx.lineTo(x+Math.min(w,d),   y+Math.max(0,d-w));
-    }
-    ctx.stroke();
+const _g2OfV1=new WeakMap(), _g2OfVariant=new Map();
+/** The v2 genome of anything fish-like ({type|def, genes, colorVariant, id}). Never null. */
+function genomeOf(fish){
+  const g=fish&&fish.genes, type=fish?(fish.type??fish.def?.id):1;
+  if(typeof g==='string') return Genetics2.unpack(g);
+  if(isGenome2(g)) return g;
+  if(g&&typeof g==='object'){
+    let m=_g2OfV1.get(g);
+    if(!m){ m=migrateGenes(g, fish.colorVariant, type, _strHash(`${fish.id||0}|${type}`)); _g2OfV1.set(g,m); }
+    return m;
   }
-  ctx.shadowBlur=0;
-  ctx.fillStyle=isDominant?'rgba(255,255,255,0.92)':'rgba(255,255,255,0.20)';
-  ctx.font=isDominant?'bold 10px monospace':'9px monospace';
-  ctx.textAlign='center'; ctx.textBaseline='middle';
-  ctx.fillText(allele.slice(0,2),x+w/2,y+h/2);
-  ctx.restore();
-  // border (outside clip)
-  if(!isDominant){
-    ctx.save();
-    ctx.strokeStyle=`rgba(${r},${g},${b},0.28)`; ctx.lineWidth=1;
-    _chromRRect(ctx,x+0.5,y+0.5,w-1,h-1,caps); ctx.stroke();
-    ctx.restore();
-  }
+  const key=`${type}|${fish&&fish.colorVariant||'normal'}`;
+  let m=_g2OfVariant.get(key);
+  if(!m){ m=genomeForVariant(type, fish&&fish.colorVariant||'normal'); _g2OfVariant.set(key,m); }
+  return m;
 }
 
-function _renderGeneChromCanvas(canvas,genes){
-  if(!canvas) return;
-  const ctx=canvas.getContext('2d'), W=canvas.width, H=canvas.height;
-  ctx.clearRect(0,0,W,H);
-  // dark background
-  ctx.fillStyle='rgba(6,12,28,0.92)'; _chromRRect(ctx,0,0,W,H,10); ctx.fill();
-  if(!genes){
-    ctx.fillStyle='rgba(140,180,220,0.45)'; ctx.font='11px sans-serif';
-    ctx.textAlign='center'; ctx.textBaseline='middle';
-    ctx.fillText('基因信息未知',W/2,H/2); return;
-  }
-  const LOCI=Object.entries(GENE_DEFS), n=LOCI.length;
-  const CW=32, GAP=28;
-  const CH=Math.round(H*0.76), CY=Math.round(H*0.10);
-  const cx=Math.round(W/2);
-  const xA=cx-GAP/2-CW, xB=cx+GAP/2;
-  const bandH=Math.round(CH/n);
-  const centY=CY+Math.round(CH/2); // centromere pinch
-
-  for(let i=0;i<n;i++){
-    const[locus,ld]=LOCI[i];
-    const pair=genes[locus]||['?','?'];
-    const expressed=_resolveAllele(locus,pair[0],pair[1]);
-    const y=CY+i*bandH;
-    const caps=[i===0?13:0, i===0?13:0, i===n-1?13:0, i===n-1?13:0];
-    _drawChromBand(ctx,xA,y,CW,bandH,pair[0],ld,pair[0]===expressed,caps);
-    _drawChromBand(ctx,xB,y,CW,bandH,pair[1],ld,pair[1]===expressed,caps);
-    // dashed connection
-    const midY=y+bandH/2;
-    ctx.save();
-    ctx.strokeStyle='rgba(120,180,240,0.08)'; ctx.lineWidth=1; ctx.setLineDash([2,5]);
-    ctx.beginPath(); ctx.moveTo(xA+CW,midY); ctx.lineTo(xB,midY); ctx.stroke();
-    ctx.setLineDash([]); ctx.restore();
-    // locus short label between chromosomes
-    ctx.save();
-    ctx.fillStyle='rgba(160,210,255,0.55)'; ctx.font='7px monospace';
-    ctx.textAlign='center'; ctx.textBaseline='middle';
-    ctx.fillText(ld.short,cx,midY); ctx.restore();
-  }
-  // centromere notch
-  [xA,xB].forEach(x=>{
-    ctx.save();
-    ctx.fillStyle='rgba(6,12,28,1)';
-    _chromRRect(ctx,x+5,centY-4,CW-10,8,4); ctx.fill();
-    ctx.fillStyle='rgba(140,200,255,0.30)';
-    ctx.beginPath(); ctx.arc(x+CW/2,centY,3,0,Math.PI*2); ctx.fill();
-    ctx.restore();
-  });
-  // centromere bridge
-  ctx.save();
-  ctx.strokeStyle='rgba(140,200,255,0.20)'; ctx.lineWidth=1.5;
-  ctx.beginPath(); ctx.moveTo(xA+CW/2,centY); ctx.lineTo(xB+CW/2,centY); ctx.stroke();
-  ctx.restore();
-  // chromosome labels
-  ctx.save();
-  ctx.fillStyle='rgba(120,170,220,0.40)'; ctx.font='7px monospace';
-  ctx.textAlign='center'; ctx.textBaseline='top';
-  ctx.fillText('A',xA+CW/2,CY+CH+3); ctx.fillText('B',xB+CW/2,CY+CH+3);
-  ctx.restore();
+/** Auto strain name, e.g. "荧光·金·虎纹·飘纱 斗鱼". */
+function fishStrainName(fish){
+  const type=fish.type??fish.def?.id, def=FISH_TYPES[type]||fish.def||{};
+  return Genetics2.strainName(genomeOf(fish), def.name||'鱼', speciesGeneHint(type));
+}
+/** What to call a fish anywhere in the UI: the player's nickname, else its strain name. */
+function fishDisplayName(fish){
+  if(!fish) return '';
+  const nick=typeof fish.nick==='string'?fish.nick.trim():'';
+  return nick||fishStrainName(fish);
 }
 
-function _geneBarHTML(genes, compact=false) {
-  if(!genes) return '';
-  let html=`<div class="gene-bar${compact?' gene-bar-compact':''}">`;
-  for(const [locus,pair] of Object.entries(genes)){
-    const ld=GENE_DEFS[locus]; if(!ld) continue;
-    const expr=_resolveAllele(locus,pair[0],pair[1]);
-    // Carrier = heterozygous with at least one recessive allele
-    const hasCarrier=pair.some(a=>ld.alleles[a]?.recessive) && !(pair[0]===pair[1]&&ld.alleles[pair[0]]?.recessive);
-    html+=`<div class="gene-locus${hasCarrier?' gene-locus-carrier':''}" title="${ld.label}${hasCarrier?' · 携带者':''}">`;
-    if(!compact) html+=`<div class="gene-locus-label">${ld.short}${hasCarrier?'<span class="carrier-mark">携</span>':''}</div>`;
-    html+=`<div class="gene-chips">`;
-    for(const a of pair){
-      const ad=ld.alleles[a]||{label:a,hex:'#666'};
-      const isExpr=(a===expr);
-      const isCarrierAllele=ad.recessive&&!isExpr;
-      html+=`<div class="gene-chip${isExpr?' gene-chip-active':isCarrierAllele?' gene-chip-carrier':''}" style="background:${ad.hex}" title="${ad.label}">${a}</div>`;
-    }
-    html+=`</div></div>`;
-  }
-  html+=`</div>`;
-  return html;
+// Visible traits for the codex ("albino seen, veil seen…"). key → label
+const GENE_TRAIT_LABELS = {
+  albino:'白化', glow:'荧光', ghost:'幽灵', dragon:'龙鳞', metallic:'金属', melanistic:'墨黑', white:'纯白',
+  veil:'飘纱', lyre:'长鳍', fan:'扇尾', swallow:'燕尾', giant:'巨型', mini:'迷你',
+  vbars:'虎纹', hstripe:'霓纹', spots:'豹斑', reticulate:'网纹', marble:'云石', gradient:'霞染', calico:'三色',
+  grid:'格纹', stargrad:'星霞', brocade:'锦云',
+};
+function genomeTraits(g){
+  if(!isGenome2(g)) return [];
+  const e=Genetics2.express(g), out=[], sp=e.special;
+  if(sp.albino) out.push('albino'); if(sp.glow) out.push('glow'); if(sp.ghost) out.push('ghost');
+  if(sp.dragon) out.push('dragon'); else if(sp.metallic) out.push('metallic');
+  if(g.BC[0]==='m'&&g.BC[1]==='m') out.push('melanistic');
+  if(g.BC[0]==='w'&&g.BC[1]==='w') out.push('white');
+  const combo={'格纹':'grid','星霞':'stargrad','锦云':'brocade'}[e.pattern.name];
+  if(combo) out.push(combo); else if(GENE_TRAIT_LABELS[e.pattern.type]) out.push(e.pattern.type);
+  if(e.fin.name==='燕尾') out.push('swallow'); else if(e.fin.tail==='veil') out.push('veil'); else if(e.fin.tail==='lyre') out.push('lyre'); else if(e.fin.tail==='fan') out.push('fan');
+  if(e.size.mul>=1.4) out.push('giant'); if(e.size.mul<=0.7) out.push('mini');
+  return out;
 }
 
-function _breedLocusHTML(genesA, genesB) {
-  if(!genesA||!genesB) return '';
-  let html='<div class="breed-locus-grid">';
-  for(const [locus,ld] of Object.entries(GENE_DEFS)){
-    const [a1,a2]=genesA[locus]||['?','?'], [b1,b2]=genesB[locus]||['?','?'];
-    const combos=[[a1,b1],[a1,b2],[a2,b1],[a2,b2]];
-    const exprCounts={};
-    for(const [ca,cb] of combos){ const e=_resolveAllele(locus,ca,cb); exprCounts[e]=(exprCounts[e]||0)+25; }
-    const chip=(a,mini=false)=>{ const ad=ld.alleles[a]||{hex:'#666',label:a}; return `<span class="blg-chip${mini?' blg-chip-mini':''}" style="background:${ad.hex}" title="${ad.label}">${a}</span>`; };
-    html+=`<div class="blg-row">`;
-    html+=`<span class="blg-locus">${ld.short}</span>`;
-    html+=`<span class="blg-parent">${chip(a1)}${chip(a2)}</span>`;
-    html+=`<span class="blg-x">×</span>`;
-    html+=`<span class="blg-parent">${chip(b1)}${chip(b2)}</span>`;
-    html+=`<span class="blg-arrow">→</span>`;
-    html+=`<span class="blg-outcomes">`;
-    for(const [e,pct] of Object.entries(exprCounts)){
-      const ad=ld.alleles[e]||{hex:'#666',label:e};
-      html+=`<span class="blg-out" style="background:${ad.hex}" title="${ad.label}">${e}<sub>${pct}%</sub></span>`;
-    }
-    html+=`</span></div>`;
+// Recessive specials that hide in carriers until an offspring shows them.
+const HIDDEN_SPECIALS = ['A','F','H','D'];
+/** Hidden alleles of this fish the player already knows about (an offspring or a parent showed them). */
+function knownHiddenAlleles(fish){
+  const known=new Set(Object.keys(fish&&fish.revealed||{}));
+  const g=genomeOf(fish);
+  for(const p of [fish&&fish.parentA, fish&&fish.parentB]){
+    if(!p) continue;
+    const pg=snapGenome(p);
+    // a parent that SHOWED a recessive passed it on for sure → this fish is a proven carrier
+    for(const a of HIDDEN_SPECIALS) if(pg&&pg.SP[0]===a&&pg.SP[1]===a&&g.SP.includes(a)) known.add(a);
   }
-  html+='</div>';
-  return html;
+  return known;
+}
+/** Copy of a genome with not-yet-known hidden recessives replaced by '0' (breeding preview keeps its surprises). */
+function maskedGenome(fish){
+  const g=genomeOf(fish), known=knownHiddenAlleles(fish);
+  const sp=g.SP.slice(), homo=sp[0]===sp[1];
+  const m=Object.assign({}, g, { SP: sp.map(a=>HIDDEN_SPECIALS.includes(a)&&!homo&&!known.has(a)?'0':a) });
+  return m;
 }
 
-function _breedVariantPreviewHTML(genesA, genesB) {
-  if(!genesA||!genesB) return '';
-  const counts={};
-  for(let i=0;i<240;i++){
-    const v=genesToVariant(breedGenes(genesA,genesB));
-    counts[v]=(counts[v]||0)+1;
+/* ── Lineage snapshots: compact ancestors stored on eggs / fry / fish ──
+   { type, name, gender, gen, genes:'<Genetics2.pack>', colorVariant, parentA, parentB } —
+   parents of a snapshot are one level deep (no further nesting), so a fish stores ≤ 6 ancestors. */
+function snapGenome(s){
+  if(!s) return null;
+  if(typeof s.genes==='string') return s.genes?Genetics2.unpack(s.genes):genomeOf({type:s.type,colorVariant:s.colorVariant});
+  return genomeOf({ type:s.type, genes:s.genes, colorVariant:s.colorVariant, id:s.id });
+}
+function ancestorSnap(f, withParents=true){
+  if(!f) return null;
+  const type=f.type??f.def?.id, g=genomeOf(f);
+  const s={ type, name:fishDisplayName({ ...f, type, genes:g }), gender:f.gender||'M', gen:f.generation||f.gen||g.gen||1,
+    genes:Genetics2.pack(g), colorVariant:genomeVariant(g) };
+  if(Number.isInteger(f.id)&&f.id>0) s.id=f.id;
+  if(withParents){
+    if(f.parentA) s.parentA=ancestorSnap(f.parentA,false);
+    if(f.parentB) s.parentB=ancestorSnap(f.parentB,false);
   }
-  const sorted=Object.entries(counts).sort((a,b)=>b[1]-a[1]);
-  let html='<div class="breed-variant-preview"><div class="bvp-title">后代花色概率</div>';
-  for(const [v,cnt] of sorted){
-    const pct=Math.round(cnt/240*100);
-    const label=COLOR_VARIANT_LABELS[v]||v;
-    html+=`<div class="bvp-row">
-      <span class="variant-badge variant-${v}" style="min-width:44px;text-align:center">${label}</span>
-      <div class="bvp-bar"><div class="bvp-fill" style="width:${pct}%"></div></div>
-      <span class="bvp-pct">${pct}%</span>
-    </div>`;
-  }
-  html+='</div>';
-  return html;
+  return s;
+}
+/** Normalise an old-style parent snapshot ({type,name,gender,colorVariant,genes:v1|v2}) in place. */
+function migrateSnap(s, depth=1){
+  if(!s||typeof s!=='object'||!FISH_TYPES[s.type]) return null;
+  const out=ancestorSnap({ ...s, genes:snapGenome(s), parentA:null, parentB:null }, false);
+  if(depth>0){ if(s.parentA) out.parentA=migrateSnap(s.parentA,0); if(s.parentB) out.parentB=migrateSnap(s.parentB,0); }
+  return out;
 }
 
-function _fishAncestryHTML(fish){
-  if(!fish||(!fish.parentA&&!fish.parentB)) return '';
-  const gen=fish.generation||1;
-  let html=`<div class="ancestry-block"><span class="ancestry-gen">第${gen}代</span>`;
-  const pHTML=(p,label)=>{
-    if(!p) return '';
-    const def=FISH_TYPES[p.type]||{name:'?',glow:'rgba(100,100,100,0.3)'};
-    const gIcon=p.gender==='F'?'♀':'♂';
-    const cls=`gender-badge gender-${p.gender||'M'}`;
-    return `<span class="ancestry-parent"><span class="ancestry-role">${label}</span><span class="ancestry-name">${def.name}<span class="${cls}">${gIcon}</span></span>${p.genes?_geneBarHTML(p.genes,true):''}</span>`;
-  };
-  html+=pHTML(fish.parentA,'父');
-  html+=pHTML(fish.parentB,'母');
-  html+='</div>';
-  return html;
+/** Readable allele label for a locus, e.g. ('SP','A') → '白化', ('BC','b') → '深蓝'. */
+function alleleLabel(locus, a){
+  const d=Genetics2.LOCI[locus]?.alleles?.[a]; if(!d) return a;
+  return locus==='SP'&&a==='0' ? '无' : (d.label||a);
+}
+/** "特殊：无→白化" for a {locus, from, to} mutation record. */
+function describeMutation(m){
+  if(!m) return '';
+  return `${Genetics2.LOCI[m.locus]?.label||m.locus}：${alleleLabel(m.locus,m.from)}→${alleleLabel(m.locus,m.to)}`;
+}
+
+/** Wild-type colour of a genome as CSS (egg tint, chips). */
+function genomeBaseCss(g, alpha=1){
+  const c=Genetics2.express(g).base;
+  return `hsla(${Math.round(c.h)},${Math.round(c.s)}%,${Math.round(c.l)}%,${alpha})`;
 }
 
 const WEATHER_TYPES = {

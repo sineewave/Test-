@@ -172,6 +172,12 @@ function _getDailyPearlStock(gs) {
   return items;
 }
 
+// Genome seed of a market fish: the bag preview and the fish you take home are the same individual.
+function _aquaSeed(gs, typeId, pearl){
+  const aq=gs&&gs.aquaStock||{};
+  return _strHash(`${pearl?aq.pearlDate:aq.date}|${pearl?'P':''}${typeId}`);
+}
+
 const RARITY_RANK = { common:0, uncommon:1, rare:2, legendary:3 };
 
 // Returns { label, intervalMult, mutMult, color, emoji } for two fish types

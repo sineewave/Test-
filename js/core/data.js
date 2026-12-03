@@ -113,7 +113,8 @@ function getSellPrice(fish) {
   const stage = getGrowthStage(fish.age || 0);
   const bs = fish.birthScale || 0.6;
   const gs = bs + (1-bs)*Math.min((fish.age||0)/7200, 1);
-  const vm = COLOR_VARIANT_PRICE_MULT[fish.colorVariant] || 1.0;
+  // Genetics 2.0 phenotype value replaces the old colour-variant multiplier (traits are not double-counted).
+  const vm = typeof genomeOf==='function' ? Genetics2.valueMultiplier(genomeOf(fish)) : (COLOR_VARIANT_PRICE_MULT[fish.colorVariant] || 1.0);
   const lm = FISH_LEVEL_MULT[(fish.level||1)-1] || 1.0;
   const mf = getMarketFactor(fish.type);
   return Math.ceil((fish.def.basePrice || 5) * stage.mult * gs * vm * lm * mf);

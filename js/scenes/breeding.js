@@ -309,12 +309,30 @@ class BreedingScene {
     if(!ea) {
       // eggs sit on the two broad anubias leaves (alternating); the slot is resolved
       // against the current layout so they stay on the leaf through resizes
-      ea = { slot: this._eggCount++, pulse: Math.random()*Math.PI*2 };
+      ea = { slot: this._eggCount++, pulse: Math.random()*Math.PI*2, col: this._eggColour(egg) };
       Object.defineProperty(ea, 'x', { get: () => this._env().eggSpot(ea.slot).x, enumerable: true });
       Object.defineProperty(ea, 'y', { get: () => this._env().eggSpot(ea.slot).y, enumerable: true });
+      // freshly laid while we watch: drift down from the pair to the leaf (after the laying shimmer)
+      if(this._layFx && Date.now() - (egg.laidAt||0) < 4000) {
+        ea.drop = { x: this._layFx.x + (Math.random()-0.5)*18, y: this._layFx.y + (Math.random()-0.5)*10, t0: (egg.laidAt||Date.now()) + 650, sway: Math.random()*6.28 };
+      }
       this._eggAnims.set(egg, ea);
     }
     return ea;
+  }
+
+  /** Pastel egg tint hinting at the baby's dominant base colour (from the predicted genome). */
+  _eggColour(egg) {
+    try {
+      const c = Genetics2.express(migrateGenes(egg.genes, null, egg.offType)).base;
+      return { h: c.h, s: Math.min(70, c.s * 0.75 + 8), l: Math.max(64, Math.min(82, c.l + 22)) };
+    } catch(e) { return { h: 40, s: 55, l: 74 }; }
+  }
+
+  /** Seconds until the pair lays (Game.nextEggAt), Infinity when not paired. */
+  _secsToLay() {
+    const next = typeof Game !== 'undefined' && Game.state === this.gs && Game.nextEggAt ? Game.nextEggAt() : null;
+    return next ? (next - Date.now()) / 1000 : Infinity;
   }
 
   _fryAnimFor(fry) {
@@ -387,23 +405,57 @@ class BreedingScene {
     const ctx = this.ctx, W = this.W, H = this.H;
     const br = this.gs.breedRoom;
 
+    // Courtship: in the last minute before laying the pair chases and circles each other.
+    const toLay = this._secsToLay();
+    const courting = !!(this._fishA && this._fishB) && toLay <= 60;
+    this._court = courting ? Math.min(1, (this._court||0) + dt*0.8) : Math.max(0, (this._court||0) - dt*0.6);
+    const ck = this._court, urge = courting ? 1 - Math.max(0, toLay)/60 : 0; // 0 → 1 as laying nears
+    const cx = W*0.5, cy = H*0.42, R = Math.min(W*0.2, H*0.3) * (1 - urge*0.55);
+
     // Update fish positions
-    [this._fishA, this._fishB].forEach(f => {
+    [this._fishA, this._fishB].forEach((f, i) => {
       if(!f) return;
-      f.baseY = H*0.45;
-      f.x += f.vx * 40 * dt;
-      f.y = f.baseY + Math.sin(f.phase + this.t*0.8) * 16;
-      const mg = Math.min(52, W*0.12);
       const turn = d => { if(f.targetFacing!==d){ f.targetFacing=d; f.flipT=0; } };
+      // free swim (gentle pull to the centre when paired)
+      let nx = f.x + f.vx * 40 * dt;
+      let ny = f.y + (H*0.45 + Math.sin(f.phase + this.t*0.8) * 16 - f.y) * Math.min(1, dt*3);
+      if(ck > 0) {
+        // orbit target: B trails A by ~3/4 turn, so it reads as a chase; the circle tightens over the minute
+        f.orbit = (f.orbit ?? (i ? -Math.PI*0.75 : 0)) + dt * (1.1 + urge*1.6);
+        const a = f.orbit;
+        const tx = cx + Math.cos(a) * R * 1.3, ty = cy + Math.sin(a) * R * 0.5 + Math.sin(this.t*3 + i) * 4;
+        const k = Math.min(1, dt * 2.4);
+        nx += (tx - nx) * k * ck; ny += (ty - ny) * k * ck;
+      }
+      const vx = (nx - f.x) / Math.max(dt, 1e-3) / 40;
+      f.x = nx; f.y = ny; f.baseY = H*0.45;
+      if(ck > 0.05) { f.vx = vx; if(Math.abs(vx) > 0.08) turn(vx > 0 ? 1 : -1); }
+      const mg = Math.min(52, W*0.12);
       if(f.x < mg) { f.x=mg; f.vx=Math.abs(f.vx); turn(1); }
       if(f.x > W-mg) { f.x=W-mg; f.vx=-Math.abs(f.vx); turn(-1); }
       // Gently attract toward center when both fish present
-      if(br.fishA && br.fishB) {
+      if(br.fishA && br.fishB && ck < 0.05) {
         const pull = (W/2 - f.x) * 0.25 * dt;
         f.vx = Math.max(-1.2, Math.min(1.2, f.vx + pull));
         if(Math.abs(f.vx) > 0.06) turn(f.vx > 0 ? 1 : -1);
       }
     });
+
+    // Laying: a short shimmer where the pair meets, then the eggs drift down to the leaves.
+    if(br.lastEggTime && br.lastEggTime !== this._seenEggTime) {
+      const fresh = this._seenEggTime != null && Date.now() - br.lastEggTime < 4000;
+      this._seenEggTime = br.lastEggTime;
+      if(fresh && this._fishA && this._fishB) {
+        const x = (this._fishA.x + this._fishB.x)/2, y = (this._fishA.y + this._fishB.y)/2;
+        this._layFx = { x, y, t: 0 };
+        for(let k=0;k<26;k++){
+          const a = k/26*Math.PI*2, sp = 30 + Math.random()*70;
+          this._particles.push({ x, y, vx: Math.cos(a)*sp, vy: Math.sin(a)*sp*0.7 - 10, c: ['#fff4c8','#ffe08a','#ffd6f0','#c8f4ff'][k%4], r: 1.2 + Math.random()*1.8, life: 1.1, maxLife: 1.1, sparkle: true });
+        }
+      }
+    }
+    if(this._seenEggTime == null) this._seenEggTime = br.lastEggTime || 0;
+    if(this._layFx) { this._layFx.t += dt; if(this._layFx.t > 6) this._layFx = null; }
 
     // Update fry positions — slow drift that pulls toward centre-bottom
     const fry = br.fry || [];
@@ -429,11 +481,15 @@ class BreedingScene {
     // Spawn floating hearts between breeding pair
     if(this._fishA && this._fishB){
       this._heartTimer = (this._heartTimer||0) + dt;
-      if(this._heartTimer > 1.4){
+      const every = courting ? 0.5 - urge*0.25 : 1.4;
+      if(this._heartTimer > every){
         this._heartTimer = 0;
-        const mx=(this._fishA.x+this._fishB.x)/2+(Math.random()-0.5)*28;
-        const my=(this._fishA.y+this._fishB.y)/2+(Math.random()-0.5)*14;
-        this._particles.push({x:mx,y:my,vx:(Math.random()-0.5)*14,vy:-(24+Math.random()*18),c:'♥',isHeart:true,r:0,life:1.4,maxLife:1.4});
+        // while courting, little hearts rise from each fish in turn
+        const src = courting ? (this._heartFlip = !this._heartFlip) ? this._fishA : this._fishB : null;
+        const mx = src ? src.x + (Math.random()-0.5)*16 : (this._fishA.x+this._fishB.x)/2+(Math.random()-0.5)*28;
+        const my = src ? src.y - 10 : (this._fishA.y+this._fishB.y)/2+(Math.random()-0.5)*14;
+        const life = courting ? 1.8 : 1.4;
+        this._particles.push({x:mx,y:my,vx:(Math.random()-0.5)*18,vy:-(22+Math.random()*18),c:'♥',isHeart:true,r:0,life,maxLife:life,size:courting?1+urge*0.5:1});
       }
     }
 
@@ -442,35 +498,78 @@ class BreedingScene {
     env.drawBack(ctx, this.t, dt);
     this._drawEggs(ctx, W, H, br.eggs||[]);
     this._drawFry(ctx, W, H, br.fry||[]);
+    if(ck > 0 && this._fishA && this._fishB) this._drawCourtGlow(ctx, ck, urge);
     if(this._fishA) drawFish(ctx, this._fishA, dt);
     if(this._fishB) drawFish(ctx, this._fishB, dt);
+    this._drawLayShimmer(ctx);
     env.drawFront(ctx, this.t);
     this._drawParticles(ctx);
-    this._drawOverlay(ctx, W, H, br);
+    this._drawOverlay(ctx, W, H, br, courting);
+  }
+
+  /** Soft warm glow and a faint dotted ring around the courting pair. */
+  _drawCourtGlow(ctx, ck, urge) {
+    const a = this._fishA, b = this._fishB, x = (a.x+b.x)/2, y = (a.y+b.y)/2;
+    const r = Math.max(40, Math.hypot(a.x-b.x, a.y-b.y) * 0.75);
+    drawGlow(ctx, x, y, r * 1.4, 'rgb(255,150,190)', 0.18 * ck * (0.8 + 0.2*Math.sin(this.t*4)));
+    ctx.save();
+    ctx.globalAlpha = 0.35 * ck; ctx.strokeStyle = '#ffc2dc'; ctx.lineWidth = 1.2; ctx.setLineDash([2, 7]);
+    ctx.lineDashOffset = -this.t * 18;
+    ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.42, 0, 0, Math.PI*2); ctx.stroke();
+    ctx.restore();
+  }
+
+  /** The laying moment: an expanding pearly ring + glow where the pair met. */
+  _drawLayShimmer(ctx) {
+    const fx = this._layFx; if(!fx || fx.t > 1.4) return;
+    const k = fx.t / 1.4, e = 1 - Math.pow(1 - k, 3);
+    drawGlow(ctx, fx.x, fx.y, 30 + 50*e, 'rgb(255,236,180)', 0.55 * (1 - k));
+    ctx.save();
+    ctx.globalAlpha = 0.8 * (1 - k); ctx.strokeStyle = '#fff2c8'; ctx.lineWidth = 2 * (1 - k) + 0.5;
+    ctx.beginPath(); ctx.arc(fx.x, fx.y, 12 + 60*e, 0, Math.PI*2); ctx.stroke();
+    ctx.globalAlpha = 0.5 * (1 - k); ctx.beginPath(); ctx.arc(fx.x, fx.y, 6 + 34*e, 0, Math.PI*2); ctx.stroke();
+    ctx.restore();
   }
 
   _drawEggs(ctx, W, H, eggs) {
+    const now = Date.now();
     eggs.forEach((egg, i) => {
       const ea = this._eggAnimFor(egg);
       ea.pulse += 0.04;
       const pulsScale = 1 + Math.sin(ea.pulse)*0.08;
-      const progress = Math.min((Date.now()-egg.laidAt)/(egg.hatchAt-egg.laidAt), 1);
-      // Egg color shifts from cream → warm as it gets close to hatching
-      const r = Math.floor(200 + progress*40);
-      const g = Math.floor(190 - progress*30);
-      const b = Math.floor(140 - progress*60);
-      drawGlow(ctx, ea.x, ea.y, 14*pulsScale, `rgb(${r},${g},${Math.floor(b*0.5)})`, 0.5);
+      // drifting down from the pair after laying (sways like a seed, eases onto the leaf)
+      let ex = ea.x, ey = ea.y, grow = 1;
+      if(ea.drop) {
+        const k = (now - ea.drop.t0) / 2400;
+        if(k < 0) return; // still inside the fish
+        if(k < 1) {
+          const e = 1 - Math.pow(1 - k, 2.2);
+          ex = ea.drop.x + (ea.x - ea.drop.x) * e + Math.sin(ea.drop.sway + k*7) * 10 * (1 - k);
+          ey = ea.drop.y + (ea.y - ea.drop.y) * e;
+          grow = 0.6 + 0.4*k;
+        } else ea.drop = null;
+      }
+      const progress = Math.max(0, Math.min((now-egg.laidAt)/(egg.hatchAt-egg.laidAt), 1));
+      // Egg colour: pastel of the baby's predicted base colour, warming slightly as it nears hatching
+      const c = ea.col, cl = c.l - progress*8;
+      drawGlow(ctx, ex, ey, 14*pulsScale*grow, `hsl(${c.h|0},${c.s|0}%,${cl|0}%)`, 0.5);
       ctx.save();
-      ctx.translate(ea.x, ea.y);
-      ctx.scale(pulsScale, pulsScale);
+      ctx.translate(ex, ey);
+      ctx.scale(pulsScale*grow, pulsScale*grow);
       // Egg shape
       ctx.beginPath();
       ctx.ellipse(0, 0, 7, 9, 0, 0, Math.PI*2);
-      ctx.fillStyle = `rgba(${r},${g},${b},0.92)`;
+      ctx.fillStyle = `hsla(${c.h|0},${c.s|0}%,${cl|0}%,0.93)`;
       ctx.fill();
+      ctx.strokeStyle = `hsla(${c.h|0},${Math.min(90,c.s+20)|0}%,${(cl-22)|0}%,0.55)`; ctx.lineWidth = 0.8; ctx.stroke();
+      // a tiny baby inside: two eye dots appear as it develops
+      if(progress > 0.45) {
+        ctx.fillStyle = `rgba(30,24,40,${Math.min(0.8,(progress-0.45)*2.2)})`;
+        ctx.beginPath(); ctx.arc(-1.6, 1, 0.9, 0, Math.PI*2); ctx.arc(1.6, 1, 0.9, 0, Math.PI*2); ctx.fill();
+      }
       // Sheen
       ctx.beginPath(); ctx.ellipse(-2,-3,2.5,1.5,0.5,0,Math.PI*2);
-      ctx.fillStyle='rgba(255,255,255,0.35)'; ctx.fill();
+      ctx.fillStyle='rgba(255,255,255,0.45)'; ctx.fill();
       // Progress crack lines when >80%
       if(progress > 0.8) {
         ctx.strokeStyle=`rgba(80,40,10,${(progress-0.8)*3})`;
@@ -484,7 +583,7 @@ class BreedingScene {
       const remMin = Math.ceil(remMs/60000);
       ctx.save(); ctx.globalAlpha=0.55;
       ctx.fillStyle='#7dd8ff'; ctx.font='8px sans-serif'; ctx.textAlign='center';
-      ctx.fillText(remMin>0?`${remMin}m`:'即将孵化', ea.x, ea.y+16);
+      ctx.fillText(remMin>0?`${remMin}m`:'即将孵化', ex, ey+16);
       ctx.restore();
     });
   }
@@ -495,9 +594,11 @@ class BreedingScene {
       const fa = this._fryAnimFor(f);
       const progress = Math.min((f.fedCount||0) / 5, 1);
       const sz = 4 + progress * 8;
-      const gray = Math.floor(118 + progress * 62);
-      const bodyCol = `rgb(${gray},${Math.min(255,gray+18)},${gray+8})`;
-      const finCol  = `rgba(${gray-35},${gray-25},${gray-25},0.75)`;
+      // translucent grey fry take on their genome's colour as they grow
+      if(!fa.col) { try { const c = Genetics2.express(migrateGenes(f.genes, f.colorVariant, f.type)).base; fa.col = { h: c.h, s: c.s, l: c.l }; } catch(e) { fa.col = { h: 40, s: 30, l: 60 }; } }
+      const k = 0.25 + progress * 0.75, cs = fa.col.s * k, cl = 62 + (Math.max(30, Math.min(70, fa.col.l)) - 62) * k;
+      const bodyCol = `hsl(${fa.col.h|0},${cs|0}%,${cl|0}%)`;
+      const finCol  = `hsla(${fa.col.h|0},${(cs*0.8)|0}%,${(cl-14)|0}%,0.75)`;
       const dir = fa.facing;  // 1=right, -1=left
       const wob = fa.wobble;
       // soft pale halo so the tiny grey fry read against the dark moss
@@ -541,10 +642,17 @@ class BreedingScene {
       const t=p.life/p.maxLife;
       ctx.save(); ctx.globalAlpha=t*0.9;
       if(p.isHeart){
-        ctx.font=`bold ${10+t*4}px sans-serif`; ctx.textAlign='center'; ctx.textBaseline='middle';
-        drawGlow(ctx, p.x, p.y, 12, 'rgb(255,80,140)', 0.4);
+        const s=p.size||1, wob=Math.sin((1-t)*9+p.x)*3;
+        ctx.font=`bold ${(10+t*4)*s}px sans-serif`; ctx.textAlign='center'; ctx.textBaseline='middle';
+        drawGlow(ctx, p.x+wob, p.y, 12*s, 'rgb(255,80,140)', 0.4);
         ctx.fillStyle='#ff6b9d';
-        ctx.fillText('♥', p.x, p.y);
+        ctx.fillText('♥', p.x+wob, p.y);
+      } else if(p.sparkle){
+        const r=p.r*(0.6+t*0.6);
+        drawGlow(ctx, p.x, p.y, r*4, p.c, 0.5);
+        ctx.fillStyle=p.c; ctx.beginPath();
+        ctx.moveTo(p.x, p.y-r*2); ctx.lineTo(p.x+r*0.5, p.y-r*0.5); ctx.lineTo(p.x+r*2, p.y); ctx.lineTo(p.x+r*0.5, p.y+r*0.5);
+        ctx.lineTo(p.x, p.y+r*2); ctx.lineTo(p.x-r*0.5, p.y+r*0.5); ctx.lineTo(p.x-r*2, p.y); ctx.lineTo(p.x-r*0.5, p.y-r*0.5); ctx.fill();
       } else {
         ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
         ctx.fillStyle=p.c; ctx.fill();
@@ -553,7 +661,7 @@ class BreedingScene {
     });
   }
 
-  _drawOverlay(ctx, W, H, br) {
+  _drawOverlay(ctx, W, H, br, courting) {
     const season = getCurrentSeason();
     const sc = SEASON_CONFIG[season];
     // Top info bar
@@ -561,11 +669,21 @@ class BreedingScene {
       ctx.save();
       ctx.fillStyle='rgba(0,0,0,0.50)'; ctx.fillRect(0,0,W,28);
       ctx.fillStyle='#a0e4ff'; ctx.font='bold 11px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      const nm = d => { const n = fishDisplayName(d) || FISH_TYPES[d.type]?.name || '?'; return n.length > 12 ? n.slice(0, 11) + '…' : n; };
       const label = br.fishA && br.fishB
-        ? `${FISH_TYPES[br.fishA.type]?.name||'?'} ♥ ${FISH_TYPES[br.fishB.type]?.name||'?'}`
-        : (br.fishA?`${FISH_TYPES[br.fishA.type]?.name||'?'} 在等待伴侣...`:'繁育室空置');
+        ? `${nm(br.fishA)} ♥ ${nm(br.fishB)}`
+        : `${nm(br.fishA||br.fishB)} 在等待伴侣...`;
       ctx.fillText(label, W/2, 14);
       ctx.restore();
+      if(courting) { // pulsing "courting" pill under the bar
+        ctx.save();
+        const a = 0.75 + 0.25*Math.sin(this.t*5), txt = '💞 求偶中 · 快要产卵了';
+        ctx.font = 'bold 12px sans-serif'; const tw = ctx.measureText(txt).width + 22;
+        ctx.globalAlpha = a; ctx.fillStyle = 'rgba(80,20,50,0.6)';
+        ctx.beginPath(); ctx.roundRect(W/2 - tw/2, 34, tw, 22, 11); ctx.fill();
+        ctx.fillStyle = '#ffc2dc'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, W/2, 45);
+        ctx.restore();
+      }
     }
     // Season badge (top-right)
     {

@@ -5,7 +5,7 @@
 // Units: fin heights `h` are × body depth; tail `len` × body length, `spread` × half-depth; eye `r` × body depth.
 // Body length is derived from def.size.w (so on-screen size stays close to v1 and hit-testing still fits).
 //
-// fishToPhenotype(fish) is the ONLY place that reads genes / colorVariant. Phase 3 (Genes 2.0) replaces it.
+// fishToPhenotype(fish) (below) is the ONLY place that reads genes: Genetics2.phenotype + per-species extras.
 
 const SPECIES2 = (() => {
   // dorsal / anal / generic fin helpers: (s0, s1, h, peak, end, sweepFront, sweepBack, extra)
@@ -224,26 +224,36 @@ const SPECIES2 = (() => {
 })();
 
 /* ============================================================================
-   GENES → PHENOTYPE ADAPTER (Phase 2). Isolated so Genes 2.0 can swap it out.
+   GENES 2.0 → FISH 2.0 PHENOTYPE (Phase 3)
+   Genetics2.phenotype(genome, template) decides colours, body proportions, fins, size and specials;
+   this adapter maps them onto the species template and adds the per-species extras (marks, mouth,
+   lure, hump…). Genes act relative to the species wild type (speciesGeneHint), so a wild-type fish
+   looks exactly like its template and mutants read clearly against it.
+   Non-fish body plans (eel/ray/seahorse/slug/mola) lock their body: genes change colour/pattern/size only.
    ============================================================================ */
 const Fish2Genes = (() => {
   const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
   const hx = h => Fish2.hexToHsl(h);
   const toHsl = c => typeof c === 'string' ? hx(c) : c ? { h: c.h, s: c.s, l: c.l } : null;
-  function hash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
-  function genesStr(g) { return g ? `${g.color?.[0]}${g.color?.[1]}${g.pattern?.[0]}${g.pattern?.[1]}${g.fin?.[0]}${g.fin?.[1]}${g.glow?.[0]}${g.glow?.[1]}` : '-'; }
-  const PATTERN_OF_VARIANT = { stripe: 'K', spot: 'T', iridescent: 'I', gradient: 'G', melanistic: 'M' };
-  const shiftHue = (c, target, k, maxDeg) => { const dh = ((target.h - c.h + 540) % 360) - 180; c.h = (c.h + clamp(dh * k, -maxDeg, maxDeg) + 360) % 360; };
+  const hueDiff = (a, b) => ((a - b + 540) % 360) - 180;
   const contrastCol = (base, second) => Math.abs(second.l - base.l) > 25 ? second : { h: base.h, s: Math.min(90, base.s + 10), l: base.l > 45 ? Math.max(8, base.l - 38) : Math.min(92, base.l + 38) };
 
-  function seedOf(fish) {
-    const id = fish.id || (fish._src && fish._src.id) || 0;
-    return hash(`${id}|${fish.type ?? fish.def?.id}|${genesStr(fish.genes)}|${id ? '' : fish.colorVariant || ''}`);
-  }
-  // Cache signature: changes ⇔ the phenotype changes.
-  function signature(fish, tint) {
-    return `${fish.type ?? fish.def?.id}|${fish.colorVariant || ''}|${genesStr(fish.genes)}|${fish.id || (fish._src && fish._src.id) || 0}|${tint || ''}`;
-  }
+  // How strongly colour genes show on each species (Genetics2 geneWeight). Plain, showy bodies read genes
+  // clearly; species whose palette IS their identity (clownfish, tang, tiger barb…) keep it more.
+  const GENE_WEIGHT = {
+    1: 0.75, 15: 0.75, 13: 0.8, 9: 0.8, 8: 0.7, 17: 0.7, 12: 0.65,
+    2: 0.5, 4: 0.5, 6: 0.5, 16: 0.5, 7: 0.55, 5: 0.6, 18: 0.55, 19: 0.6,
+    3: 0.65, 14: 0.6, 25: 0.55, 26: 0.55, 29: 0.55, 28: 0.6, 23: 0.6,
+    10: 0.65, 11: 0.5, 21: 0.5, 22: 0.55, 24: 0.65, 27: 0.6, 30: 0.5, 20: 0.55,
+  };
+  // Template markings that carry species identity: kept faintly under a new gene pattern.
+  const IDENTITY_PATTERNS = new Set(['bands', 'saddles', 'flowerline', 'rings', 'vbars']);
+
+  const _hash = new WeakMap();
+  function genomeHash(g) { let h = _hash.get(g); if (h == null) { h = Genetics2.hashGenome(g); _hash.set(g, h); } return h; }
+  function seedOf(fish) { return genomeHash(genomeOf(fish)); }
+  // Cache signature: changes ⇔ the phenotype changes (genome, species, tint).
+  function signature(fish, tint) { return `${fish.type ?? fish.def?.id}|${genomeHash(genomeOf(fish))}|${tint || ''}`; }
 
   function fishToPhenotype(fish, opts = {}) {
     const type = fish.type ?? fish.def?.id, def = FISH_TYPES[type] || fish.def || {};
@@ -255,98 +265,93 @@ const Fish2Genes = (() => {
     p.eye = Object.assign({}, p.eye); p.mouth = Object.assign({}, p.mouth);
     p.pattern = Object.assign({ type: 'none' }, p.pattern);
     p.special = Object.assign({}, p.special);
-    const seed = seedOf(fish), r = (k => () => { k = (Math.imul(k ^ (k >>> 15), 2246822507) + 0x9e3779b9) >>> 0; return k / 4294967296; })(seed);
+    const plan = p.plan || 'fish', lock = GENE_LOCK_PLANS.has(plan);
+    const tail = p.tail || (p.tail = {}), tt = tail.type || 'fork', pelagic = tt === 'lunate' || tt === 'shark';
 
-    // ── gene expression ──
-    const g = fish.genes || null;
-    const ex = g && typeof expressGenes === 'function' ? expressGenes(g) : { color: null, pattern: 'N', fin: 'n', glow: '0' };
-    const gv = g && typeof genesToVariant === 'function' ? genesToVariant(g) : 'normal';
-    const variant = fish.colorVariant || gv || 'normal';
-    // colorVariant is the visible, priced trait. When it disagrees with the genes (codex samples, legacy saves),
-    // it decides the pattern; colour/fin alleles still come from the genes.
-    const patAllele = g && gv === variant ? ex.pattern : (PATTERN_OF_VARIANT[variant] || 'N');
+    // ── Genetics 2.0 ──
+    const g = genomeOf(fish), hint = speciesGeneHint(type), e = Genetics2.express(g), q = g.q || {};
+    const G = Genetics2.phenotype(g, { base: p.base, second: p.second, geneWeight: T.geneWeight ?? GENE_WEIGHT[type] ?? 0.6,
+      relative: hint, length: 1, depth: 1, lockBody: lock, body: p.body, finLen: 1 });
 
-    // 1. colour allele: pull hue toward the allele, never replacing species identity
-    // 'o' (暖橙) is the neutral/wild allele (as in v1): it leaves the species palette untouched.
-    if (g && ex.color && ex.color !== 'w' && ex.color !== 'o' && GENE_DEFS.color.alleles[ex.color]) {
-      const ac = hx(GENE_DEFS.color.alleles[ex.color].hex);
-      if (ex.color === 's') { p.base.s *= 0.55; p.base.l = Math.min(85, p.base.l + 6); p.fin && (p.fin.s *= 0.6); }
-      else {
-        const lowSat = p.base.s < 22, far = Math.abs(((ac.h - p.base.h + 540) % 360) - 180) > 120;
-        // Far-away hues would swing the body through unrelated colours (blue→purple→red), so the body only
-        // shifts for nearby hues; fins/tail always carry the allele colour clearly.
-        if (!lowSat && !far) { shiftHue(p.base, ac, 0.4, 32); p.base.s = p.base.s * 0.8 + ac.s * 0.2; shiftHue(p.belly, ac, 0.25, 25); }
-        if (!lowSat && far) p.base.s *= 0.9;
-        if (p.fin) { shiftHue(p.fin, ac, 0.7, 180); p.fin.s = Math.max(p.fin.s * 0.9, ac.s * 0.65); }
-        if (p.tailColor) shiftHue(p.tailColor, ac, 0.6, 180);
-        else if (p.fin && (p.plan || 'fish') === 'fish') p.tailColor = { h: p.fin.h, s: p.fin.s, l: p.fin.l };
-        if (p.second.s > 25 && p.second.l > 15 && p.second.l < 88) shiftHue(p.second, ac, lowSat ? 0.5 : 0.15, lowSat ? 70 : 20);
+    // 1. colours: body + second from Genetics2; belly / fins / tail follow the body's shift
+    const dh = hueDiff(G.base.h, p.base.h), ds = G.base.s - p.base.s, dl = G.base.l - p.base.l;
+    const follow = (c, kh = 1, ks = 0.7, kl = 0.5) => c && { h: (c.h + dh * kh + 360) % 360, s: clamp(c.s + ds * ks, 0, 100), l: clamp(c.l + dl * kl, 4, 96) };
+    p.base = G.base; p.second = G.second;
+    p.belly = follow(p.belly, 1, 0.5, 0.4);
+    p.fin = follow(p.fin, 1, 0.8, 0.5);
+    if (p.tailColor) p.tailColor = follow(p.tailColor, 0.7, 0.6, 0.4);
+
+    // 2. pattern
+    const ep = e.pattern, prim = p.pattern.type, tplPat = p.pattern;
+    if (ep.type !== 'none' && ep.intensity > 0) {
+      if (prim === ep.type) { // the species already wears this pattern: strengthen / rescale it
+        tplPat.intensity = clamp((tplPat.intensity ?? 1) * (0.85 + 0.3 * ep.intensity), 0, 1);
+        tplPat.scale = (tplPat.scale || 1) * ep.scale;
+      } else if (prim === 'bands' && ep.type === 'vbars') { // banded species: bold bands + fine tiger bars
+        tplPat.intensity = 1;
+        p.pattern2 = { type: 'vbars', count: 7, width: 0.16, color: contrastCol(p.base, p.second), intensity: 0.5 * ep.intensity };
+      } else {
+        const np = { type: ep.type, scale: ep.scale * (T.patternScale || 1), intensity: ep.intensity, color: contrastCol(p.base, p.second) };
+        if (ep.type === 'calico') { np.color = p.second; np.third = { h: 220, s: 12, l: 10 }; }
+        if (ep.type === 'gradient') np.color = Math.abs(hueDiff(p.second.h, p.base.h)) > 25 && p.second.s > 25 ? p.second : { h: (p.base.h + 70) % 360, s: Math.max(60, p.base.s), l: clamp(p.base.l + 5, 40, 70) };
+        p.pattern2 = null;
+        if (ep.overlay) p.pattern2 = { type: ep.overlay, intensity: 0.75, color: ep.overlay === 'gradient' ? { h: (p.base.h + 60) % 360, s: 75, l: 60 } : p.second, third: { h: 220, s: 12, l: 10 } };
+        else if (IDENTITY_PATTERNS.has(prim)) p.pattern2 = Object.assign({}, tplPat, { intensity: (tplPat.intensity ?? 1) * 0.55 });
+        p.pattern = np;
+        if (!p.pattern2) delete p.pattern2;
       }
     }
-    // 2. pattern allele
-    const prim = p.pattern.type;
-    const barCol = contrastCol(p.base, p.second);
-    switch (patAllele) {
-      case 'K': // stripes
-        if (prim === 'bands' || prim === 'vbars') { p.pattern.intensity = 1; if (prim === 'vbars') p.pattern.count = (p.pattern.count || 5) + 1; }
-        else p.pattern = { type: 'vbars', count: 4 + Math.floor(r() * 3), width: 0.34, color: barCol, intensity: 0.9 };
-        break;
-      case 'T': // spots
-        p.pattern = { type: 'spots', count: 16 + Math.floor(r() * 22), scale: 0.75 + r() * 0.5, color: barCol, intensity: 0.95 };
-        break;
-      case 'G': { // gradient
-        const sc = p.second.s > 30 && p.second.l > 25 && p.second.l < 82 ? p.second : { h: (p.base.h + 70) % 360, s: Math.max(60, p.base.s), l: clamp(p.base.l + 5, 40, 70) };
-        p.pattern2 = { type: 'gradient', color: sc, intensity: 0.9 };
-        if (prim === 'none') { p.pattern = p.pattern2; delete p.pattern2; }
-        p.tailColor = p.tailColor || { h: sc.h, s: sc.s, l: clamp(sc.l + 8, 0, 85) };
-        break;
+    p.pattern.seed = G.pattern.seed || genomeHash(g) % 100000;
+    p.pattern.phase = q.phase ?? 0.5;
+    if (p.pattern2) {
+      p.pattern2.seed = p.pattern.seed + 17;
+      for (const k of ['color', 'edge', 'third']) if (typeof p.pattern2[k] === 'string') p.pattern2[k] = hx(p.pattern2[k]); // renderer only converts pattern.*
+    }
+
+    // 3. body proportions (relative to the species' wild type) and fins
+    if (!lock) {
+      p.depth = (p.depth || 0.42) * G.depth;
+      const wildProfile = Genetics2.BODIES[hint.BS]?.profile, gp = e.body.profile;
+      const gName = typeof gp === 'string' ? gp : null;
+      if (gName && gName !== wildProfile) p.body = { a: p.body || 'standard', b: gName, t: 0.35 };
+      else if (!gName && gp && gp.a !== wildProfile && gp.b !== wildProfile) p.body = { a: p.body || 'standard', b: gp.a, t: 0.2 };
+      if (plan === 'fish') {
+        const ft = e.fin.tail, fancyTail = tt === 'veil' || tt === 'delta';
+        if (ft === 'veil' && tt !== 'veil' && !pelagic) { tail.type = 'veil'; tail.len = Math.max(tail.len || 0.32, 0.62); tail.spread = Math.max(tail.spread || 1.2, 1.45); tail.flex = 2.2; p.finH = 1.35; }
+        else if (ft === 'lyre') { if (pelagic) tail.len = (tail.len || 0.32) * 1.25; else if (!fancyTail && tt !== 'lyre') { tail.type = 'lyre'; tail.len = Math.max(tail.len || 0.32, 0.36); } p.finH = 1.2; }
+        else if (ft === 'fan' && !pelagic && !fancyTail) { tail.type = 'fan'; tail.spread = Math.max(tail.spread || 1.2, 1.25); }
+        else if (ft === 'fork' && !pelagic && !fancyTail && tt !== 'lyre' && hint.FN !== 'x') { tail.type = 'fork'; tail.len = Math.max(tail.len || 0.32, 0.34); tail.spread = Math.max(tail.spread || 1.2, 1.3); }
+        p.finLen = (p.finLen || 1) * G.finLen;
       }
-      case 'I': // iridescent
-        p.special.iridescent = true; p.metallic = Math.max(p.metallic || 0, 0.3);
-        if (prim === 'none') p.pattern = { type: 'gradient', color: { h: (p.base.h + 60) % 360, s: 85, l: 58 }, intensity: 0.7 };
-        break;
-      case 'M': p.special.melanistic = true; break;
     }
-    // 3. fin allele
-    const plan = p.plan || 'fish', tail = p.tail || (p.tail = {}), tt = tail.type || 'fork';
-    const pelagic = tt === 'lunate' || tt === 'shark';
-    switch (g ? ex.fin : 'n') {
-      case 'l': p.finLen = 1.45; p.finH = 1.3; if (plan === 'fish') { if (pelagic) tail.len = (tail.len || 0.32) * 1.25; else if (tt !== 'veil') { tail.type = 'veil'; tail.flex = 2.2; tail.spread = Math.max(tail.spread || 1.2, 1.35); } } break;
-      case 'f': p.finLen = 1.15; if (plan === 'fish' && !pelagic && tt !== 'veil') { tail.type = 'fan'; tail.spread = Math.max(tail.spread || 1.2, 1.2); } break;
-      case 'x': if (plan === 'fish' && !pelagic && tt !== 'lyre') { tail.type = 'fork'; tail.len = Math.max(tail.len || 0.32, 0.34); tail.spread = Math.max(tail.spread || 1.2, 1.3); } break;
-      case 's': p.finLen = 0.72; p.finH = 0.8; break;
-    }
-    // 4. specials from glow genes + colorVariant
-    const glowGG = g && g.glow && g.glow[0] === 'G' && g.glow[1] === 'G';
-    if (glowGG || variant === 'sparkle') { p.special.glow = true; p.special.sparkle = true; p.special.glowHue = g && ex.color && GENE_DEFS.color.alleles[ex.color] && ex.color !== 's' && ex.color !== 'w' ? (hx(GENE_DEFS.color.alleles[ex.color].hex).h + 160) % 360 : 175; }
-    if (variant === 'albino' || (g && g.color[0] === 'w' && g.color[1] === 'w')) p.special.albino = true;
-    if (variant === 'melanistic') p.special.melanistic = true;
-    if (variant === 'iridescent') { p.special.iridescent = true; p.metallic = Math.max(p.metallic || 0, 0.3); }
-    if (variant === 'skeleton') p.special.ghost = true;
+
+    // 4. specials
+    const sp = e.special;
+    if (sp.albino) p.special.albino = true;
+    if (sp.glow) { p.special.glow = true; p.special.sparkle = true; p.special.glowHue = (p.base.h + 160) % 360; }
+    if (sp.metallic) { p.metallic = Math.max(p.metallic || 0, sp.metallic >= 1 ? 0.6 : 0.42); if (sp.metallic >= 1) p.special.iridescent = true; }
+    if (sp.dragon) { p.special.iridescent = true; p.metallic = 0.7; p.pattern2 = { type: 'reticulate', scale: 1.1, intensity: 0.85, color: { h: 40, s: 80, l: 45 }, shine: '#ffd27a' }; }
+    if (g.BC[0] === 'm' && g.BC[1] === 'm') p.special.melanistic = true;
     if (p.special.melanistic) {
       const dk = c => ({ h: c.h, s: c.s * 0.35, l: Math.min(c.l, 16) });
       p.base = dk(p.base); p.belly = { h: p.belly.h, s: p.belly.s * 0.3, l: 26 }; p.fin = p.fin ? { h: p.fin.h, s: p.fin.s * 0.4, l: 22 } : null; if (p.tailColor) p.tailColor = { h: p.tailColor.h, s: p.tailColor.s * 0.4, l: 24 };
       if (p.second.l < 60) p.second = { h: p.second.h, s: p.second.s * 0.6, l: 32 };
       p.metallic = Math.max(p.metallic || 0, 0.15);
     }
-    if (p.special.ghost) { p.base = { h: p.base.h, s: p.base.s * 0.35, l: 82 }; p.belly = { h: p.base.h, s: 10, l: 94 }; p.pattern.intensity = (p.pattern.intensity ?? 1) * 0.4; p.fin = { h: p.base.h, s: 25, l: 88 }; p.tailColor = null; p.finAlpha = 0.45; }
-
-    // 5. polygenic jitter: siblings differ slightly
-    const dh = (r() * 2 - 1) * 6, ds = (r() * 2 - 1) * 5;
-    for (const k of ['base', 'second', 'belly', 'fin', 'tailColor']) if (p[k]) { p[k].h = (p[k].h + dh + 360) % 360; p[k].s = clamp(p[k].s + ds, 0, 100); }
-    p.pattern.seed = seed; p.pattern.phase = r();
-    if (p.pattern2) p.pattern2.seed = seed + 17;
+    if (sp.ghost) { p.special.ghost = true; p.base = { h: p.base.h, s: p.base.s * 0.35, l: 82 }; p.belly = { h: p.base.h, s: 10, l: 94 }; p.pattern.intensity = (p.pattern.intensity ?? 1) * 0.4; p.fin = { h: p.base.h, s: 25, l: 88 }; p.tailColor = null; p.finAlpha = 0.45; }
 
     // optional flat tint (codex silhouettes etc.)
     if (opts.tint) { const tc = hx(opts.tint); p.base = tc; p.second = { h: tc.h, s: tc.s, l: tc.l - 8 }; p.belly = { h: tc.h, s: tc.s, l: tc.l + 8 }; p.fin = { h: tc.h, s: tc.s, l: tc.l - 4 }; p.tailColor = null; p.finEdge = null; p.pattern = { type: 'none' }; delete p.pattern2; p.marks = []; p.special = {}; p.eye.color = '#7a8898'; }
 
-    // 6. size from def.size so the on-screen footprint matches v1
+    // 5. size: species footprint from def.size, × body-length genes × SZ (迷你 0.7 … 巨型 1.4)
     const w = (def.size && def.size.w) || 80, h = (def.size && def.size.h) || 60, ls = p.lenScale || 1;
-    if (plan === 'seahorse') { p.height = h * 0.92; p.length = h; }
-    else if (plan === 'ray') p.length = w * ls / (1 + 0.8 * (tail.len || 0.55));
-    else { const tl = tail.type === 'none' ? 0 : (tail.len ?? 0.32); p.length = w * ls / (1 + tl * 0.92 + (p.bill || 0)); }
+    const sz = opts.tint ? 1 : e.size.mul, gl = lock ? 1 : G.length;
+    p.sizeMul = sz;
+    if (plan === 'seahorse') { p.height = h * 0.92 * sz; p.length = h * sz; }
+    else if (plan === 'ray') p.length = w * ls * sz / (1 + 0.8 * (tail.len || 0.55));
+    else { const tl = tail.type === 'none' ? 0 : (tail.len ?? 0.32); p.length = w * ls * gl * sz / (1 + tl * 0.92 + (p.bill || 0)); }
     return p;
   }
-  return { fishToPhenotype, signature, seedOf, genesStr };
+  return { fishToPhenotype, signature, seedOf, genomeHash, GENE_WEIGHT };
 })();
 const fishToPhenotype = Fish2Genes.fishToPhenotype;

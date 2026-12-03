@@ -30,15 +30,19 @@ class Fish {
     // 成长比例（视觉大小，随时间在鱼缸中增长）
     this.birthScale  = 0.45 + Math.random()*0.25; // 0.45~0.70
 
-    // 颜色花纹变异
-    this.genes = assignGenes(this.def.rarity);
-    this.colorVariant = genesToVariant(this.genes);
+    // Genetics 2.0 genome. Wild-caught fish draw alleles from the current fishing zone's pool.
+    const zone = (scene==='wild'||scene==='fishing') && typeof Game!=='undefined' ? Game.state?.currentZone : null;
+    this.genes = wildGenome(type, { zone });
+    this.colorVariant = genomeVariant(this.genes); // derived label only (codex / chips / market)
+    this.nick = '';        // player-given name (fishDisplayName falls back to the strain name)
+    this.mutations = [];   // [{locus, from, to}] recorded at birth
+    this.revealed = null;  // { A:true } hidden recessives proven by an offspring
 
     // 性别 (M=雄 F=雌)
     this.gender = Math.random() < 0.5 ? 'M' : 'F';
     this.level = 1;
     this.xp    = 0;
-    this.parentA = null; // { type, name, gender, colorVariant, genes } — father
+    this.parentA = null; // ancestorSnap(): { type, name, gender, gen, genes:'<packed>', parentA, parentB } — father
     this.parentB = null; // mother
     this.generation = 1; // wild=1, first bred=2, etc.
     this.tameness = 0;   // 0-100: 0=wild/flees, 100=tame/swims toward food

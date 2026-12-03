@@ -14,6 +14,94 @@ const _esc = s => String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;',
 const _coin  = (n, size=14) => `<span class="price">${icon('coin',size)}${n}</span>`;
 const _pearl = (n, size=14) => `<span class="price pearl">${icon('pearl',size)}${n}</span>`;
 const _empty = (ic, line, extra='') => `<div class="empty-state${extra}"><div class="empty-ic">${icon(ic,28)}</div><div>${line}</div></div>`;
+/* ── Breeding 2.0: genome rows (breed panel + fish detail) ──────────────────────
+   Each locus shows the fish's two alleles as chips: bright = shows on the fish, dim = hidden
+   (can still pass to babies), "?" = a hidden rare special (白化/荧光/幽灵/龙鳞) nobody has seen yet. */
+const _G2_CHIP_TXT = {
+  PT:{N:'原',V:'虎',H:'霓',S:'斑',X:'网',R:'云',G:'霞',C:'三'}, PS:{f:'细',m:'中',c:'粗'}, BS:{s:'修',n:'标',d:'高',r:'圆'},
+  FN:{n:'标',l:'长',f:'扇',x:'叉',v:'纱'}, SZ:{s:'迷',N:'标',G:'巨'}, SP:{'0':'–',F:'荧',A:'白',M:'金',H:'幽',D:'龙'},
+};
+const _G2_CHIP_COL = { PT:'#e8a25c', PS:'#6fb4bf', BS:'#6fa868', FN:'#4f9fb6', SZ:'#c9a24a',
+  SP:{ '0':'#56707b', F:'#2fd3b5', A:'#f2b8c8', M:'#e0b33c', H:'#a9cfe3', D:'#ff8a4a' } };
+const _G2_LOCUS_HINT = { BC:'身体的主色。两种不同颜色会混合', SC:'花纹和鳍的颜色', PT:'身上的花纹，强势的花纹会盖住弱的',
+  PS:'花纹的粗细', BS:'身材：修长 / 标准 / 高身 / 圆胖', FN:'鳍和尾巴。飘纱要两份才会出现', SZ:'个头。迷你要两份才会出现',
+  SP:'特殊外观：荧光、白化、金属、幽灵、龙鳞（多为隐性）' };
+/** Which of a locus' two alleles show on the fish → [bool, bool]. Mirrors Genetics2's dominance rules. */
+function _alleleShown(g, k){
+  const [a,b]=g[k], L=Genetics2.LOCI[k].alleles;
+  if(a===b) return [true,true];
+  switch(k){
+    case 'BC': case 'SC': { const ra=!!L[a].rec, rb=!!L[b].rec; return ra===rb?[true,true]:[!ra,!rb]; }
+    case 'PS': case 'BS': return [true,true]; // blended
+    case 'PT': {
+      if(['HV','GS','CR'].includes([a,b].sort().join(''))) return [true,true];
+      if((L[a].codom&&b==='N')||(L[b].codom&&a==='N')) return [true,true];
+      return L[a].dom>=L[b].dom?[true,false]:[false,true];
+    }
+    case 'FN': {
+      if([a,b].sort().join('')==='fl') return [true,true];
+      if(L[a].rec) return [false,true]; if(L[b].rec) return [true,false];
+      return L[a].dom>=L[b].dom?[true,false]:[false,true];
+    }
+    case 'SZ': return a==='s'?[false,true]:b==='s'?[true,false]:[true,true];
+    case 'SP': { const m=g[k].includes('M'); return g[k].map(x=>x==='M'||(x==='0'&&!m)); }
+  }
+  return [true,true];
+}
+function _geneRowData(f){
+  const g=genomeOf(f), e=Genetics2.express(g), known=knownHiddenAlleles(f);
+  const val={ BC:e.base.label, SC:e.second.label, PT:e.pattern.type==='none'?'原种花纹':e.pattern.label,
+    PS:e.pattern.scale<0.8?'细纹':e.pattern.scale<1.3?'中纹':'粗纹', BS:e.body.label, FN:e.fin.label, SZ:e.size.label,
+    SP:e.special.names.join('·')||'无' };
+  return Genetics2.LOCUS_KEYS.map(k=>{
+    const shown=_alleleShown(g,k);
+    const chips=g[k].map((a,i)=>{
+      const isCol=k==='BC'||k==='SC', C=isCol?Genetics2.COLORS[a]:null;
+      const hidden=k==='SP'&&!shown[i]&&HIDDEN_SPECIALS.includes(a);
+      return { a, on:shown[i], q:hidden&&!known.has(a), known:hidden&&known.has(a),
+        txt:isCol?C.name:(_G2_CHIP_TXT[k]?.[a]??a),
+        col:isCol?`hsl(${C.h},${Math.max(C.s,10)}%,${Math.min(C.l,80)}%)`:(k==='SP'?_G2_CHIP_COL.SP[a]:_G2_CHIP_COL[k]),
+        dark:isCol&&C.l>75, title:alleleLabel(k,a) };
+    });
+    return { k, label:Genetics2.LOCI[k].label, hint:_G2_LOCUS_HINT[k], chips, value:val[k],
+      carrier:chips.some(c=>c.q), proven:chips.some(c=>c.known) };
+  });
+}
+function _geneCellHTML(row){
+  const chips=row.chips.map(c=>c.q
+    ? `<i class="g2-chip g2-q" title="也许藏着稀有的隐性基因">?</i>`
+    : `<i class="g2-chip ${c.on?'g2-on':'g2-off'}${c.dark?' g2-dark':''}" style="--c:${c.col}" title="${_esc(c.title)}${c.on?'':'（隐藏）'}">${_esc(c.txt)}</i>`).join('');
+  const tag=row.carrier?'<span class="g2-carrier">携带者?</span>':row.proven?'<span class="g2-carrier g2-proven">携带</span>':'';
+  return `<span class="g2-cell">${chips}<span class="g2-val">${_esc(row.value)}</span>${tag}</span>`;
+}
+/** Single-fish gene table (fish detail). */
+function _geneTableHTML(f){
+  let h='<div class="g2-grid g2-grid-1">';
+  for(const r of _geneRowData(f)) h+=`<span class="g2-locus" title="${r.hint}">${r.label}</span>${_geneCellHTML(r)}`;
+  return h+'</div>';
+}
+/* ── Lineage: the fish, its parents, its grandparents (compact snapshots) ── */
+function _lineageNode(s, role, self){
+  if(!s) return `<div class="lin-node lin-unknown"><div class="lin-thumb">?</div><div class="lin-name">野生</div><div class="lin-role">${role}</div></div>`;
+  const like={ type:s.type, genes:self?genomeOf(s):snapGenome(s), id:0 };
+  const name=self?fishDisplayName(s):(s.name||fishStrainName(like));
+  const gi=s.gender==='F'?'♀':'♂';
+  return `<div class="lin-node${self?' lin-self':''} r-${FISH_TYPES[s.type]?.rarity||'common'}" title="${_esc(name)}">
+    <div class="lin-thumb">${UIManager._fishThumbOf(like,96,78,'width:46px;height:37px;object-fit:contain;')}</div>
+    <div class="lin-name">${_esc(name)}</div><div class="lin-role">${role} <span class="gender-${s.gender||'M'}">${gi}</span></div></div>`;
+}
+function _lineageTreeHTML(f){
+  const A=f.parentA, B=f.parentB, gen=f.generation||1;
+  if(!A&&!B) return `<div class="lin-tree"><div class="lin-row">${_lineageNode(f,'本鱼',true)}</div>
+    <div class="lin-note">野生的第 1 代，还没有家谱。让它当爸爸妈妈，孩子会记住它！</div></div>`;
+  const hasGP=[A,B].some(p=>p&&(p.parentA||p.parentB));
+  let h='<div class="lin-tree">';
+  if(hasGP) h+=`<div class="lin-row lin-gp">${[A,B].map(p=>`<div class="lin-pair">${_lineageNode(p?.parentA,'祖辈')}${_lineageNode(p?.parentB,'祖辈')}</div>`).join('')}</div>`;
+  h+=`<div class="lin-row lin-p"><div class="lin-pair">${_lineageNode(A,'亲本')}${_lineageNode(B,'亲本')}</div></div>`;
+  h+=`<div class="lin-row">${_lineageNode(f,`第${gen}代`,true)}</div></div>`;
+  return h;
+}
+
 /** Relative "last played" text from a timestamp. */
 function _ago(ts){
   if(!ts) return '';
@@ -308,6 +396,34 @@ const UIManager = {
     }
     return `<img src="${UIManager._thumbCache[cacheKey]}" alt="" style="width:40px;height:32px;object-fit:contain;">`;
   },
+  /** Thumbnail of THIS fish's genome (strain colours, fins, size) — cached by phenotype signature. */
+  _fishThumbOf(f, W=96, H=78, style='width:40px;height:32px;object-fit:contain;'){
+    const type=f.type??f.def?.id, def=FISH_TYPES[type]; if(!def) return '';
+    const like={ id:f.id||0, type, def, genes:genomeOf(f), colorVariant:f.colorVariant||'normal' };
+    const key=`${Fish2Genes.signature(like)}|${W}x${H}`;
+    const C=this._thumbOfCache||(this._thumbOfCache=new Map());
+    let url=C.get(key);
+    if(!url){
+      const oc=document.createElement('canvas'); oc.width=W; oc.height=H;
+      const ctx=oc.getContext('2d'), fw=def.size.w, fh=def.size.h, sc=Math.min(W*0.8/fw, H*0.8/fh);
+      ctx.save(); ctx.translate(W/2,H/2); ctx.scale(sc,sc);
+      (FISH_SHAPES[def.shape]||_shapeOval)(ctx, def, fw, fh, { ...like, wobble:0, wobblePhase:Math.PI*0.5, glowPulse:Math.PI*0.25 });
+      ctx.restore();
+      url=oc.toDataURL(); C.set(key,url);
+      if(C.size>400) C.delete(C.keys().next().value);
+    }
+    return `<img src="${url}" alt="" style="${style}">`;
+  },
+  /** Fish name markup: nickname (with strain underneath) or the strain name. */
+  _fishNameHTML(f){
+    const nick=(f.nick||'').trim(), strain=fishStrainName(f);
+    return nick?`<span class="fish-name">${_esc(nick)}</span><span class="g2-strain-sub">${_esc(strain)}</span>`:`<span class="fish-name">${_esc(strain)}</span>`;
+  },
+  /** Generation + mutation chips for rows. */
+  _lineageChips(f){
+    const g=f.generation||f.gen||1;
+    return (g>1?`<span class="g2-gen-chip" title="第${g}代">G${g}</span>`:'')+((f.mutations||[]).length?`<span class="g2-mut-chip" title="${_esc(f.mutations.map(describeMutation).join('；'))}">突变</span>`:'');
+  },
   _fishPortrait(typeId, colorVariant='normal'){
     // Larger canvas for bounty poster portrait (no inline size — lets container CSS control)
     const def=FISH_TYPES[typeId], src=ASSETS.fish[`fish_${typeId}`];
@@ -395,9 +511,9 @@ const UIManager = {
           ?`<button class="btn btn-sm btn-primary" onclick="UIManager.fishAct('toTank',${f.id},this)">${icon('tank',16)}放入鱼缸</button>`
           :`<span class="income-hint">仅可出售</span>`;
         return `<div class="fish-row r-${f.def.rarity}">
-          <div class="fish-thumb">${this._fishThumb(f.type,f.colorVariant||'normal')}</div>
+          <div class="fish-thumb">${this._fishThumbOf(f)}</div>
           <div class="fish-main">
-            <div class="fish-title"><span class="fish-name">${f.def.name}</span>${this._genderBadge(f.gender)}${_rarityChip(f.def.rarity)}${this._variantBadge(f)}</div>
+            <div class="fish-title">${this._fishNameHTML(f)}${this._genderBadge(f.gender)}${_rarityChip(f.def.rarity)}${this._lineageChips(f)}</div>
             <div class="fish-meta"><span class="m">${stage.label}</span>${f.level>1?`<span class="m">Lv.${f.level}</span>`:''}<span class="m price">${icon('coin',14)}${price}</span></div>
           </div>
           <div class="fish-actions">
@@ -450,6 +566,7 @@ const UIManager = {
   // ── Breed ─────────────────────────────────────────────────
   _selectedBreed:{a:null,b:null},
   _touchMoved: false,
+  _breedReroll: 0,
   selectBreed(col,idx){
     if(this._touchMoved) return; // Finger moved = scroll, not a tap
     const other=col==='a'?'b':'a';
@@ -459,13 +576,17 @@ const UIManager = {
     document.querySelectorAll(`[data-bcol="${col}"]`).forEach(e=>e.classList.remove('selected'));
     if(this._selectedBreed[col]!==null)
       document.querySelector(`[data-bcol="${col}"][data-bidx="${this._selectedBreed[col]}"]`)?.classList.add('selected');
+    this._breedReroll=0;
     this.refresh('breed', true);
   },
+  /** 🎲 new sample offspring for the selected pair (deterministic per reroll count). */
+  rerollOffspring(){ this._breedReroll++; this.refresh('breed', true); },
   // Cheap signature of everything the breed panel's markup depends on (except countdown text).
   _breedSignature(gs){
     const br=gs.breedRoom||{};
+    const gh=f=>f?Fish2Genes.genomeHash(genomeOf(f)):'-';
     if(br.fishA||br.fishB){
-      const fd=d=>d?`${d.type}.${d.gender}.${d.generation||1}.${d.colorVariant||''}`:'-';
+      const fd=d=>d?`${d.type}.${d.gender}.${d.generation||1}.${gh(d)}.${d.nick||''}.${Object.keys(d.revealed||{}).join('')}`:'-';
       return ['room',fd(br.fishA),fd(br.fishB),
         (br.eggs||[]).map(e=>`${e.hatched?1:0}@${e.hatchAt}`).join(','),
         (br.fry||[]).map(f=>`${f.type}:${f.fedCount||0}`).join(','),
@@ -473,7 +594,7 @@ const UIManager = {
     }
     const M=GROWTH_STAGES[1].minAge;
     const tankable=gs.tankFish.filter(f=>f.def.tankable);
-    return ['sel',tankable.map(f=>`${f.id}${(f.age||0)<M?'i':''}${f.colorVariant||''}`).join(','),
+    return ['sel',tankable.map(f=>`${f.id}${(f.age||0)<M?'i':''}${gh(f)}${f.nick||''}`).join(','),
       this._selectedBreed.a,this._selectedBreed.b].join('|');
   },
   // Update countdown texts in place (no DOM rebuild → taps/hover are never lost).
@@ -484,9 +605,12 @@ const UIManager = {
       const rem=Math.max(0,Math.ceil((Number(s.dataset.hatch)-now)/60000));
       s.textContent=rem>0?`约 ${rem} 分钟后孵化`:'即将孵化！';
     });
-    el.querySelectorAll('[data-wait-from]').forEach(s=>{
-      const w=Math.max(0,10-Math.floor((now-Number(s.dataset.waitFrom))/60000));
-      s.textContent=w>0?`预计 ${w} 分钟后可能出现`:'';
+    const next=typeof Game.nextEggAt==='function'?Game.nextEggAt():null;
+    el.querySelectorAll('[data-next-egg]').forEach(s=>{
+      if(!next){ s.textContent=''; return; }
+      const sec=Math.max(0,Math.round((next-now)/1000));
+      s.textContent=sec<=60?'💞 正在求偶，马上要产卵了！':`下一窝鱼卵 约 ${Math.ceil(sec/60)} 分钟后`;
+      s.classList.toggle('g2-courting', sec<=60);
     });
   },
   _compatColor(c){
@@ -498,6 +622,7 @@ const UIManager = {
     if(!force && sig===this._breedSig && el.childElementCount){ this._breedTick(el); return; }
     this._breedSig=sig;
     const br=gs.breedRoom||{};
+    let samples=null; // [{type, genes}] drawn into canvases after the markup is in place
     if(br.fishA||br.fishB){
       html+=`<div class="breed-room-status">
         <div class="brs-header">${icon('plant',20)}繁育室进行中<span class="brs-time" data-since="${br.since||Date.now()}"></span></div>
@@ -506,29 +631,30 @@ const UIManager = {
         if(!data) return `<div class="brs-fish-slot empty">空置</div>`;
         const def=FISH_TYPES[data.type];
         return `<div class="brs-fish-card r-${def?.rarity||'common'}">
-          <div class="brs-fish-row"><div class="bf-thumb">${this._fishThumb(data.type,data.colorVariant||'normal')}</div>
-            <div class="brs-fish-name">${def?.name||'?'}${this._genderBadge(data.gender)}</div></div>
+          <div class="brs-fish-row"><div class="bf-thumb">${this._fishThumbOf(data)}</div>
+            <div class="brs-fish-name"><span class="g2-ellipsis">${_esc(fishDisplayName(data))}</span>${this._genderBadge(data.gender)}</div></div>
           <button class="btn btn-sm" onclick="Game.returnFromBreedRoom('${which}')">${icon('back',14)}取回</button>
         </div>`;
       };
       html+=fishCard(br.fishA,'a')+fishCard(br.fishB,'b');
       html+=`</div>`;
+      if(br.fishA&&br.fishB) html+=`<div class="g2-next-egg" data-next-egg="1"></div>`;
       if(br.eggs&&br.eggs.length){
         html+=`<div class="brs-box"><div class="brs-box-head">${icon('egg',18)}${br.eggs.length} 枚鱼卵正在孵化</div>`;
-        br.eggs.forEach((e,i)=>{ html+=`<div class="brs-egg-row">卵 ${i+1}<span data-hatch="${e.hatchAt}"></span></div>`; });
+        br.eggs.forEach((e,i)=>{ html+=`<div class="brs-egg-row"><span class="g2-egg-dot" style="background:${genomeBaseCss(migrateGenes(e.genes,null,e.offType),0.9)}" title="卵色暗示宝宝的主色"></span>卵 ${i+1}<span data-hatch="${e.hatchAt}"></span></div>`; });
         html+='</div>';
       } else if(!(br.fry&&br.fry.length)){
-        html+=`<div class="brs-hint">水草上还没有鱼卵… <span data-wait-from="${br.lastEggTime||br.since||Date.now()}"></span></div>`;
+        html+=`<div class="brs-hint">水草上还没有鱼卵…</div>`;
       }
       if(br.fry&&br.fry.length){
         const nBrine=gs.inventory?.brine_shrimp||0, hasBrine=nBrine>0;
         html+=`<div class="brs-box"><div class="brs-box-head">${icon('fry',18)}鱼苗 ×${br.fry.length}<span class="aside">${icon('shrimp',14)}丰年虾 ×${nBrine}</span></div>`;
         br.fry.forEach((fry,i)=>{
-          const def=FISH_TYPES[fry.type];
           const pct=Math.min((fry.fedCount||0)/5*100,100);
+          const muts=fry.mutations||[];
           html+=`<div class="brs-fry-row">
-            <span class="brs-fry-icon">${icon('fry',18)}</span>
-            <span class="brs-fry-name">${def?.name||'?'}</span>
+            <span class="brs-fry-icon">${this._fishThumbOf(fry,72,58,'width:30px;height:24px;object-fit:contain;')}</span>
+            <span class="brs-fry-name"><span class="g2-ellipsis">${_esc(fishStrainName(fry))}</span>${muts.length?`<span class="g2-mut-chip" title="${_esc(muts.map(describeMutation).join('；'))}">突变！${_esc(describeMutation(muts[0]))}</span>`:''}</span>
             <div class="brs-fry-bar"><div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div><span class="brs-fry-cnt">${fry.fedCount||0}/5</span></div>
             <button class="btn btn-sm${hasBrine?'':' disabled'}" ${hasBrine?`onclick="Game.feedFry(${i})"`:'disabled'}>${icon('shrimp',14)}喂</button>
           </div>`;
@@ -549,10 +675,10 @@ const UIManager = {
             const isImmature=(f.age||0)<GROWTH_STAGES[1].minAge;
             const clickAttr=isImmature?'title="幼鱼无法繁育"':`onclick="UIManager.selectBreed('${col}',${i})"`;
             return `<div class="breed-fish-option r-${f.def.rarity}${isImmature?' is-immature':''}" data-bcol="${col}" data-bidx="${i}" ${clickAttr}>
-              <div class="bf-thumb">${this._fishThumb(f.type,f.colorVariant||'normal')}</div>
+              <div class="bf-thumb">${this._fishThumbOf(f)}</div>
               <div class="bf-main">
-                <div class="bf-top"><span class="bf-name">${f.def.name}${this._genderBadge(f.gender)}</span><span class="bf-tags">${isImmature?'<span class="tag tag-immature">幼鱼</span>':this._variantBadge(f)}<span class="rarity-dot" title="${UI_RARITY_LABEL[f.def.rarity]}"></span></span></div>
-                ${_geneBarHTML(f.genes,true)}
+                <div class="bf-top"><span class="bf-name">${_esc(f.nick||f.def.name)}${this._genderBadge(f.gender)}</span><span class="bf-tags">${isImmature?'<span class="tag tag-immature">幼鱼</span>':this._lineageChips(f)}<span class="rarity-dot" title="${UI_RARITY_LABEL[f.def.rarity]}"></span></span></div>
+                <div class="g2-opt-strain">${_esc(fishStrainName(f))}</div>
               </div></div>`;
           }).join('');
           html+='</div>'; if(col==='a')html+=`<div class="breed-divider">${icon('heart',20)}</div>`;
@@ -560,18 +686,19 @@ const UIManager = {
         html+='</div>';
         const selA=this._selectedBreed.a, selB=this._selectedBreed.b;
         if(selA!==null&&selB!==null&&tankable[selA]&&tankable[selB]){
-          const gA=tankable[selA].genes||assignGenes(tankable[selA].def.rarity);
-          const gB=tankable[selB].genes||assignGenes(tankable[selB].def.rarity);
-          const compat=getSpeciesCompatibility(tankable[selA].type,tankable[selB].type);
+          const fA=tankable[selA], fB=tankable[selB];
+          const compat=getSpeciesCompatibility(fA.type,fB.type);
           const season=getCurrentSeason(); const sc=SEASON_CONFIG[season];
-          const approxMin=Math.round(10*sc.intervalMult*compat.intervalMult);
+          const approxMin=Math.round(12.5*sc.intervalMult*compat.intervalMult);
           html+=`<div class="breed-compat-row" style="--compat:${this._compatColor(compat)}">
             <span class="bce">${icon('heart',18)}</span>
             <span class="bcl">${compat.label}</span>
-            <span class="bcm">${icon(season,14)}${sc.name}季 · 约 ${approxMin} 分钟/次</span>
+            <span class="bcm">${icon(season,14)}${sc.name}季 · 约 ${approxMin} 分钟/窝</span>
           </div>`;
-          html+=_breedLocusHTML(gA,gB);
-          html+=_breedVariantPreviewHTML(gA,gB);
+          html+=this._genePairHTML(fA,fB);
+          html+=this._oddsHTML(fA,fB);
+          const st=this._offspringSamples(fA,fB);
+          samples=st.samples; html+=st.html;
           html+=`<button class="btn btn-primary btn-lg btn-block" onclick="Game.moveToBreedRoom(${selA},${selB})">${icon('plant',18)}送入繁育室</button>`;
         } else {
           html+='<button class="btn btn-lg btn-block" disabled>请左右各选一条鱼</button>';
@@ -583,6 +710,7 @@ const UIManager = {
     const prevScrollB = el.querySelector('.breed-col[data-col="b"]')?.scrollTop ?? 0;
     el.innerHTML=html;
     this._breedTick(el);
+    if(samples) this._drawOffspringSamples(el, samples);
     // Restore scroll positions so a rebuild doesn't snap user back to top
     const colEls = el.querySelectorAll('.breed-col');
     if(colEls[0]) colEls[0].scrollTop = prevScrollA;
@@ -590,6 +718,78 @@ const UIManager = {
     ['a','b'].forEach(col=>{
       if(this._selectedBreed[col]!==null)
         document.querySelector(`[data-bcol="${col}"][data-bidx="${this._selectedBreed[col]}"]`)?.classList.add('selected');
+    });
+  },
+
+  // ── Breeding 2.0: genome rows, Punnett odds, sample offspring ──
+  /** Both parents' genomes side by side: 8 loci, two allele chips each (bright = shown, dim = hidden, ? = maybe a rare recessive). */
+  _genePairHTML(fA, fB){
+    const head=f=>`<div class="g2-ph">${this._fishThumbOf(f)}<div class="g2-ph-txt"><b>${_esc(fishDisplayName(f))}</b>${this._genderBadge(f.gender)}</div></div>`;
+    let h=`<div class="g2-card"><div class="g2-card-head"><span>${icon('dna',16)}基因对照</span><span class="g2-legend"><i class="g2-chip g2-on" style="--c:hsl(26,88%,55%)">橙</i>显现 <i class="g2-chip g2-off" style="--c:hsl(212,70%,46%)">蓝</i>隐藏 <i class="g2-chip g2-q">?</i>神秘</span></div>`;
+    h+=`<div class="g2-grid"><span></span>${head(fA)}${head(fB)}`;
+    const rA=_geneRowData(fA), rB=_geneRowData(fB);
+    for(let i=0;i<rA.length;i++){
+      h+=`<span class="g2-locus" title="${rA[i].hint}">${rA[i].label}</span>${_geneCellHTML(rA[i])}${_geneCellHTML(rB[i])}`;
+    }
+    h+='</div></div>';
+    return h;
+  },
+  /** Offspring odds per trait (Genetics2.odds on what the player knows) as segmented percentage bars. */
+  _oddsHTML(fA, fB){
+    const mA=maskedGenome(fA), mB=maskedGenome(fB), t=Genetics2.odds(mA,mB);
+    const hidden=[fA,fB].some(f=>{ const g=genomeOf(f), k=knownHiddenAlleles(f); return g.SP[0]!==g.SP[1]&&g.SP.some(a=>HIDDEN_SPECIALS.includes(a)&&!k.has(a)); });
+    const colCss={}; // colour segments show the real (blended) colour; other traits a calm palette
+    for(const x of mA.BC) for(const y of mB.BC){
+      const c=Genetics2.express({ ...mA, BC:[x,y] }).base;
+      colCss[c.label]=`hsl(${Math.round(c.h)},${Math.round(Math.max(30,c.s))}%,${Math.round(Math.min(62,Math.max(36,c.l)))}%)`;
+    }
+    const colorOf=label=>colCss[label]||null;
+    const PAL=['#5fb3c4','#ffb86b','#86c07a','#d78bff','#ff8a6b','#a8e0e3'];
+    let h=`<div class="g2-card"><div class="g2-card-head"><span>${icon('sparkle',16)}宝宝可能长这样</span><span class="g2-sub">每个性状的概率</span></div><div class="g2-odds">`;
+    // label inside the segment only when it fits; otherwise it goes in the line below the bar
+    const fits=r=>r.pct>=Math.max(20,(r.label.length+4)*5.5);
+    for(const [trait,rows0] of Object.entries(t)){
+      const rows=rows0.map(r=>trait==='花纹'&&r.label==='素色'?{...r,label:'原种花纹'}:r);
+      h+=`<div class="g2-odds-row"><span class="g2-odds-k">${trait}</span><div class="g2-bar">`;
+      rows.forEach((r,i)=>{
+        const bg=(trait==='主色'&&colorOf(r.label))||(trait==='特殊'&&r.label==='无'?'rgba(159,186,194,0.35)':PAL[i%PAL.length]);
+        h+=`<span class="g2-seg" style="flex:${r.pct};background:${bg}" title="${_esc(r.label)} ${r.pct}%">${fits(r)?`${_esc(r.label)} ${r.pct}%`:''}</span>`;
+      });
+      h+='</div></div>';
+      const small=rows.filter(r=>!fits(r));
+      if(small.length) h+=`<div class="g2-odds-more">${small.map(r=>`${_esc(r.label)} ${r.pct}%`).join(' · ')}</div>`;
+    }
+    if(hidden) h+=`<div class="g2-surprise">🎁 有一方身上藏着看不见的隐性基因… 孵出来才知道是什么！</div>`;
+    h+='</div></div>';
+    return h;
+  },
+  /** 4 deterministic sample babies (Genetics2.breed with fixed seeds), drawn with Fish 2.0. */
+  _offspringSamples(fA, fB){
+    const mA=maskedGenome(fA), mB=maskedGenome(fB);
+    const key=`${BREED_CHART[`${Math.min(fA.type,fB.type)}-${Math.max(fA.type,fB.type)}`]||''}`;
+    const base=_strHash(`${fA.id}|${fB.id}`)+this._breedReroll*1013;
+    const samples=[];
+    for(let i=0;i<4;i++){
+      const type=key?Number(key):(i%2?fB.type:fA.type);
+      const genes=Genetics2.breed(mA,mB,{ seed:base+i*7919, mutationRate:0 }); delete genes.mutations;
+      samples.push({ type, genes, id:0 });
+    }
+    let h=`<div class="g2-card"><div class="g2-card-head"><span>${icon('egg',16)}可能的后代</span><button class="btn btn-sm btn-ghost g2-reroll" onclick="UIManager.rerollOffspring()" aria-label="再看看">🎲 再看看</button></div><div class="g2-samples">`;
+    samples.forEach((s,i)=>{ h+=`<div class="g2-sample"><canvas data-sample="${i}" width="168" height="120"></canvas><div class="g2-sample-name">${_esc(fishStrainName(s))}</div></div>`; });
+    h+=`</div>${key?`<div class="g2-sub g2-chart-note">✨ 这一对有机会孵出 ${_esc(FISH_TYPES[key]?.name||'')}！</div>`:''}</div>`;
+    return { html:h, samples };
+  },
+  _drawOffspringSamples(el, samples){
+    el.querySelectorAll('canvas[data-sample]').forEach(c=>{
+      const s=samples[Number(c.dataset.sample)]; if(!s) return;
+      const def=FISH_TYPES[s.type], ctx=c.getContext('2d'), W=c.width, H=c.height;
+      const bg=ctx.createRadialGradient(W/2,H*0.45,0,W/2,H/2,W*0.62);
+      bg.addColorStop(0,'#16405e'); bg.addColorStop(1,'#08192a');
+      ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
+      const sc=Math.min(W*0.78/def.size.w, H*0.74/def.size.h);
+      ctx.save(); ctx.translate(W/2,H/2); ctx.scale(sc,sc);
+      (FISH_SHAPES[def.shape]||_shapeOval)(ctx, def, def.size.w, def.size.h, { ...s, def, colorVariant:genomeVariant(s.genes), wobble:0, wobblePhase:1.2+Number(c.dataset.sample)*0.7, glowPulse:1 });
+      ctx.restore();
     });
   },
 
@@ -629,10 +829,19 @@ const UIManager = {
         ${isComplete?`<div class="species-complete-badge" title="全收集">${icon('star',14)}</div>`:''}
         <div class="codex-species-thumb">${got?this._fishThumb(id):this._fishSilhouette(id)}${got?'':`<span class="lock-badge">${icon('lock',14)}</span>`}</div>
         <div class="codex-species-name">${got?def.name:'???'}</div>
-        ${got?`<div class="codex-card-rarity">${UI_RARITY_LABEL[def.rarity]} · ${variantCount}/${available.length}</div><div class="vdots-row">${dotsHTML}</div>`:'<div class="codex-card-rarity">&nbsp;</div>'}
+        ${got?`<div class="codex-card-rarity">${UI_RARITY_LABEL[def.rarity]} · ${variantCount}/${available.length}${(()=>{const n=Object.keys(GENE_TRAIT_LABELS).filter(k=>cv[`${id}_trait_${k}`]).length;return n?` · 🧬${n}`:"";})()}</div><div class="vdots-row">${dotsHTML}</div>`:'<div class="codex-card-rarity">&nbsp;</div>'}
       </div>`;
     }
     el.innerHTML=html+'</div>';
+  },
+  /** Gene traits seen on this species (collectionVariants "typeId_trait_*"): lit chips, the rest as "?". */
+  _codexTraitsHTML(typeId){
+    const cv=Game.state?.collectionVariants||{}, keys=Object.keys(GENE_TRAIT_LABELS);
+    const seen=keys.filter(k=>cv[`${typeId}_trait_${k}`]);
+    const chips=keys.map(k=>cv[`${typeId}_trait_${k}`]?`<span class="g2-trait g2-trait-on">${GENE_TRAIT_LABELS[k]}</span>`:`<span class="g2-trait">?</span>`).join('');
+    return `<div class="codex-detail-subtitle"><span>基因性状</span><b>${seen.length}/${keys.length}</b></div>
+      <div class="g2-traits">${chips}</div>
+      <div class="g2-sub">在这个物种身上见过的性状。繁育能让隐藏的性状现身！</div>`;
   },
   _codexDetail(typeId){
     const gs=Game.state; if(!gs)return;
@@ -672,6 +881,7 @@ const UIManager = {
       </div>
       <div class="codex-detail-subtitle"><span>花纹收集</span><b>${available.filter(v=>cv[`${typeId}_${v}`]).length}/${available.length}</b></div>
       <div class="codex-variant-grid">${variantPanels}</div>
+      ${this._codexTraitsHTML(typeId)}
     </div>`;
 
     // Render fish into canvases for found variants
@@ -684,7 +894,7 @@ const UIManager = {
         const bg=ctx.createRadialGradient(W/2,H*0.4,0,W/2,H/2,W*0.6);
         bg.addColorStop(0,'#12344f'); bg.addColorStop(1,'#071624');
         ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
-        const f=new Fish(typeId); f.colorVariant=v; f.birthScale=1; f.age=99999;
+        const f=new Fish(typeId); f.genes=genomeForVariant(typeId,v); f.colorVariant=v; f.birthScale=1; f.age=99999;
         f.x=W/2; f.y=H/2; f.baseY=H/2; f.wobble=0; f.wobblePhase=0; f.glowPulse=Math.PI;
         f.facing=1; drawFish(ctx,f,0);
       }
@@ -792,9 +1002,9 @@ const UIManager = {
           </div>`;
         }
         return `<div class="fish-row r-${f.def.rarity}">
-          <div class="fish-thumb">${this._fishThumb(f.type,f.colorVariant||'normal')}</div>
+          <div class="fish-thumb">${this._fishThumbOf(f)}</div>
           <div class="fish-main">
-            <div class="fish-title"><span class="fish-name">${f.def.name}</span>${this._genderBadge(f.gender)}${_rarityChip(f.def.rarity)}${this._variantBadge(f)}${ll}</div>
+            <div class="fish-title">${this._fishNameHTML(f)}${this._genderBadge(f.gender)}${_rarityChip(f.def.rarity)}${this._lineageChips(f)}${ll}</div>
             <div class="fish-meta"><span class="m">${stage.label}</span><span class="m">体型 ${pct}%</span><span class="m price">${icon('coin',14)}${price}</span></div>
             ${bars}
           </div>
@@ -1043,7 +1253,7 @@ const UIManager = {
     this._aquaFishes={};
     for(const item of [...stock, ...pearlStock.map(i=>({...i, isPearl:true}))]){
       const key=item.isPearl?`p${item.fishTypeId}`:String(item.fishTypeId);
-      const f=new Fish(item.fishTypeId); f.colorVariant=item.colorVariant;
+      const f=new Fish(item.fishTypeId); f.genes=genomeForVariant(item.fishTypeId,item.colorVariant,_aquaSeed(gs,item.fishTypeId,item.isPearl)); f.colorVariant=item.colorVariant;
       f.birthScale=1; f.age=99999; f.phase=Math.random()*Math.PI*2;
       f.wobblePhase=Math.random()*Math.PI*2; f.glowPulse=Math.random()*Math.PI*2;
       const def=f.def; const cW=108, cH=82;
