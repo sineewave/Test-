@@ -2,16 +2,40 @@
 // AquaWorld — UIManager
 /* ============================================
    UI MANAGER
+   Icons come from js/ui/icons.js (icon(), iconFor()). Static HTML declares
+   data-icon="name" [data-icon-size="20"]; _injectIcons() fills them at init.
    ============================================ */
+
+// Rarity labels per ART_DIRECTION §2. Colours come from CSS tokens (.r-<rarity>), not RARITY_COLORS.
+const UI_RARITY_LABEL = { common:'普通', uncommon:'少见', rare:'稀有', legendary:'传说', mutant:'变异' };
+const UI_RARITY_VAR = { common:'var(--rarity-common)', uncommon:'var(--rarity-uncommon)', rare:'var(--rarity-rare)', legendary:'var(--rarity-legendary)', mutant:'var(--rarity-mutant)' };
+const _rarityChip = r => `<span class="rarity-chip r-${r}">${UI_RARITY_LABEL[r]||r}</span>`;
+const _esc = s => String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const _coin  = (n, size=14) => `<span class="price">${icon('coin',size)}${n}</span>`;
+const _pearl = (n, size=14) => `<span class="price pearl">${icon('pearl',size)}${n}</span>`;
+const _empty = (ic, line, extra='') => `<div class="empty-state${extra}"><div class="empty-ic">${icon(ic,28)}</div><div>${line}</div></div>`;
+/** Relative "last played" text from a timestamp. */
+function _ago(ts){
+  if(!ts) return '';
+  const s=Math.max(0,(Date.now()-ts)/1000);
+  if(s<60) return '刚刚';
+  if(s<3600) return `${Math.floor(s/60)} 分钟前`;
+  if(s<86400) return `${Math.floor(s/3600)} 小时前`;
+  if(s<86400*30) return `${Math.floor(s/86400)} 天前`;
+  return new Date(ts).toLocaleDateString('zh-CN');
+}
+
 const UIManager = {
   active: null,
   init() {
+    this._injectIcons();
     document.querySelectorAll('.menu-btn').forEach(btn=>btn.addEventListener('click',()=>this.toggle(btn.dataset.panel)));
     document.getElementById('panel-backdrop').addEventListener('click',()=>this.closePanel());
     document.querySelectorAll('.scene-tab').forEach(tab=>tab.addEventListener('click',()=>{
       document.querySelectorAll('.scene-tab').forEach(t=>t.classList.remove('active'));
       tab.classList.add('active'); Game.switchScene(tab.dataset.scene);
     }));
+    this._initTabIndicator();
     // Track finger movement so scroll gestures don't trigger onclick
     document.addEventListener('touchstart', ()=>{ this._touchMoved=false; }, {passive:true});
     document.addEventListener('touchmove',  ()=>{ this._touchMoved=true;  }, {passive:true});
@@ -31,7 +55,43 @@ const UIManager = {
     // Scroll cues (fade edge) on scrollable scene areas and panel bodies
     ['shop-shelves','aqua-floor','bounty-board'].forEach(id=>this._watchScroll(document.getElementById(id)));
     document.querySelectorAll('.panel-content').forEach(el=>this._watchScroll(el));
+    this.updateSoundBtn();
     this._wrapGame();
+  },
+
+  // ── Icons for static HTML: <el data-icon="coin" data-icon-size="18"> ──
+  _injectIcons(root=document){
+    root.querySelectorAll('[data-icon]:not([data-icon-done])').forEach(el=>{
+      el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon, Number(el.dataset.iconSize)||20));
+      el.setAttribute('data-icon-done','');
+    });
+  },
+
+  // ── Scene tabs: sliding indicator under the active segment ──
+  _initTabIndicator(){
+    const nav=document.getElementById('scene-tabs'); if(!nav) return;
+    const sync=()=>this._syncTabIndicator();
+    // game.js toggles .active on tabs directly, so observe class changes.
+    // (Observe the tab buttons only — the indicator's own class changes must not re-trigger this.)
+    if(window.MutationObserver){
+      const mo=new MutationObserver(sync);
+      nav.querySelectorAll('.scene-tab').forEach(t=>mo.observe(t,{attributes:true,attributeFilter:['class']}));
+    }
+    if(window.ResizeObserver) new ResizeObserver(()=>this._syncTabIndicator(true)).observe(nav);
+    window.addEventListener('resize',()=>this._syncTabIndicator(true));
+    sync();
+  },
+  _syncTabIndicator(instant){
+    const nav=document.getElementById('scene-tabs'), ind=nav?.querySelector('.tab-indicator'); if(!ind) return;
+    const tab=nav.querySelector('.scene-tab.active');
+    if(!tab || !tab.offsetWidth){ ind.classList.remove('ready'); return; }
+    const x=tab.offsetLeft, w=tab.offsetWidth;
+    if(ind._x===x && ind._w===w && ind.classList.contains('ready')) return;
+    const first=!ind.classList.contains('ready');
+    if(instant||first) ind.classList.add('no-anim');
+    ind.style.setProperty('--ind-x',x+'px'); ind.style.setProperty('--ind-w',w+'px');
+    ind._x=x; ind._w=w; ind.classList.add('ready');
+    if(instant||first){ void ind.offsetWidth; ind.classList.remove('no-anim'); }
   },
 
   // ── Game integration (game.js is not edited; we wrap at runtime) ──────
@@ -52,6 +112,32 @@ const UIManager = {
         return r;
       };
     }
+    // Fish detail (markup from game.js): token rarity chip + coin icon instead of raw text/emoji.
+    const origDetail=Game.showFishDetail;
+    if(typeof origDetail==='function') Game.showFishDetail=function(...args){
+      const r=origDetail.apply(this,args);
+      UIManager._polishFishDetail();
+      return r;
+    };
+    const origRare=Game.showRareCatch;
+    if(typeof origRare==='function') Game.showRareCatch=function(fish,...rest){
+      const r=origRare.call(this,fish,...rest);
+      const el=document.getElementById('rco-rarity'), rar=fish?.def?.rarity;
+      if(el && rar){ el.textContent=UI_RARITY_LABEL[rar]||rar; el.style.color=UI_RARITY_VAR[rar]||''; }
+      return r;
+    };
+  },
+  _polishFishDetail(){
+    const root=document.getElementById('fish-detail-content'); if(!root) return;
+    const rEl=root.querySelector('.fds-rarity');
+    if(rEl){
+      const rar=(rEl.textContent||'').replace('●','').trim();
+      if(UI_RARITY_LABEL[rar]){ rEl.removeAttribute('style'); rEl.innerHTML=_rarityChip(rar); }
+    }
+    const meta=root.querySelector('.fds-meta');
+    if(meta) meta.innerHTML=meta.innerHTML.replace(/(\d+)🪙/g,(m,n)=>_coin(n,13));
+    const tame=root.querySelector('.fds-tame-txt');
+    if(tame) tame.textContent=tame.textContent.replace(/\s*🐠/,' · ');
   },
   _afterAction(){
     if(!Game.state) return;
@@ -96,8 +182,11 @@ const UIManager = {
   // ── Toasts ────────────────────────────────────────────────
   // Max 3 visible; identical consecutive messages collapse into one with a ×N counter.
   _TOAST_MAX:3,
+  _TOAST_ICON:{ info:'info', success:'check', warning:'warning', error:'warning', achievement:'trophy' },
   toast(msg, type='info'){
     const area=document.getElementById('notification-area'); if(!area) return;
+    // The toast carries its own type icon, so drop a leading emoji from game messages.
+    msg=String(msg).replace(/^(?:\p{Extended_Pictographic}|️|‍|\s)+/u,'')||String(msg);
     const live=[...area.children].filter(c=>!c.classList.contains('leaving'));
     const last=live[live.length-1];
     const life=type==='achievement'?3400:2600;
@@ -111,7 +200,7 @@ const UIManager = {
     const el=document.createElement('div');
     el.className=`notification notification-${type}`;
     el.setAttribute('role', type==='error'||type==='warning'?'alert':'status');
-    el.innerHTML='<span class="toast-dot" aria-hidden="true"></span><span class="toast-msg"></span><span class="toast-count" hidden></span>';
+    el.innerHTML=`<span class="toast-ic" aria-hidden="true">${icon(this._TOAST_ICON[type]||'info',18)}</span><span class="toast-msg"></span><span class="toast-count" hidden></span>`;
     el.querySelector('.toast-msg').textContent=msg;
     el._msg=msg; el._type=type;
     area.appendChild(el);
@@ -148,25 +237,43 @@ const UIManager = {
     el.classList.toggle('can-scroll-up',el.scrollTop>4);
   },
 
+  // ── Panels: open slides in (280ms); close slides out, then hides ──
+  _PANEL_MS:280,
   toggle(id){ this.active===id?this.closePanel():this.openPanel(id); },
   openPanel(id){
-    this.closePanel(); const el=document.getElementById(`panel-${id}`); if(!el)return;
+    const el=document.getElementById(`panel-${id}`); if(!el)return;
+    const switching=!!this.active && this.active!==id;
+    this.closePanel(switching);            // switching panels: hide the old one at once
     AudioManager.sfxButton();
-    this.active=id; document.getElementById('panel-backdrop').classList.remove('hidden');
+    this.active=id;
+    const bd=document.getElementById('panel-backdrop');
+    clearTimeout(bd._hideT); bd.classList.remove('hidden'); requestAnimationFrame(()=>bd.classList.add('show'));
     document.getElementById('game-shell')?.classList.add('has-panel');
     document.getElementById('feed-menu')?.classList.add('hidden');
     this.toggleEnvPop(false);
-    el.classList.remove('hidden'); requestAnimationFrame(()=>el.classList.add('panel-open'));
-    document.querySelector(`[data-panel="${id}"]`)?.classList.add('active');
+    clearTimeout(el._hideT);
+    el.classList.remove('hidden');
+    if(switching){ el.classList.add('panel-open'); }
+    else { void el.offsetWidth; requestAnimationFrame(()=>el.classList.add('panel-open')); }
+    document.querySelector(`.menu-btn[data-panel="${id}"]`)?.classList.add('active');
     const pc=el.querySelector('.panel-content'); if(pc) pc.scrollTop=0;
     this.refresh(id, true);
   },
-  closePanel(){
+  closePanel(instant){
     if(!this.active)return;
     const el=document.getElementById(`panel-${this.active}`);
-    el?.classList.remove('panel-open'); el?.classList.add('hidden');
-    document.getElementById('panel-backdrop').classList.add('hidden');
-    document.getElementById('game-shell')?.classList.remove('has-panel');
+    if(el){
+      el.classList.remove('panel-open');
+      clearTimeout(el._hideT);
+      if(instant===true) el.classList.add('hidden');
+      else el._hideT=setTimeout(()=>el.classList.add('hidden'),this._PANEL_MS);
+    }
+    const bd=document.getElementById('panel-backdrop');
+    if(instant!==true){
+      bd.classList.remove('show'); clearTimeout(bd._hideT);
+      bd._hideT=setTimeout(()=>bd.classList.add('hidden'),this._PANEL_MS);
+      document.getElementById('game-shell')?.classList.remove('has-panel');
+    }
     document.querySelectorAll('.menu-btn').forEach(b=>b.classList.remove('active')); this.active=null;
     this._breedSig=null;
   },
@@ -179,17 +286,19 @@ const UIManager = {
     return r;
   },
   _c(id){ return document.querySelector(`#panel-${id} .panel-content`); },
+
+  // ── Fish thumbnails (canvas-rendered, cached as data URLs) ──
   _fishThumb(typeId, colorVariant='normal'){
     const def=FISH_TYPES[typeId], src=ASSETS.fish[`fish_${typeId}`];
-    if(imgReady(src)) return `<img src="${src}" style="width:40px;height:32px;object-fit:contain;">`;
+    if(imgReady(src)) return `<img src="${src}" alt="" style="width:40px;height:32px;object-fit:contain;">`;
     if(!UIManager._thumbCache) UIManager._thumbCache={};
     const cacheKey=`${typeId}_${colorVariant}`;
     if(!UIManager._thumbCache[cacheKey]){
-      const TW=64, TH=52;
+      const TW=96, TH=78;
       const oc=document.createElement('canvas'); oc.width=TW; oc.height=TH;
       const ctx=oc.getContext('2d');
       const fw=def.size.w, fh=def.size.h;
-      const scale=Math.min(TW*0.60/fw, TH*0.60/fh);
+      const scale=Math.min(TW*0.8/fw, TH*0.8/fh);
       ctx.save(); ctx.translate(TW/2, TH/2); ctx.scale(scale, scale);
       const mockFish={def, wobble:0, wobblePhase:Math.PI*0.5, glowPulse:Math.PI*0.25, genes:null, colorVariant};
       (FISH_SHAPES[def.shape]||_shapeOval)(ctx, def, fw, fh, mockFish);
@@ -197,16 +306,16 @@ const UIManager = {
       ctx.restore();
       UIManager._thumbCache[cacheKey]=oc.toDataURL();
     }
-    return `<img src="${UIManager._thumbCache[cacheKey]}" style="width:40px;height:32px;object-fit:contain;">`;
+    return `<img src="${UIManager._thumbCache[cacheKey]}" alt="" style="width:40px;height:32px;object-fit:contain;">`;
   },
   _fishPortrait(typeId, colorVariant='normal'){
     // Larger canvas for bounty poster portrait (no inline size — lets container CSS control)
     const def=FISH_TYPES[typeId], src=ASSETS.fish[`fish_${typeId}`];
-    if(imgReady(src)) return `<img src="${src}" style="object-fit:contain;width:100%;height:100%;">`;
+    if(imgReady(src)) return `<img src="${src}" alt="" style="object-fit:contain;width:100%;height:100%;">`;
     if(!UIManager._portraitCache) UIManager._portraitCache={};
     const cacheKey=`${typeId}_${colorVariant}`;
     if(!UIManager._portraitCache[cacheKey]){
-      const TW=96, TH=76;
+      const TW=176, TH=140;
       const oc=document.createElement('canvas'); oc.width=TW; oc.height=TH;
       const ctx=oc.getContext('2d');
       const fw=def.size.w, fh=def.size.h;
@@ -218,88 +327,95 @@ const UIManager = {
       ctx.restore();
       UIManager._portraitCache[cacheKey]=oc.toDataURL();
     }
-    return `<img src="${UIManager._portraitCache[cacheKey]}" style="object-fit:contain;width:100%;height:100%;">`;
+    return `<img src="${UIManager._portraitCache[cacheKey]}" alt="" style="object-fit:contain;width:100%;height:100%;">`;
   },
   _fishSilhouette(typeId){
     if(!UIManager._silhouetteCache) UIManager._silhouetteCache={};
     if(!UIManager._silhouetteCache[typeId]){
       const def=FISH_TYPES[typeId];
-      const TW=44, TH=34;
+      const TW=96, TH=78;
       const oc=document.createElement('canvas'); oc.width=TW; oc.height=TH;
       const ctx=oc.getContext('2d');
       const fw=def.size.w, fh=def.size.h;
-      const scale=Math.min(TW*0.60/fw, TH*0.60/fh);
+      const scale=Math.min(TW*0.8/fw, TH*0.8/fh);
       ctx.save(); ctx.translate(TW/2, TH/2); ctx.scale(scale, scale);
-      const silDef={...def, body:'#6a7888', fin:'#505c68', eye:'#7a8898', glow:'rgba(100,130,160,0.3)'};
+      const silDef={...def, body:'#6a8592', fin:'#55707d', eye:'#6a8592', glow:'rgba(0,0,0,0)'};
       const mockFish={def:silDef, wobble:0, wobblePhase:Math.PI*0.5, glowPulse:Math.PI*0.25, genes:null, colorVariant:'normal'};
       (FISH_SHAPES[def.shape]||_shapeOval)(ctx, silDef, fw, fh, mockFish);
       ctx.restore();
+      // Flatten to a single-tone silhouette
+      ctx.globalCompositeOperation='source-in'; ctx.fillStyle='#5a7682'; ctx.fillRect(0,0,TW,TH);
       UIManager._silhouetteCache[typeId]=oc.toDataURL();
     }
-    return `<img src="${UIManager._silhouetteCache[typeId]}" style="width:36px;height:28px;object-fit:contain;filter:blur(0.5px) brightness(0.65);opacity:0.7;">`;
+    return `<img src="${UIManager._silhouetteCache[typeId]}" alt="" style="width:40px;height:32px;object-fit:contain;">`;
   },
+  _variantBadge(f){
+    return f.colorVariant&&f.colorVariant!=='normal'
+      ?`<span class="variant-badge variant-${f.colorVariant}">${COLOR_VARIANT_LABELS[f.colorVariant]||f.colorVariant}</span>`:'';
+  },
+  _genderBadge(g){ return `<span class="gender-badge gender-${g||'M'}" title="${g==='F'?'雌':'雄'}">${g==='F'?'♀':'♂'}</span>`; },
+
+  // ── Basket ────────────────────────────────────────────────
   _basket(gs){
     const el=this._c('basket');
     const stacks=gs.stacks||{};
     const stackEntries=Object.entries(stacks).filter(([,c])=>c>0);
-    const hasStackedFish=stackEntries.length>0;
-    const hasIndivFish=gs.basket.length>0;
-    if(!hasStackedFish&&!hasIndivFish){el.innerHTML=`<div class="empty-state">鱼篮是空的<br><small>去捕捞场景捕鱼吧</small></div>`;return;}
+    if(!stackEntries.length&&!gs.basket.length){
+      el.innerHTML=_empty('basket','鱼篮是空的，去「捕捞」场景钓几条鱼吧');
+      return;
+    }
     let html='';
-    // 堆叠功能鱼区
-    if(hasStackedFish){
-      html+=`<div class="stacks-section"><div class="stacks-header">功能鱼仓库</div>`;
+    if(stackEntries.length){
+      const total=stackEntries.reduce((s,[,c])=>s+c,0);
+      html+=`<div class="section-head">${icon('fish',16)}功能鱼仓库<span class="count">${total} 条</span></div>`;
       for(const [typeId,cnt] of stackEntries){
         const def=FISH_TYPES[typeId]; if(!def) continue;
         const totalCoins=cnt*def.basePrice;
         const convertBatches=def.scoreConvert?Math.floor(cnt/10):0;
         const convertBtn=def.scoreConvert&&convertBatches>0
-          ?`<button class="btn-small btn-score" onclick="Game.convertStack(${typeId})">换积分 (${convertBatches*5}分)</button>`:'';
-        html+=`<div class="stack-card">
+          ?`<button class="btn btn-sm" onclick="Game.convertStack(${typeId})">${icon('star',14)}换 ${convertBatches*5} 分</button>`:'';
+        html+=`<div class="stack-card r-${def.rarity}">
           <div class="stack-thumb">${this._fishThumb(typeId)}<span class="stack-count">×${cnt}</span></div>
           <div class="stack-info">
-            <div class="stack-name">${def.name} <span class="stack-tag">${def.scoreConvert?'积分鱼':'金钱鱼'}</span></div>
-            <div class="stack-hint">${def.scoreConvert?`每10条→5积分  |  单条${def.basePrice}🪙`:`单条${def.basePrice}🪙`}</div>
+            <div class="stack-name">${def.name}<span class="stack-tag">${def.scoreConvert?'积分鱼':'金钱鱼'}</span></div>
+            <div class="stack-hint">单条 ${_coin(def.basePrice,13)}${def.scoreConvert?' · 每 10 条换 5 分':''}</div>
           </div>
           <div class="stack-actions">
-            <button class="btn-sell" onclick="Game.sellStack(${typeId})">全部卖 ${totalCoins}🪙</button>
+            <button class="btn btn-sm btn-gold" onclick="Game.sellStack(${typeId})">全部卖 ${icon('coin',14)}${totalCoins}</button>
             ${convertBtn}
           </div>
         </div>`;
       }
-      html+='</div>';
     }
-    // 个体鱼区
-    if(hasIndivFish){
+    if(gs.basket.length){
+      html+=`<div class="section-head">${icon('basket',16)}鱼篮<span class="count">${gs.basket.length} 条</span></div><div class="fish-list">`;
       html+=gs.basket.map((f,i)=>{
         const stage=getGrowthStage(f.age||0), price=getSellPrice(f);
         const tankBtn=f.def.tankable
-          ?`<button class="btn-small" onclick="UIManager.fishAct('toTank',${f.id},this)">放入鱼缸</button>`
+          ?`<button class="btn btn-sm btn-primary" onclick="UIManager.fishAct('toTank',${f.id},this)">${icon('tank',16)}放入鱼缸</button>`
           :`<span class="income-hint">仅可出售</span>`;
-        const vl=f.colorVariant&&f.colorVariant!=='normal'
-          ?`<span class="variant-badge variant-${f.colorVariant}">${COLOR_VARIANT_LABELS[f.colorVariant]||f.colorVariant}</span>`:'';
-        return `<div class="basket-fish">
-          <div class="fish-icon" style="box-shadow:0 0 10px ${f.def.glow}">${this._fishThumb(f.type,f.colorVariant||'normal')}</div>
-          <div class="fish-body">
-            <div class="fish-info">
-              <div class="fish-name">${f.def.name}${vl}<span class="gender-badge gender-${f.gender||'M'}">${f.gender==='F'?'♀':'♂'}</span><span class="fish-age-badge ${stage.badgeClass}">${stage.label}</span>${f.level>1?`<span class="level-badge">Lv.${f.level}</span>`:''}</div>
-              <div class="fish-rarity" style="color:${RARITY_COLORS[f.def.rarity]}">● ${f.def.rarity}</div>
-              <div class="fish-sell-price">售价 ${price}🪙</div>
-            </div>
-            <div class="fish-actions">
-              ${tankBtn}
-              <button class="btn-sell" onclick="UIManager.fishAct('sell',${f.id},this)">卖出 ${price}🪙</button>
-              <button class="btn-small btn-secondary" onclick="UIManager.fishAct('release',${f.id},this)">放生</button>
-              <button class="btn-small btn-detail" onclick="Game.showFishDetail('basket',${i})">详情</button>
-            </div>
+        return `<div class="fish-row r-${f.def.rarity}">
+          <div class="fish-thumb">${this._fishThumb(f.type,f.colorVariant||'normal')}</div>
+          <div class="fish-main">
+            <div class="fish-title"><span class="fish-name">${f.def.name}</span>${this._genderBadge(f.gender)}${_rarityChip(f.def.rarity)}${this._variantBadge(f)}</div>
+            <div class="fish-meta"><span class="m">${stage.label}</span>${f.level>1?`<span class="m">Lv.${f.level}</span>`:''}<span class="m price">${icon('coin',14)}${price}</span></div>
+          </div>
+          <div class="fish-actions">
+            ${tankBtn}
+            <button class="btn btn-sm btn-gold" onclick="UIManager.fishAct('sell',${f.id},this)">卖出</button>
+            <button class="btn btn-sm" onclick="UIManager.fishAct('release',${f.id},this)">放生</button>
+            <span class="spacer"></span>
+            <button class="btn btn-sm btn-ghost btn-icon" onclick="Game.showFishDetail('basket',${i})" aria-label="详情" title="详情">${icon('info',20)}</button>
           </div>
         </div>`;
       }).join('');
+      html+='</div>';
+      html+=`<div class="lib-bulk"><button class="btn btn-sm btn-gold" onclick="UIManager.bulkAct('sell',this)">${icon('coin',16)}全部卖出</button><button class="btn btn-sm" onclick="UIManager.bulkAct('release',this)">${icon('wave',16)}全部放生</button></div>`;
     }
     el.innerHTML=html;
   },
   toggleObsMode(){
-    if(this.active) this.closePanel();
+    if(this.active) this.closePanel(true);
     this.toggleEnvPop(false);
     const isObs = document.body.classList.toggle('obs-mode');
     document.getElementById('obs-exit-btn')?.classList.toggle('hidden', !isObs);
@@ -331,6 +447,7 @@ const UIManager = {
     }
   },
 
+  // ── Breed ─────────────────────────────────────────────────
   _selectedBreed:{a:null,b:null},
   _touchMoved: false,
   selectBreed(col,idx){
@@ -362,15 +479,18 @@ const UIManager = {
   // Update countdown texts in place (no DOM rebuild → taps/hover are never lost).
   _breedTick(el){
     const now=Date.now();
-    el.querySelectorAll('[data-since]').forEach(s=>{ s.textContent=`${Math.floor((now-Number(s.dataset.since))/60000)}分钟`; });
+    el.querySelectorAll('[data-since]').forEach(s=>{ s.textContent=`已 ${Math.floor((now-Number(s.dataset.since))/60000)} 分钟`; });
     el.querySelectorAll('[data-hatch]').forEach(s=>{
       const rem=Math.max(0,Math.ceil((Number(s.dataset.hatch)-now)/60000));
-      s.textContent=rem>0?`约${rem}分钟后孵化`:'即将孵化！';
+      s.textContent=rem>0?`约 ${rem} 分钟后孵化`:'即将孵化！';
     });
     el.querySelectorAll('[data-wait-from]').forEach(s=>{
       const w=Math.max(0,10-Math.floor((now-Number(s.dataset.waitFrom))/60000));
-      s.textContent=w>0?`预计${w}分钟后可能出现`:'';
+      s.textContent=w>0?`预计 ${w} 分钟后可能出现`:'';
     });
+  },
+  _compatColor(c){
+    return c.mutMult<=0.8?'var(--kelp-300)':c.mutMult<=1?'var(--water-300)':c.mutMult<=1.5?'var(--apricot-300)':'var(--coral-400)';
   },
   _breed(gs, force){
     const el=this._c('breed'); let html='';
@@ -379,70 +499,63 @@ const UIManager = {
     this._breedSig=sig;
     const br=gs.breedRoom||{};
     if(br.fishA||br.fishB){
-      // Show breeding room status
       html+=`<div class="breed-room-status">
-        <div class="brs-header">🌿 繁育室进行中 <span class="brs-time" data-since="${br.since||Date.now()}"></span></div>
+        <div class="brs-header">${icon('plant',20)}繁育室进行中<span class="brs-time" data-since="${br.since||Date.now()}"></span></div>
         <div class="brs-fish">`;
       const fishCard=(data,which)=>{
         if(!data) return `<div class="brs-fish-slot empty">空置</div>`;
         const def=FISH_TYPES[data.type];
-        return `<div class="brs-fish-card">
-          <div style="display:flex;align-items:center;gap:6px">
-            <div style="width:36px;height:28px;flex-shrink:0;overflow:hidden;display:flex;align-items:center;justify-content:center">${this._fishThumb(data.type,data.colorVariant||'normal')}</div>
-            <div class="brs-fish-name">${def?.name||'?'}<span class="gender-badge gender-${data.gender||'M'}">${data.gender==='F'?'♀':'♂'}</span></div>
-          </div>
-          <button class="btn-small btn-secondary" onclick="Game.returnFromBreedRoom('${which}')">取回</button>
+        return `<div class="brs-fish-card r-${def?.rarity||'common'}">
+          <div class="brs-fish-row"><div class="bf-thumb">${this._fishThumb(data.type,data.colorVariant||'normal')}</div>
+            <div class="brs-fish-name">${def?.name||'?'}${this._genderBadge(data.gender)}</div></div>
+          <button class="btn btn-sm" onclick="Game.returnFromBreedRoom('${which}')">${icon('back',14)}取回</button>
         </div>`;
       };
       html+=fishCard(br.fishA,'a')+fishCard(br.fishB,'b');
       html+=`</div>`;
       if(br.eggs&&br.eggs.length){
-        html+=`<div class="brs-eggs">🥚 ${br.eggs.length} 枚鱼卵正在孵化中`;
-        br.eggs.forEach((e,i)=>{
-          html+=`<div class="brs-egg-row">卵 ${i+1}：<span data-hatch="${e.hatchAt}"></span></div>`;
-        });
+        html+=`<div class="brs-box"><div class="brs-box-head">${icon('egg',18)}${br.eggs.length} 枚鱼卵正在孵化</div>`;
+        br.eggs.forEach((e,i)=>{ html+=`<div class="brs-egg-row">卵 ${i+1}<span data-hatch="${e.hatchAt}"></span></div>`; });
         html+='</div>';
       } else if(!(br.fry&&br.fry.length)){
-        html+=`<div class="brs-hint">水草上还没有鱼卵...<span data-wait-from="${br.lastEggTime||br.since||Date.now()}"></span></div>`;
+        html+=`<div class="brs-hint">水草上还没有鱼卵… <span data-wait-from="${br.lastEggTime||br.since||Date.now()}"></span></div>`;
       }
-      // Fry section
       if(br.fry&&br.fry.length){
-        const hasBrine=(gs.inventory?.brine_shrimp||0)>0;
-        html+=`<div class="brs-fry-section"><div class="brs-fry-header">🐟 鱼苗 ×${br.fry.length}　<small style="color:var(--text-dim)">丰年虾×${gs.inventory?.brine_shrimp||0}</small></div>`;
+        const nBrine=gs.inventory?.brine_shrimp||0, hasBrine=nBrine>0;
+        html+=`<div class="brs-box"><div class="brs-box-head">${icon('fry',18)}鱼苗 ×${br.fry.length}<span class="aside">${icon('shrimp',14)}丰年虾 ×${nBrine}</span></div>`;
         br.fry.forEach((fry,i)=>{
           const def=FISH_TYPES[fry.type];
           const pct=Math.min((fry.fedCount||0)/5*100,100);
-          const pctLabel=`${fry.fedCount||0}/5`;
           html+=`<div class="brs-fry-row">
-            <span class="brs-fry-icon">🐟</span>
+            <span class="brs-fry-icon">${icon('fry',18)}</span>
             <span class="brs-fry-name">${def?.name||'?'}</span>
-            <div class="brs-fry-bar"><div class="progress-bar" style="width:52px"><div class="progress-fill" style="width:${pct}%"></div></div><span class="brs-fry-cnt">${pctLabel}</span></div>
-            <button class="btn-tiny${hasBrine?'':' disabled'}" ${hasBrine?`onclick="Game.feedFry(${i})"`:'disabled'}>🦐喂</button>
+            <div class="brs-fry-bar"><div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div><span class="brs-fry-cnt">${fry.fedCount||0}/5</span></div>
+            <button class="btn btn-sm${hasBrine?'':' disabled'}" ${hasBrine?`onclick="Game.feedFry(${i})"`:'disabled'}>${icon('shrimp',14)}喂</button>
           </div>`;
         });
-        if(!hasBrine) html+=`<div style="font-size:10px;color:#f5a623;margin-top:2px">⚠ 丰年虾不足，请在商店购买</div>`;
+        if(!hasBrine) html+=`<div class="note-warn">${icon('warning',14)}丰年虾不足，请在商场购买</div>`;
         html+='</div>';
       }
-      html+=`<button class="btn-breed" onclick="Game.switchScene('breed')">进入繁育室 🔍</button>`;
+      html+=`<button class="btn btn-primary btn-lg btn-block" onclick="Game.switchScene('breed')">进入繁育室${icon('arrow-right',18)}</button>`;
       html+='</div>';
     } else {
-      // Fish selector
       const tankable=gs.tankFish.filter(f=>f.def.tankable);
-      if(tankable.length<2){html+=`<div class="empty-state">鱼缸中需要至少 2 条鱼<br><small>只有可放缸的鱼才能繁育</small></div>`;}
+      if(tankable.length<2){ html+=_empty('breed','鱼缸里至少要有 2 条可繁育的鱼'); }
       else{
-        html+='<div class="breed-header">选择两条鱼送入繁育室</div><div class="breed-select">';
+        html+='<div class="breed-header">从鱼缸里选两条鱼送入繁育室</div><div class="breed-select">';
         ['a','b'].forEach(col=>{
           html+=`<div class="breed-col" data-col="${col}"><div class="breed-col-title">鱼 ${col.toUpperCase()}</div>`;
           html+=tankable.map((f,i)=>{
-            const vbadge=f.colorVariant&&f.colorVariant!=='normal'?`<span class="variant-badge variant-${f.colorVariant}" style="font-size:8px;padding:1px 4px">${COLOR_VARIANT_LABELS[f.colorVariant]||f.colorVariant}</span>`:'';
-            const gicon=`<span class="gender-badge gender-${f.gender||'M'}">${f.gender==='F'?'♀':'♂'}</span>`;
             const isImmature=(f.age||0)<GROWTH_STAGES[1].minAge;
-            const immatureBadge=isImmature?`<span style="font-size:9px;color:#f5a623;background:rgba(245,166,35,0.18);border-radius:4px;padding:1px 4px;border:1px solid rgba(245,166,35,0.4)">幼鱼</span>`:'';
-            const clickAttr=isImmature?'title="幼鱼无法繁育" style="opacity:0.45;pointer-events:none"':`onclick="UIManager.selectBreed('${col}',${i})"`;
-            const bfThumb=`<div style="width:36px;height:28px;flex-shrink:0;display:flex;align-items:center;justify-content:center;overflow:hidden">${this._fishThumb(f.type,f.colorVariant||'normal')}</div>`;
-            return `<div class="breed-fish-option" data-bcol="${col}" data-bidx="${i}" ${clickAttr}><div style="display:flex;align-items:center;gap:5px">${bfThumb}<div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;align-items:center"><span class="bf-name">${f.def.name}${gicon}${immatureBadge}</span><span style="display:flex;align-items:center;gap:3px">${vbadge}<span style="color:${RARITY_COLORS[f.def.rarity]}">●</span></span></div>${_geneBarHTML(f.genes,true)}</div></div></div>`;
+            const clickAttr=isImmature?'title="幼鱼无法繁育"':`onclick="UIManager.selectBreed('${col}',${i})"`;
+            return `<div class="breed-fish-option r-${f.def.rarity}${isImmature?' is-immature':''}" data-bcol="${col}" data-bidx="${i}" ${clickAttr}>
+              <div class="bf-thumb">${this._fishThumb(f.type,f.colorVariant||'normal')}</div>
+              <div class="bf-main">
+                <div class="bf-top"><span class="bf-name">${f.def.name}${this._genderBadge(f.gender)}</span><span class="bf-tags">${isImmature?'<span class="tag tag-immature">幼鱼</span>':this._variantBadge(f)}<span class="rarity-dot" title="${UI_RARITY_LABEL[f.def.rarity]}"></span></span></div>
+                ${_geneBarHTML(f.genes,true)}
+              </div></div>`;
           }).join('');
-          html+='</div>'; if(col==='a')html+='<div class="breed-divider">×</div>';
+          html+='</div>'; if(col==='a')html+=`<div class="breed-divider">${icon('heart',20)}</div>`;
         });
         html+='</div>';
         const selA=this._selectedBreed.a, selB=this._selectedBreed.b;
@@ -452,16 +565,16 @@ const UIManager = {
           const compat=getSpeciesCompatibility(tankable[selA].type,tankable[selB].type);
           const season=getCurrentSeason(); const sc=SEASON_CONFIG[season];
           const approxMin=Math.round(10*sc.intervalMult*compat.intervalMult);
-          html+=`<div class="breed-compat-row" style="border-color:${compat.color}">
-            <span class="bce">${compat.emoji}</span>
-            <span class="bcl" style="color:${compat.color}">${compat.label}</span>
-            <span class="bcm">${sc.icon}${sc.name}季 · 约${approxMin}分钟/次</span>
+          html+=`<div class="breed-compat-row" style="--compat:${this._compatColor(compat)}">
+            <span class="bce">${icon('heart',18)}</span>
+            <span class="bcl">${compat.label}</span>
+            <span class="bcm">${icon(season,14)}${sc.name}季 · 约 ${approxMin} 分钟/次</span>
           </div>`;
           html+=_breedLocusHTML(gA,gB);
           html+=_breedVariantPreviewHTML(gA,gB);
-          html+=`<button class="btn-breed" onclick="Game.moveToBreedRoom(${selA},${selB})">送入繁育室 🌿</button>`;
+          html+=`<button class="btn btn-primary btn-lg btn-block" onclick="Game.moveToBreedRoom(${selA},${selB})">${icon('plant',18)}送入繁育室</button>`;
         } else {
-          html+='<button class="btn-breed" disabled style="opacity:0.4">请选择左右各一条鱼</button>';
+          html+='<button class="btn btn-lg btn-block" disabled>请左右各选一条鱼</button>';
         }
       }
     }
@@ -479,6 +592,8 @@ const UIManager = {
         document.querySelector(`[data-bcol="${col}"][data-bidx="${this._selectedBreed[col]}"]`)?.classList.add('selected');
     });
   },
+
+  // ── Codex ─────────────────────────────────────────────────
   _codex(gs){
     const el=this._c('codex');
     const total=Object.keys(FISH_TYPES).length;
@@ -486,14 +601,16 @@ const UIManager = {
     const completed=Object.keys(gs.completedSpecies||{}).length;
     const cv=gs.collectionVariants||{};
     const cs=gs.completedSpecies||{};
+    const pct=Math.round(found/Math.max(1,total)*100);
     let html=`<div class="codex-book-header">
-      <div class="codex-book-title">📖 收集册</div>
-      <div class="codex-book-stats">
-        <span class="cbs-item">已发现 <b>${found}</b>/<b>${total}</b> 种</span>
-        <span class="cbs-sep">·</span>
-        <span class="cbs-item">全收集 <b>${completed}</b> 种</span>
-        <span class="cbs-sep">·</span>
-        <span class="cbs-pearl">🐚 ${gs.pearls||0}</span>
+      <div class="codex-ring-wrap"><div class="codex-ring" style="--p:${pct}"></div><div class="codex-ring-num">${pct}%</div></div>
+      <div class="codex-book-info">
+        <div class="codex-book-title">收集册</div>
+        <div class="codex-book-stats">
+          <span class="cbs-item">已发现 <b>${found}</b>/${total}</span>
+          <span class="cbs-item">全收集 <b>${completed}</b></span>
+          <span class="cbs-pearl">${icon('pearl',14)}${gs.pearls||0}</span>
+        </div>
       </div>
     </div><div class="codex-book-grid">`;
     for(const [id,def] of Object.entries(FISH_TYPES)){
@@ -501,19 +618,18 @@ const UIManager = {
       const isComplete=!!cs[id];
       const available=getVariantsForRarity(def.rarity);
       const variantCount=available.filter(v=>cv[`${id}_${v}`]).length;
-      const dotsHTML=Object.keys(VARIANT_DOT_COLORS).map(v=>{
+      const dotsHTML=got?Object.keys(VARIANT_DOT_COLORS).map(v=>{
         const lit=!!cv[`${id}_${v}`];
         const avail=available.includes(v);
         const col=VARIANT_DOT_COLORS[v];
         if(!avail) return `<span class="vdot vdot-na" title="${COLOR_VARIANT_LABELS[v]||v}"></span>`;
-        return `<span class="vdot ${lit?'vdot-lit':'vdot-dim'}" style="${lit?`background:${col};box-shadow:0 0 5px ${col}`:''}" title="${COLOR_VARIANT_LABELS[v]||v}"></span>`;
-      }).join('');
-      html+=`<div class="codex-species-card ${got?'':'card-locked'} ${isComplete?'card-complete':''}" ${got?`onclick="UIManager._codexDetail(${id})"`:''}>
-        ${isComplete?'<div class="species-complete-badge">✦ 全收集</div>':''}
-        <div class="codex-species-thumb">${got?this._fishThumb(id):this._fishSilhouette(id)}</div>
-        <div class="codex-species-name" style="${got?`color:${RARITY_COLORS[def.rarity]}`:'color:var(--text-locked)'}">${got?def.name:'???'}</div>
-        <div class="vdots-row">${dotsHTML}</div>
-        ${got?`<div class="variant-prog">${variantCount}/${available.length}</div>`:''}
+        return `<span class="vdot ${lit?'vdot-lit':'vdot-dim'}" style="${lit?`background:${col}`:''}" title="${COLOR_VARIANT_LABELS[v]||v}"></span>`;
+      }).join(''):'';
+      html+=`<div class="codex-species-card r-${def.rarity} ${got?'':'card-locked'} ${isComplete?'card-complete':''}" ${got?`onclick="UIManager._codexDetail(${id})" role="button" tabindex="0"`:'aria-label="未发现"'}>
+        ${isComplete?`<div class="species-complete-badge" title="全收集">${icon('star',14)}</div>`:''}
+        <div class="codex-species-thumb">${got?this._fishThumb(id):this._fishSilhouette(id)}${got?'':`<span class="lock-badge">${icon('lock',14)}</span>`}</div>
+        <div class="codex-species-name">${got?def.name:'???'}</div>
+        ${got?`<div class="codex-card-rarity">${UI_RARITY_LABEL[def.rarity]} · ${variantCount}/${available.length}</div><div class="vdots-row">${dotsHTML}</div>`:'<div class="codex-card-rarity">&nbsp;</div>'}
       </div>`;
     }
     el.innerHTML=html+'</div>';
@@ -532,30 +648,29 @@ const UIManager = {
       const avail=available.includes(v);
       const col=VARIANT_DOT_COLORS[v]||'#888';
       const label=COLOR_VARIANT_LABELS[v]||v;
-      if(!avail) return `<div class="variant-panel variant-na"><div class="vp-dot" style="background:transparent;border:1px dashed var(--text-locked)"></div><div class="vp-label" style="color:var(--text-locked)">${label}</div><div class="vp-na-note">不适用</div></div>`;
+      if(!avail) return `<div class="variant-panel variant-na"><div class="vp-dot" style="border:1px dashed var(--ink-600)"></div><div class="vp-label">${label}</div><div class="vp-na-note">不适用</div></div>`;
       return `<div class="variant-panel ${lit?'variant-found':'variant-missing'}">
         <div class="vp-preview ${lit?'':'vp-silhouette'}" style="${lit?`box-shadow:0 0 8px ${col}`:''}">
           <canvas id="cdx-fish-${typeId}-${v}" width="60" height="48"></canvas>
-          ${!lit?'<div class="vp-fog"></div>':''}
+          ${!lit?`<div class="vp-fog">${icon('lock',16)}</div>`:''}
         </div>
-        <div class="vp-dot" style="background:${lit?col:'transparent'};border:1px solid ${lit?col:'var(--text-locked)'};${lit?`box-shadow:0 0 4px ${col}`:''}"></div>
-        <div class="vp-label" style="color:${lit?col:'var(--text-locked)'}">${label}</div>
-        ${lit?'':`<div class="vp-unknown">?</div>`}
+        <div class="vp-dot" style="background:${lit?col:'transparent'};border:1px solid ${lit?col:'var(--ink-600)'}"></div>
+        <div class="vp-label" style="${lit?'color:var(--text-100)':''}">${label}</div>
       </div>`;
     }).join('');
 
-    el.innerHTML=`<div class="codex-detail">
-      <button class="codex-back-btn" onclick="UIManager.refresh('codex')">← 返回</button>
+    el.innerHTML=`<div class="codex-detail r-${def.rarity}">
+      <button class="btn btn-sm codex-back-btn" onclick="UIManager.refresh('codex')">${icon('back',16)}返回</button>
       <div class="codex-detail-header">
         <div class="codex-detail-thumb">${this._fishPortrait(typeId)}</div>
         <div class="codex-detail-info">
-          <div class="codex-detail-name" style="color:${RARITY_COLORS[def.rarity]}">${def.name}</div>
-          <div class="codex-detail-rarity">● ${def.rarity}</div>
+          <div class="codex-detail-name">${def.name}</div>
+          ${_rarityChip(def.rarity)}
           <div class="codex-detail-desc">${def.desc}</div>
-          ${isComplete?'<div class="codex-detail-badge">✦ 全收集完成</div>':''}
+          ${isComplete?`<div class="codex-detail-badge">${icon('star',14)}全收集完成</div>`:''}
         </div>
       </div>
-      <div class="codex-detail-subtitle">花纹收集 <span style="color:var(--accent-cyan)">${available.filter(v=>cv[`${typeId}_${v}`]).length}/${available.length}</span></div>
+      <div class="codex-detail-subtitle"><span>花纹收集</span><b>${available.filter(v=>cv[`${typeId}_${v}`]).length}/${available.length}</b></div>
       <div class="codex-variant-grid">${variantPanels}</div>
     </div>`;
 
@@ -567,7 +682,7 @@ const UIManager = {
         const ctx=c.getContext('2d'), W=c.width, H=c.height;
         ctx.clearRect(0,0,W,H);
         const bg=ctx.createRadialGradient(W/2,H*0.4,0,W/2,H/2,W*0.6);
-        bg.addColorStop(0,'rgba(12,30,60,0.92)'); bg.addColorStop(1,'rgba(4,8,24,0.98)');
+        bg.addColorStop(0,'#12344f'); bg.addColorStop(1,'#071624');
         ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
         const f=new Fish(typeId); f.colorVariant=v; f.birthScale=1; f.age=99999;
         f.x=W/2; f.y=H/2; f.baseY=H/2; f.wobble=0; f.wobblePhase=0; f.glowPulse=Math.PI;
@@ -575,39 +690,51 @@ const UIManager = {
       }
     });
   },
+
+  // ── Save ──────────────────────────────────────────────────
+  _saveStats(d){
+    return `<span class="m">${icon('fish',14)}${d.tankFish.length}</span><span class="m">${icon('codex',14)}${Object.keys(d.collection).length}/${Object.keys(FISH_TYPES).length}</span><span class="m coin">${icon('coin',14)}${d.coins||0}</span>`;
+  },
   _save(gs){
-    const el=this._c('save'), saves=SaveSystem.getAll(); let html='';
+    const el=this._c('save'), saves=SaveSystem.getAll(); let html=`<div class="section-head">${icon('save',16)}存档位</div>`;
     for(let i=1;i<=3;i++){
       const s=saves[i];
-      if(s) html+=`<div class="save-slot filled"><div class="save-info"><div class="save-name">${s.name}</div><div class="save-date">${s.date}</div><div class="save-stats">🐟${s.data.tankFish.length} · 图鉴${Object.keys(s.data.collection).length}/${Object.keys(FISH_TYPES).length} · 🪙${s.data.coins||0}</div></div><div class="save-actions"><button class="btn-small" onclick="Game.loadSave(${i})">读取</button><button class="btn-small btn-danger" onclick="Game.delSave(${i})">删除</button></div></div>`;
-      else html+=`<div class="save-slot empty"><div class="save-empty-label">— 空档位 ${i} —</div><button class="btn-small" onclick="Game.save(${i})">存入此档</button></div>`;
+      if(s) html+=`<div class="save-slot filled"><div class="save-slot-num">${i}</div><div class="save-info"><div class="save-name">${_esc(s.name)}</div><div class="save-stats">${this._saveStats(s.data)}</div><div class="save-date">${s.ts?_ago(s.ts)+' · ':''}${_esc(s.date)}</div></div><div class="save-actions"><button class="btn btn-sm btn-primary" onclick="Game.loadSave(${i})">读取</button><button class="btn btn-sm btn-danger btn-icon" onclick="Game.delSave(${i})" aria-label="删除档位 ${i}" title="删除">${icon('trash',16)}</button></div></div>`;
+      else html+=`<div class="save-slot empty"><div class="save-slot-num">${i}</div><div class="save-empty-label">空档位</div><button class="btn btn-sm" onclick="Game.save(${i})">${icon('plus',14)}存入</button></div>`;
     }
-    html+=`<div class="save-manual"><input type="text" id="save-name-input" placeholder="自定义存档名称…" maxlength="20" class="save-input"><div class="save-slot-buttons">${[1,2,3].map(i=>`<button class="btn-small" onclick="Game.saveNamed(${i})">存档${i}</button>`).join('')}</div></div>`;
+    html+=`<div class="section-head">${icon('star',16)}命名存档</div><div class="save-manual"><input type="text" id="save-name-input" placeholder="自定义存档名称…" maxlength="20" class="save-input"><div class="save-slot-buttons">${[1,2,3].map(i=>`<button class="btn btn-sm" onclick="Game.saveNamed(${i})">存到 ${i}</button>`).join('')}</div></div>`;
     el.innerHTML=html;
   },
+
+  // ── Settings ──────────────────────────────────────────────
   _settings(gs){
     const el=this._c('settings');
-    const sOn=AudioManager.enabled, mOn=AudioManager.musicEnabled;
+    const sOn=AudioManager.enabled, mOn=AudioManager.musicEnabled&&sOn;
+    const sw=(on,fn,label)=>`<button class="switch ${on?'on':''}" role="switch" aria-checked="${on}" aria-label="${label}" onclick="${fn}"></button>`;
+    const ach=Object.values(gs.achievements);
     el.innerHTML=`
-    <div class="settings-section"><div class="settings-title">声音设置</div>
-      <div class="settings-row"><span>全部声音</span><button class="audio-toggle ${sOn?'on':'off'}" onclick="UIManager.toggleAudio('sound')">${sOn?'🔊 开':'🔇 关'}</button></div>
-      <div class="settings-row"><span>背景音乐</span><button class="audio-toggle ${mOn&&sOn?'on':'off'}" onclick="UIManager.toggleAudio('music')">${mOn?'🎵 开':'🎵 关'}</button></div>
-    </div>
-    <div class="settings-section"><div class="settings-title">画面</div>
-      <div class="settings-row"><span>观赏模式<small class="settings-hint">隐藏界面，只看鱼缸</small></span><button class="audio-toggle off" onclick="UIManager.toggleObsMode()">👁 进入</button></div>
-    </div>
-    <div class="settings-section"><div class="settings-title">主题包</div><div class="theme-list">
-      <div class="theme-item active"><div class="theme-preview default-theme"></div><div class="theme-name">默认深海</div></div>
-      <div class="theme-item locked"><div class="theme-preview retro-theme">🔒</div><div class="theme-name">怀旧复古</div><div class="theme-badge">即将推出</div></div>
-      <div class="theme-item locked"><div class="theme-preview oil-theme">🔒</div><div class="theme-name">油画风格</div><div class="theme-badge">即将推出</div></div>
+    <div class="settings-section"><div class="section-head">${icon('sound-on',16)}声音</div><div class="settings-card">
+      <div class="settings-row"><span class="settings-row-label">${icon(sOn?'sound-on':'sound-off',20)}全部声音</span>${sw(sOn,"UIManager.toggleAudio('sound')",'全部声音')}</div>
+      <div class="settings-row"><span class="settings-row-label">${icon('music',20)}背景音乐</span>${sw(mOn,"UIManager.toggleAudio('music')",'背景音乐')}</div>
     </div></div>
-    <div class="settings-section"><div class="settings-title">成就</div><div class="achievements-list">
-      ${Object.values(gs.achievements).map(a=>`<div class="achievement-item">🏆 ${a.name}<small> ${a.date}</small></div>`).join('')||'<div class="empty-state" style="padding:8px">暂无成就</div>'}
+    <div class="settings-section"><div class="section-head">${icon('observe',16)}画面</div><div class="settings-card">
+      <div class="settings-row"><span class="settings-row-label">${icon('observe',20)}<span>观赏模式<small class="settings-hint">隐藏界面，只看鱼缸</small></span></span><button class="btn btn-sm" onclick="UIManager.toggleObsMode()">进入</button></div>
     </div></div>
-    <div class="settings-section"><div class="settings-title">统计</div><div class="stats-list">
-      <div>金币：${gs.coins}🪙 · 珍珠：${gs.pearls||0}🐚</div>
-      <div>捕捞：${gs.stats.caught}次</div><div>繁育：${gs.stats.bred}次</div><div>放生：${gs.stats.released}次</div>
-      <div>今日被动收益：${gs.dailyIncome}/${PASSIVE_DAILY_CAP}🪙</div>
+    <div class="settings-section"><div class="section-head">${icon('palette',16)}主题包</div><div class="theme-list">
+      <div class="theme-item active"><div class="theme-preview default-theme">${icon('check',18)}</div><div class="theme-name">默认深海</div></div>
+      <div class="theme-item locked"><div class="theme-preview retro-theme">${icon('lock',18)}</div><div class="theme-name">怀旧复古</div><div class="theme-badge">即将推出</div></div>
+      <div class="theme-item locked"><div class="theme-preview oil-theme">${icon('lock',18)}</div><div class="theme-name">油画风格</div><div class="theme-badge">即将推出</div></div>
+    </div></div>
+    <div class="settings-section"><div class="section-head">${icon('trophy',16)}成就<span class="count">${ach.length}</span></div><div class="achievements-list">
+      ${ach.map(a=>`<div class="achievement-item">${icon('trophy',18)}${a.name}<small>${a.date}</small></div>`).join('')||_empty('trophy','还没有成就，多钓鱼、多繁育就会解锁',' compact')}
+    </div></div>
+    <div class="settings-section"><div class="section-head">${icon('star',16)}统计</div><div class="stats-grid">
+      <div class="stat-tile coin"><div class="k">${icon('coin',14)}金币</div><div class="v">${gs.coins}</div></div>
+      <div class="stat-tile pearl"><div class="k">${icon('pearl',14)}珍珠</div><div class="v">${gs.pearls||0}</div></div>
+      <div class="stat-tile"><div class="k">${icon('fishing',14)}捕捞</div><div class="v">${gs.stats.caught}<small> 次</small></div></div>
+      <div class="stat-tile"><div class="k">${icon('breed',14)}繁育</div><div class="v">${gs.stats.bred}<small> 次</small></div></div>
+      <div class="stat-tile"><div class="k">${icon('wave',14)}放生</div><div class="v">${gs.stats.released}<small> 次</small></div></div>
+      <div class="stat-tile coin"><div class="k">${icon('coin',14)}今日被动收益</div><div class="v">${gs.dailyIncome}<small> / ${PASSIVE_DAILY_CAP}</small></div></div>
     </div></div>`;
   },
   toggleAudio(type){
@@ -616,9 +743,13 @@ const UIManager = {
     if(this.active==='settings') this.refresh('settings');
   },
   updateSoundBtn(){
-    const btn=document.getElementById('hud-sound-btn');
-    if(btn) btn.textContent=AudioManager.enabled?(AudioManager.musicEnabled?'🔊':'🔔'):'🔇';
+    const btn=document.getElementById('hud-sound-btn'); if(!btn) return;
+    const name=AudioManager.enabled?(AudioManager.musicEnabled?'sound-on':'sound-low'):'sound-off';
+    btn.innerHTML=icon(name,20);
+    btn.setAttribute('aria-pressed',String(!!AudioManager.enabled));
   },
+
+  // ── Library ───────────────────────────────────────────────
   _libraryTab: 'all',
   setLibTab(tab){ this._libraryTab=tab; this.refresh('library'); },
   _library(gs){
@@ -630,67 +761,81 @@ const UIManager = {
     const shown=this._libraryTab==='all'?allFish:allFish.filter(x=>x.loc===this._libraryTab);
     const counts={all:allFish.length,tank:gs.tankFish.length,basket:gs.basket.length};
     const tabLabels={all:'全部',tank:'鱼缸',basket:'鱼篮'};
-    const tabsHTML=['all','tank','basket'].map(t=>`<button class="lib-tab${t===this._libraryTab?' active':''}" onclick="UIManager.setLibTab('${t}')">${tabLabels[t]}<span class="lib-count"> ${counts[t]}</span></button>`).join('');
-    let html=`<div class="lib-tabs">${tabsHTML}</div>`;
-    if(!shown.length){html+=`<div class="empty-state">这里没有鱼</div>`;}
-    else {
-      html+=`<div class="lib-list">`;
+    const tabsHTML=['all','tank','basket'].map(t=>`<button class="lib-tab${t===this._libraryTab?' active':''}" onclick="UIManager.setLibTab('${t}')">${tabLabels[t]}<span class="lib-count">${counts[t]}</span></button>`).join('');
+    let html=`<div class="lib-tabs" role="tablist">${tabsHTML}</div>`;
+    if(!shown.length){
+      html+=this._libraryTab==='tank'?_empty('tank','鱼缸空空的，从鱼篮放几条鱼进来吧')
+        :this._libraryTab==='basket'?_empty('basket','鱼篮是空的，去「捕捞」场景钓几条鱼吧')
+        :_empty('library','还没有鱼，去「捕捞」场景钓第一条吧');
+    } else {
+      html+=`<div class="fish-list">`;
       html+=shown.map(({f,loc,idx})=>{
         const stage=getGrowthStage(f.age||0), price=getSellPrice(f);
         const bs=f.birthScale||0.6, gs2=bs+(1-bs)*Math.min((f.age||0)/7200,1), pct=Math.round(gs2*100);
-        const vl=f.colorVariant&&f.colorVariant!=='normal'?`<span class="variant-badge variant-${f.colorVariant}">${COLOR_VARIANT_LABELS[f.colorVariant]||f.colorVariant}</span>`:'';
         const ll=loc==='tank'?`<span class="loc-badge loc-tank">鱼缸</span>`:`<span class="loc-badge loc-basket">鱼篮</span>`;
         let acts='';
         if(loc==='tank'){
-          acts+=`<button class="btn-small btn-secondary" onclick="UIManager.fishAct('fromTank',${f.id},this)">移出</button>`;
+          acts+=`<button class="btn btn-sm" onclick="UIManager.fishAct('fromTank',${f.id},this)">${icon('basket',16)}移到鱼篮</button>`;
         } else {
-          if(f.def.tankable) acts+=`<button class="btn-small" onclick="UIManager.fishAct('toTank',${f.id},this)">入缸</button>`;
-          acts+=`<button class="btn-sell" onclick="UIManager.fishAct('sell',${f.id},this)">卖 ${price}🪙</button>`;
-          acts+=`<button class="btn-small btn-secondary" onclick="UIManager.fishAct('release',${f.id},this)">放生</button>`;
+          if(f.def.tankable) acts+=`<button class="btn btn-sm btn-primary" onclick="UIManager.fishAct('toTank',${f.id},this)">${icon('tank',16)}入缸</button>`;
+          acts+=`<button class="btn btn-sm btn-gold" onclick="UIManager.fishAct('sell',${f.id},this)">卖出</button>`;
+          acts+=`<button class="btn btn-sm" onclick="UIManager.fishAct('release',${f.id},this)">放生</button>`;
         }
-        const lvXp=f.level<5?`<div class="fish-xp-bar"><div class="fish-xp-fill" style="width:${Math.round((f.xp||0)/FISH_XP_THRESHOLDS[f.level-1]*100)}%"></div></div>`:f.level>=5?`<div class="fish-xp-bar fish-xp-maxed"><div class="fish-xp-fill" style="width:100%"></div></div>`:'';
-        const tame=f.tameness||0;
-        const tameLabel=tame>=80?'亲密':tame>=60?'亲昵':tame>=30?'熟悉':'生疏';
-        const tameBar=loc==='tank'?`<div class="fish-tame-bar" title="亲昵度 ${tame}%"><div class="fish-tame-fill" style="width:${tame}%"></div><span class="fish-tame-label">${tameLabel}</span></div>`:'';
-        const detailBtn=`<button class="btn-small btn-detail" onclick="Game.showFishDetail('${loc}',${idx})">详情</button>`;
-        const lvBadge=f.level>=5?`<span class="level-badge level-badge-max">MAX</span>`:f.level>1||loc==='tank'?`<span class="level-badge">Lv.${f.level}</span>`:'';
-        return `<div class="lib-fish-row"><div class="fish-icon" style="box-shadow:0 0 8px ${f.def.glow}">${this._fishThumb(f.type,f.colorVariant||'normal')}</div><div class="fish-info"><div class="fish-name">${f.def.name}${vl}<span class="fish-age-badge ${stage.badgeClass}">${stage.label}</span>${ll}${lvBadge}</div><div class="fish-rarity" style="color:${RARITY_COLORS[f.def.rarity]}">● ${f.def.rarity}</div><div class="fish-sell-price">体型 ${pct}% · 售价 ${price}🪙</div>${loc==='tank'?lvXp:''}${tameBar}</div><div class="fish-actions">${acts}${detailBtn}</div></div>`;
+        let bars='';
+        if(loc==='tank'){
+          const xpPct=f.level>=5?100:Math.round((f.xp||0)/FISH_XP_THRESHOLDS[f.level-1]*100);
+          const tame=f.tameness||0;
+          const tameLabel=tame>=80?'亲密':tame>=60?'亲昵':tame>=30?'熟悉':'生疏';
+          bars=`<div class="mini-bars">
+            <div class="mini-bar"><span class="lbl">${f.level>=5?'MAX':`Lv.${f.level}`}</span><div class="fish-xp-bar${f.level>=5?' fish-xp-maxed':''}"><div class="fish-xp-fill" style="width:${xpPct}%"></div></div><span class="val">${xpPct}%</span></div>
+            <div class="mini-bar" title="亲昵度 ${tame}%"><span class="lbl">${tameLabel}</span><div class="fish-tame-bar"><div class="fish-tame-fill" style="width:${tame}%"></div></div><span class="val">${tame}%</span></div>
+          </div>`;
+        }
+        return `<div class="fish-row r-${f.def.rarity}">
+          <div class="fish-thumb">${this._fishThumb(f.type,f.colorVariant||'normal')}</div>
+          <div class="fish-main">
+            <div class="fish-title"><span class="fish-name">${f.def.name}</span>${this._genderBadge(f.gender)}${_rarityChip(f.def.rarity)}${this._variantBadge(f)}${ll}</div>
+            <div class="fish-meta"><span class="m">${stage.label}</span><span class="m">体型 ${pct}%</span><span class="m price">${icon('coin',14)}${price}</span></div>
+            ${bars}
+          </div>
+          <div class="fish-actions">${acts}<span class="spacer"></span><button class="btn btn-sm btn-ghost btn-icon" onclick="Game.showFishDetail('${loc}',${idx})" aria-label="详情" title="详情">${icon('info',20)}</button></div>
+        </div>`;
       }).join('');
       html+=`</div>`;
       if(gs.basket.length>0){
-        html+=`<div class="lib-bulk"><button class="btn-small" onclick="UIManager.bulkAct('sell',this)">鱼篮全卖</button><button class="btn-small btn-secondary" onclick="UIManager.bulkAct('release',this)">鱼篮全放</button></div>`;
+        html+=`<div class="lib-bulk"><button class="btn btn-sm btn-gold" onclick="UIManager.bulkAct('sell',this)">${icon('coin',16)}鱼篮全卖</button><button class="btn btn-sm" onclick="UIManager.bulkAct('release',this)">${icon('wave',16)}鱼篮全放</button></div>`;
       }
     }
     el.innerHTML=html;
   },
+
+  // ── HUD ───────────────────────────────────────────────────
   _updateStaminaBar(gs){
     const bar=document.getElementById('stamina-fill');
     const txt=document.getElementById('stamina-txt');
     if(!bar||!txt) return;
     const pct=Math.round(gs.stamina??100);
     bar.style.width=pct+'%';
-    bar.style.background=pct>60?'linear-gradient(90deg,#43c9a0,#7de87d)':pct>25?'linear-gradient(90deg,#f5a623,#f7c948)':'linear-gradient(90deg,#e05555,#f08060)';
+    bar.style.background=pct>60?'linear-gradient(90deg,var(--kelp-500),var(--kelp-300))':pct>25?'linear-gradient(90deg,var(--apricot-300),var(--sun-200))':'linear-gradient(90deg,var(--coral-400),var(--apricot-300))';
     const tod=getCurrentTimeOfDay(); const tc=TIME_CONFIG[tod];
-    const drainLabel = tc.staminaDrain>1 ? ` ${tc.icon}×${tc.staminaDrain}` : '';
-    txt.textContent=pct+'%'+drainLabel;
+    txt.textContent=pct+'%'+(tc.staminaDrain>1?` ×${tc.staminaDrain}`:'');
+    txt.title=tc.staminaDrain>1?`${tc.name}：体力消耗 ×${tc.staminaDrain}`:'';
     // Sleep button glows at night or low stamina
     const sleepBtn=document.getElementById('sleep-btn');
     if(sleepBtn){ sleepBtn.classList.toggle('sleep-btn-glow', tod==='night'||pct<=25); }
   },
   updateHUD(){
     const gs=Game.state; if(!gs)return;
-    document.getElementById('hud-fish-count').textContent=gs.tankFish.length;
+    const set=(id,v)=>{ const e=document.getElementById(id); if(e && e.textContent!==String(v)) e.textContent=v; };
+    set('hud-fish-count',gs.tankFish.length);
     const stackTotal=Object.values(gs.stacks||{}).reduce((s,c)=>s+c,0);
-    document.getElementById('hud-basket-count').textContent=gs.basket.length+(stackTotal?`+${stackTotal}`:'');
-    document.getElementById('hud-collection').textContent=`${Object.keys(gs.collection).length}/${Object.keys(FISH_TYPES).length}`;
-    document.getElementById('hud-coins').textContent=gs.coins;
-    const pearlEl=document.getElementById('hud-pearls');
-    if(pearlEl) pearlEl.textContent=gs.pearls||0;
-    // Update feed FAB counts
-    const fcFood=document.getElementById('feed-count-food');
-    const fcShrimp=document.getElementById('feed-count-shrimp');
-    if(fcFood)   fcFood.textContent  = `×${gs.inventory?.fish_food||0}`;
-    if(fcShrimp) fcShrimp.textContent= `×${gs.inventory?.brine_shrimp||0}`;
+    const basketN=gs.basket.length+stackTotal;
+    set('hud-basket-count',basketN>0?(basketN>99?'99+':basketN):'');
+    set('hud-collection',`${Object.keys(gs.collection).length}/${Object.keys(FISH_TYPES).length}`);
+    set('hud-coins',gs.coins);
+    set('hud-pearls',gs.pearls||0);
+    set('feed-count-food',`×${gs.inventory?.fish_food||0}`);
+    set('feed-count-shrimp',`×${gs.inventory?.brine_shrimp||0}`);
     this._updateStaminaBar(gs);
     this._updateEnvStrip();
   },
@@ -704,17 +849,19 @@ const UIManager = {
     const we=document.getElementById('env-weather');
     const te=document.getElementById('env-time');
     const ce=document.getElementById('env-clock');
-    // Icon + label split so .env-label can be hidden on narrow screens
-    if(se) se.innerHTML=`${sc.icon}<span class="env-label"> ${sc.name}</span>`;
-    if(we) we.innerHTML=`${wt.icon}<span class="env-label"> ${wt.name}</span>`;
-    if(te){ te.innerHTML=`${tc.icon}<span class="env-label"> ${tc.name}</span>`; te.style.color=tod==='night'?'#b0aaff':tod==='evening'?'#ffb07a':'#c8e8ff'; }
-    if(ce) ce.textContent=`${hh}:${mm}`;
+    // Icon + label split so .env-label can be hidden on narrow screens. Only rewrite on change.
+    const put=(el,key,html)=>{ if(el && el._k!==key){ el._k=key; el.innerHTML=html; } };
+    put(se,season,`${iconFor(season,16)}<span class="env-label">${sc.name}季</span>`);
+    put(we,weather,`${iconFor(weather,16)}<span class="env-label">${wt.name}</span>`);
+    put(te,tod,`${iconFor(tod,16)}<span class="env-label">${tc.name}</span>`);
+    if(te) te.dataset.tod=tod;
+    if(ce && ce.textContent!==`${hh}:${mm}`) ce.textContent=`${hh}:${mm}`;
     const pop=document.getElementById('env-pop');
     if(pop && !pop.classList.contains('hidden')){
-      pop.innerHTML=`<div class="env-pop-row"><span class="env-pop-ic">${sc.icon}</span><span class="env-pop-k">季节</span><span class="env-pop-v">${sc.name}季</span></div>
-        <div class="env-pop-row"><span class="env-pop-ic">${wt.icon}</span><span class="env-pop-k">天气</span><span class="env-pop-v">${wt.name}</span></div>
-        <div class="env-pop-row"><span class="env-pop-ic">${tc.icon}</span><span class="env-pop-k">时段</span><span class="env-pop-v">${tc.name} · ${hh}:${mm}</span></div>
-        ${tc.staminaDrain>1?`<div class="env-pop-note">此时段捕捞体力消耗 ×${tc.staminaDrain}</div>`:''}`;
+      pop.innerHTML=`<div class="env-pop-row"><span class="env-pop-ic">${iconFor(season,18)}</span><span class="env-pop-k">季节</span><span class="env-pop-v">${sc.name}季</span></div>
+        <div class="env-pop-row"><span class="env-pop-ic">${iconFor(weather,18)}</span><span class="env-pop-k">天气</span><span class="env-pop-v">${wt.name}</span></div>
+        <div class="env-pop-row"><span class="env-pop-ic">${iconFor(tod,18)}</span><span class="env-pop-k">时段</span><span class="env-pop-v">${tc.name} · ${hh}:${mm}</span></div>
+        ${tc.staminaDrain>1?`<div class="env-pop-note">${icon('stamina',14)}此时段捕捞体力消耗 ×${tc.staminaDrain}</div>`:''}`;
     }
   },
 
@@ -733,19 +880,20 @@ const UIManager = {
       const pct=next?Math.round((gs.score-lv.minScore)/(next.minScore-lv.minScore)*100):100;
       xpFill.style.width=pct+'%';
     }
-    if(nextEl) nextEl.textContent=next?`下一等级：${next.name} (${next.minScore})`:lv.name==='?'?'满级':'已满级';
+    if(nextEl) nextEl.textContent=next?`下一等级：${next.name}（${next.minScore}）`:'已满级';
   },
 
   _refreshZoneView(gs){
     const map=document.getElementById('zone-water-map'); if(!map)return;
+    // Per-zone water colours (ART_DIRECTION §5); icons from the shared set.
     const ZONE_THEMES={
-      river:   {bg:'linear-gradient(150deg,#1e7a34 0%,#0e3a18 60%,#061408 100%)',border:'#3de87a',glow:'rgba(61,232,122,0.5)',icon:'🌿', br:'44% 56% 52% 48% / 50% 44% 56% 50%'},
-      coastal: {bg:'linear-gradient(150deg,#1e6e8a 0%,#0d3e60 60%,#041828 100%)',border:'#4ac8f0',glow:'rgba(74,200,240,0.5)',icon:'🏖️', br:'48% 52% 46% 54% / 42% 58% 42% 58%'},
-      ocean:   {bg:'linear-gradient(150deg,#0e2460 0%,#040e30 60%,#010510 100%)',border:'#3a9ce0',glow:'rgba(58,156,224,0.6)',icon:'🌊', br:'40% 60% 55% 45% / 52% 48% 52% 48%'},
-      polar:   {bg:'linear-gradient(150deg,#1e3e68 0%,#0e2040 60%,#060c1e 100%)',border:'#a0d8f8',glow:'rgba(160,216,248,0.45)',icon:'🧊', br:'52% 48% 50% 50% / 46% 54% 46% 54%'},
-      mangrove:{bg:'linear-gradient(150deg,#0e3018 0%,#061808 60%,#020804 100%)',border:'#38d068',glow:'rgba(56,208,104,0.35)',icon:'🌴', br:'46% 54% 48% 52% / 54% 46% 54% 46%'},
-      tropical:{bg:'linear-gradient(150deg,#0e3840 0%,#041e28 60%,#021018 100%)',border:'#22d4b0',glow:'rgba(34,212,176,0.5)',icon:'🐠', br:'50% 50% 54% 46% / 48% 52% 48% 52%'},
-      deep:    {bg:'linear-gradient(150deg,#180a38 0%,#0a0420 60%,#04020e 100%)',border:'#b060e8',glow:'rgba(176,96,232,0.45)',icon:'🔦', br:'48% 52% 46% 54% / 50% 50% 52% 48%'},
+      river:   {bg:'linear-gradient(150deg,#2f7a52 0%,#1a4a34 60%,#0b2236 100%)',border:'#86c07a',glow:'rgba(134,192,122,0.45)', br:'44% 56% 52% 48% / 50% 44% 56% 50%'},
+      coastal: {bg:'linear-gradient(150deg,#2f7f9a 0%,#1d4e6e 60%,#0b2236 100%)',border:'#a8e0e3',glow:'rgba(168,224,227,0.45)', br:'48% 52% 46% 54% / 42% 58% 42% 58%'},
+      ocean:   {bg:'linear-gradient(150deg,#1d4e6e 0%,#12344f 60%,#071624 100%)',border:'#5fb3c4',glow:'rgba(95,179,196,0.5)',   br:'40% 60% 55% 45% / 52% 48% 52% 48%'},
+      polar:   {bg:'linear-gradient(150deg,#5d8fae 0%,#2c5a7a 60%,#12344f 100%)',border:'#eaf6f7',glow:'rgba(234,246,247,0.4)',  br:'52% 48% 50% 50% / 46% 54% 46% 54%'},
+      mangrove:{bg:'linear-gradient(150deg,#55703a 0%,#2f4a2a 60%,#122418 100%)',border:'#c9b38a',glow:'rgba(201,179,138,0.35)', br:'46% 54% 48% 52% / 54% 46% 54% 46%'},
+      tropical:{bg:'linear-gradient(150deg,#2a8a86 0%,#165a62 60%,#0b2236 100%)',border:'#ff8a6b',glow:'rgba(255,138,107,0.4)',  br:'50% 50% 54% 46% / 48% 52% 48% 52%'},
+      deep:    {bg:'linear-gradient(150deg,#14213e 0%,#0a1328 60%,#040a14 100%)',border:'#d78bff',glow:'rgba(215,139,255,0.4)',  br:'48% 52% 46% 54% / 50% 50% 52% 48%'},
     };
     const bgSrc=ASSETS.backgrounds.zone_map_bg;
     map.style.backgroundImage=imgReady(bgSrc)?`url(${bgSrc})`:'none';
@@ -758,15 +906,15 @@ const UIManager = {
       const isCurrent=unlocked&&z.id===gs.currentZone;
       const onclick=unlocked?`onclick="Game.goToZone('${z.id}')"`
         :!comingSoon?`onclick="Game.notify('需要 ${z.unlockScore} 探索分解锁','warning')"`:'' ;
-      const borderCol=(comingSoon||!unlocked)?'rgba(70,70,70,0.2)':th.border;
-      const glowVal=unlocked&&!comingSoon?`0 0 12px ${th.glow},0 0 24px ${th.glow}`:'none';
+      const borderCol=(comingSoon||!unlocked)?'rgba(168,224,227,0.18)':th.border;
+      const glowVal=unlocked&&!comingSoon?`0 0 0 1px rgba(7,22,36,0.4),0 0 18px ${th.glow}`:'none';
       const fishTags=unlocked&&z.fishPool.length
         ?z.fishPool.slice(0,4).map(id=>FISH_TYPES[id]).filter(Boolean)
-          .map(d=>`<span class="zbfish" style="color:${RARITY_COLORS[d.rarity]}" title="${d.name}">●</span>`).join(''):'';
+          .map(d=>`<span class="zbfish r-${d.rarity}" title="${d.name}"></span>`).join(''):'';
       return `<div class="zone-blob${isCurrent?' zone-blob-current':''}${!unlocked?' zone-blob-locked':''}" style="left:${pos.x}%;top:${pos.y}%;width:${pos.w}%;height:${pos.h}%;background:${th.bg};border-color:${borderCol};box-shadow:${glowVal};border-radius:${th.br}" ${onclick}>
-        <div class="zone-blob-icon">${th.icon}</div>
+        <div class="zone-blob-icon">${iconFor(z.id,20)}</div>
         <div class="zone-blob-name">${z.name}</div>
-        <div class="zone-blob-sub">${comingSoon?'即将开放':!unlocked?`🔒 ${z.unlockScore}`:z.sub}</div>
+        <div class="zone-blob-sub">${comingSoon?'即将开放':!unlocked?`${icon('lock',12)}${z.unlockScore}`:z.sub}</div>
         ${fishTags?`<div class="zone-blob-fish">${fishTags}</div>`:''}
       </div>`;
     }).join('');
@@ -774,11 +922,12 @@ const UIManager = {
     const curPos=ZONE_MAP_POS[gs.currentZone];
     // Anchor stays at the zone centre (Game.goToZone animates centre→centre); margin-left (a % of the
     // map width) shifts the icon to the zone's right edge so it never covers the zone name.
-    if(curPos) html+=`<div id="zone-boat-global" style="left:${curPos.x+curPos.w/2}%;top:${curPos.y+curPos.h/2}%;margin-left:${curPos.w/2}%">⛵</div>`;
+    if(curPos) html+=`<div id="zone-boat-global" style="left:${curPos.x+curPos.w/2}%;top:${curPos.y+curPos.h/2}%;margin-left:${curPos.w/2}%">${icon('boat',28)}</div>`;
     map.innerHTML=html;
   },
 
   // ── Shop scene ────────────────────────────────────────────
+  _shopIcon(item){ return iconFor(item.id,26) || `<span aria-hidden="true">${item.icon}</span>`; },
   _renderShop(gs){
     const shelves=document.getElementById('shop-shelves'); if(!shelves)return;
     const row1=SHOP_ITEMS.slice(0,3), row2=SHOP_ITEMS.slice(3);
@@ -786,32 +935,33 @@ const UIManager = {
       const owned=gs.inventory[item.id]||0, full=owned>=item.maxOwn;
       const canAfford=gs.coins>=item.price;
       return `<div class="shelf-item${full?' shelf-full':''}">
-        <div class="shelf-item-icon">${item.icon}</div>
+        <div class="shelf-item-icon">${this._shopIcon(item)}</div>
         <div class="shelf-item-name">${item.name}${owned?`<span class="owned-tag">×${owned}</span>`:''}</div>
-        <div class="shelf-item-price">${item.price}🪙</div>
+        <div class="shelf-item-price">${_coin(item.price,16)}</div>
         <div class="shelf-item-desc">${item.desc}</div>
-        <button class="btn-small${full||!canAfford?' disabled':''}" ${full||!canAfford?'disabled':''}
-          onclick="Game.buyShopItem('${item.id}')">${full?'已满':canAfford?'购买':'不足'}</button>
+        <button class="btn btn-sm ${full||!canAfford?'disabled':'btn-primary'}" ${full||!canAfford?'disabled':''}
+          onclick="Game.buyShopItem('${item.id}')">${full?'已满':canAfford?'购买':'金币不足'}</button>
       </div>`;
     };
     const pearlItemHTML=item=>{
       const owned=gs.inventory[item.id]||0, full=item.maxOwn===0||(item.maxOwn>0&&owned>=item.maxOwn);
       const canAfford=(gs.pearls||0)>=item.price;
       const comingSoon=item.maxOwn===0;
+      const off=full||!canAfford||comingSoon;
       return `<div class="shelf-item shelf-item-pearl${full?' shelf-full':''}${comingSoon?' shelf-coming':''}">
-        <div class="shelf-item-icon">${item.icon}</div>
+        <div class="shelf-item-icon">${this._shopIcon(item)}</div>
         <div class="shelf-item-name">${item.name}${owned&&!comingSoon?`<span class="owned-tag">×${owned}</span>`:''}</div>
-        <div class="shelf-item-price" style="color:#ffd43b">${item.price}🐚</div>
+        <div class="shelf-item-price">${_pearl(item.price,16)}</div>
         <div class="shelf-item-desc">${item.desc}</div>
-        <button class="btn-small${full||!canAfford||comingSoon?' disabled':''}" ${full||!canAfford||comingSoon?'disabled':''}
-          onclick="Game.buyShopItemPearl('${item.id}')">${comingSoon?'敬请期待':full?'已购':canAfford?'购买':'不足'}</button>
+        <button class="btn btn-sm ${off?'disabled':'btn-primary'}" ${off?'disabled':''}
+          onclick="Game.buyShopItemPearl('${item.id}')">${comingSoon?'敬请期待':full?'已购':canAfford?'购买':'珍珠不足'}</button>
       </div>`;
     };
     const top=shelves.scrollTop;
     shelves.innerHTML=`
       <div class="shelf-row">${row1.map(itemHTML).join('')}<div class="shelf-plank"></div></div>
       <div class="shelf-row">${row2.map(itemHTML).join('')}<div class="shelf-plank"></div></div>
-      <div class="pearl-shelf-divider"><span>🐚 珍珠商品</span></div>
+      <div class="divider-label">${icon('pearl',14)}珍珠商品</div>
       <div class="shelf-row shelf-row-pearl">${SHOP_ITEMS_PEARL.map(pearlItemHTML).join('')}<div class="shelf-plank shelf-plank-pearl"></div></div>`;
     shelves.scrollTop=top;
     requestAnimationFrame(()=>this._updScrollCue(shelves));
@@ -832,9 +982,8 @@ const UIManager = {
     if(marketBoard){
       marketBoard.innerHTML=Object.entries(MARKET_CATS).map(([key,cat])=>{
         const f=getMarketCatFactor(key);
-        const arrow=f>1.2?'🔺':f<0.85?'🔻':'➡️';
-        const col=f>1.2?'#ff8787':f<0.85?'#74c0fc':'#adb5bd';
-        return `<div class="market-row"><span>${cat.icon} ${cat.name}</span><span style="color:${col};font-weight:700">${arrow} ×${f.toFixed(2)}</span></div>`;
+        const tr=f>1.2?'up':f<0.85?'down':'flat';
+        return `<div class="market-row"><span class="cat-ic">${iconFor(key,18)}</span><span>${cat.name}</span><span class="trend trend-${tr}">${icon(tr,14)}×${f.toFixed(2)}</span></div>`;
       }).join('');
     }
     const stock=_getDailyAquaStock(gs);
@@ -846,18 +995,18 @@ const UIManager = {
       const vlab=COLOR_VARIANT_LABELS[item.colorVariant]||'普通';
       const isNormal=item.colorVariant==='normal';
       const canAfford=gs.coins>=price;
-      return `<div class="fish-bag-card">
+      return `<div class="fish-bag-card r-${def.rarity}">
         <div class="fish-bag">
           <div class="fish-bag-tie"></div>
           <canvas id="aqua-fish-${def.id}" class="fish-bag-canvas" width="108" height="82"></canvas>
-          ${!isNormal?`<div class="bag-variant variant-${item.colorVariant}">${vlab}</div>`:''}
+          ${!isNormal?`<div class="bag-variant variant-badge variant-${item.colorVariant}">${vlab}</div>`:''}
         </div>
         <div class="fish-bag-info">
           <div class="fish-bag-name">${def.name}</div>
-          <div class="fish-bag-rarity" style="color:${RARITY_COLORS[def.rarity]}">● ${def.rarity}</div>
-          <div class="fish-bag-price">${price}🪙</div>
-          <button class="btn-small${canAfford?'':' disabled'}" ${canAfford?'':'disabled'}
-            onclick="Game.buyFish(${def.id})">${canAfford?'购买':'不足'}</button>
+          ${_rarityChip(def.rarity)}
+          ${_coin(price,16)}
+          <button class="btn btn-sm ${canAfford?'btn-primary':'disabled'}" ${canAfford?'':'disabled'}
+            onclick="Game.buyFish(${def.id})">${canAfford?'购买':'金币不足'}</button>
         </div>
       </div>`;
     }).join('');
@@ -866,22 +1015,22 @@ const UIManager = {
       const def=FISH_TYPES[item.fishTypeId]; if(!def)return'';
       const vlab=COLOR_VARIANT_LABELS[item.colorVariant]||item.colorVariant;
       const canAfford=(gs.pearls||0)>=item.pricePearl;
-      return `<div class="fish-bag-card fish-bag-pearl-card">
-        <div class="fish-bag" style="border-color:rgba(255,212,59,0.5);background:rgba(30,20,5,0.8)">
-          <div class="fish-bag-tie" style="background:#ffd43b"></div>
+      return `<div class="fish-bag-card fish-bag-pearl-card r-${def.rarity}">
+        <div class="fish-bag">
+          <div class="fish-bag-tie"></div>
           <canvas id="aqua-fish-p${def.id}" class="fish-bag-canvas" width="108" height="82"></canvas>
-          <div class="bag-variant variant-${item.colorVariant}">${vlab}</div>
+          <div class="bag-variant variant-badge variant-${item.colorVariant}">${vlab}</div>
         </div>
         <div class="fish-bag-info">
           <div class="fish-bag-name">${def.name}</div>
-          <div class="fish-bag-rarity" style="color:${RARITY_COLORS[def.rarity]}">● ${def.rarity}</div>
-          <div class="fish-bag-price" style="color:#ffd43b">${item.pricePearl}🐚</div>
-          <button class="btn-small${canAfford?'':' disabled'}" ${canAfford?'':'disabled'}
-            onclick="Game.buyPearlFish(${def.id},'${item.colorVariant}')">${canAfford?'购买':'不足'}</button>
+          ${_rarityChip(def.rarity)}
+          ${_pearl(item.pricePearl,16)}
+          <button class="btn btn-sm ${canAfford?'btn-primary':'disabled'}" ${canAfford?'':'disabled'}
+            onclick="Game.buyPearlFish(${def.id},'${item.colorVariant}')">${canAfford?'购买':'珍珠不足'}</button>
         </div>
       </div>`;
     }).join('');
-    if(pearlSection) floor.innerHTML+=`<div class="aqua-pearl-divider"><span>🐚 珍珠专属</span></div>${pearlSection}`;
+    if(pearlSection) floor.innerHTML+=`<div class="divider-label" style="grid-column:1/-1">${icon('pearl',14)}珍珠专属</div>${pearlSection}`;
     this._startAquaPreview(gs);
     this._updateTimers();
     requestAnimationFrame(()=>this._updScrollCue(floor));
@@ -911,7 +1060,7 @@ const UIManager = {
         const ctx=canvas.getContext('2d'), W=canvas.width, H=canvas.height;
         ctx.clearRect(0,0,W,H);
         const bg=ctx.createRadialGradient(W/2,H*0.4,0,W/2,H/2,W*0.6);
-        bg.addColorStop(0,'rgba(12,30,60,0.94)'); bg.addColorStop(1,'rgba(4,8,24,0.98)');
+        bg.addColorStop(0,'rgba(18,52,79,0.9)'); bg.addColorStop(1,'rgba(7,22,36,0.95)');
         ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
         // bubble drift
         f.glowPulse+=dt*1.8; f.wobblePhase+=dt*3.5; f.wobble=Math.sin(f.wobblePhase)*0.07;
@@ -960,13 +1109,7 @@ const UIManager = {
       speech.textContent=claimed===3?'今天的赏金都领完了，明天再来！':
         complete?`已有${complete}个任务完成，快来领奖！`:'今日悬赏已贴出，手脚快点！';
     }
-    // Refresh countdown
-    const timerEl=document.getElementById('bounty-refresh-timer');
-    if(timerEl&&gs.bounties?.refreshAt){
-      const rem=Math.max(0,gs.bounties.refreshAt-Date.now());
-      const h=Math.floor(rem/3600000),m=Math.floor((rem%3600000)/60000),s=Math.floor((rem%60000)/1000);
-      timerEl.textContent=`${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
-    }
+    this._updateTimers();
     const fb=_getFlashBounty(gs);
     const fbHtml=(()=>{
       if(!fb||fb.status==='claimed') return '';
@@ -976,9 +1119,15 @@ const UIManager = {
       const prog=fb.progress||0, pct=Math.min(100,Math.round(prog/fb.count*100));
       const isDone=fb.status==='complete';
       const flashAction=isDone
-        ?`<button class="btn-small poster-claim-btn" onclick="Game.claimFlashBounty()">领取奖励</button>`
-        :`<div class="poster-accepted-tag">进行中</div>`;
-      return `<div class="flash-bounty-card${isDone?' flash-done':''}"><div class="flash-header"><span>⚡ 紧急委托</span><span class="flash-timer">${hh}h${String(mm).padStart(2,'0')}m 后刷新</span></div><div class="flash-body"><div class="flash-fish">${this._fishThumb(def.id)}</div><div class="flash-info"><div class="flash-name">${def.name} ×${fb.count}</div><div class="flash-reward">+${fb.reward}🪙 +${fb.pearls}🐚</div><div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div><div style="font-size:10px;color:var(--text-dim)">${prog}/${fb.count}</div></div><div class="flash-action">${flashAction}</div></div></div>`;
+        ?`<button class="btn btn-sm btn-primary" onclick="Game.claimFlashBounty()">${icon('gift',16)}领取奖励</button>`
+        :`<span class="tag">进行中</span>`;
+      return `<div class="flash-bounty-card${isDone?' flash-done':''}">
+        <div class="flash-header"><span>${icon('stamina',18)}紧急委托</span><span class="flash-timer">${hh}h${String(mm).padStart(2,'0')}m 后刷新</span></div>
+        <div class="flash-body"><div class="flash-fish">${this._fishThumb(def.id)}</div>
+          <div class="flash-info"><div class="flash-name">${def.name} ×${fb.count}</div>
+            <div class="flash-reward">${_coin('+'+fb.reward,14)}${_pearl('+'+fb.pearls,14)}</div>
+            <div class="flash-prog"><div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>${prog}/${fb.count}</div></div>
+          <div class="flash-action">${flashAction}</div></div></div>`;
     })();
     const postersHtml=orders.map((order,i)=>{
       const def=FISH_TYPES[order.fishTypeId];
@@ -989,23 +1138,23 @@ const UIManager = {
       const isHard=def.rarity==='rare'||def.rarity==='legendary';
       let actionHTML;
       if(isClaimed) actionHTML='<div class="poster-claimed-stamp">已领取</div>';
-      else if(isComplete) actionHTML=`<button class="btn-small poster-claim-btn" onclick="Game.claimBounty(${i})">领取赏金</button>`;
-      else if(isAccepted) actionHTML=`<div class="poster-accepted-tag">执行中</div><button class="btn-tiny poster-cancel-btn" onclick="Game.cancelBounty(${i})">取消</button>`;
-      else actionHTML=`<button class="btn-small poster-accept-btn" onclick="Game.acceptBounty(${i})">接取任务</button>`;
+      else if(isComplete) actionHTML=`<button class="btn btn-sm btn-primary" onclick="Game.claimBounty(${i})">${icon('gift',16)}领取赏金</button>`;
+      else if(isAccepted) actionHTML=`<span class="poster-accepted-tag">${icon('check',14)}执行中</span><button class="btn btn-sm btn-danger" onclick="Game.cancelBounty(${i})">取消</button>`;
+      else actionHTML=`<button class="btn btn-sm btn-primary" onclick="Game.acceptBounty(${i})">接取任务</button>`;
       return `<div class="wanted-poster${isClaimed?' poster-claimed':isComplete?' poster-complete':isAccepted?' poster-accepted':''}">
         <div class="poster-stamp-area">
-          <div class="poster-title">悬 赏 令</div>
+          <div class="poster-title">悬赏令</div>
           <div class="poster-wanted">WANTED</div>
         </div>
         <div class="poster-portrait">${this._fishPortrait(def.id)}</div>
         <div class="poster-fish-name">${def.name}</div>
-        <div class="poster-qty">×${total} 条</div>
-        <div class="poster-reward">赏金 ${order.reward}🪙${isHard?' +1🐚':''}</div>
+        <div class="poster-qty">需要 ${total} 条 · ${UI_RARITY_LABEL[def.rarity]||''}</div>
+        <div class="poster-reward">${icon('coin',16)}${order.reward}${isHard?`<span class="pearl-i">${icon('pearl',16)}</span>1`:''}</div>
         <div class="poster-prog">
           <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
           <span class="poster-prog-txt">${prog}/${total}</span>
         </div>
-        ${actionHTML}
+        <div class="poster-actions">${actionHTML}</div>
       </div>`;
     }).join('');
     board.innerHTML=fbHtml+`<div class="bounty-posters-row">${postersHtml}</div>`;
@@ -1024,7 +1173,7 @@ const UIManager = {
     if(bt&&Game.state?.bounties?.refreshAt){
       const rem2=Math.max(0,Game.state.bounties.refreshAt-Date.now());
       const bh=Math.floor(rem2/3600000),bm=Math.floor((rem2%3600000)/60000),bs=Math.floor((rem2%60000)/1000);
-      bt.textContent=`${bh}:${String(bm).padStart(2,'0')}:${String(bs).padStart(2,'0')}`;
+      bt.textContent=`${String(bh).padStart(2,'0')}:${String(bm).padStart(2,'0')}:${String(bs).padStart(2,'0')}`;
     }
   },
 };
