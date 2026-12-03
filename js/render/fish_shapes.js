@@ -545,7 +545,7 @@ function _shapeSeahorse(ctx, def, w, h, fish) {
   _noglow(ctx); _eye(ctx, bw*0.18, -bh*0.76+wy, h*0.055, def.eye);
 }
 
-const FISH_SHAPES = {
+const FISH_SHAPES_V1 = {
   round: _shapeRound, oval: _shapeOval, flat: _shapeFlat,
   tall: _shapeTall, disc: _shapeDisc, betta: _shapeBetta,
   butterfly: _shapeButterfly, koi: _shapeKoi, eel: _shapeEel, torpedo: _shapeTorpedo,
@@ -611,7 +611,25 @@ function breedColorVariant(fishA, fishB, resultTypeId) {
   return def?assignColorVariant(def.rarity):'normal';
 }
 
+/* Fish 2.0: every FISH_SHAPES entry now renders the procedural Fish 2.0 model (colour variant baked in),
+   so existing callers (thumbs, portraits, bubbles) upgrade without changes. v1 shapes stay in FISH_SHAPES_V1
+   as a fallback when fish2.js/species2.js are not loaded. */
+function _f2Shape(ctx, def, w, h, fish) {
+  if (typeof _drawFish2Static === 'function' && typeof Fish2 !== 'undefined' && typeof Fish2Genes !== 'undefined') return _drawFish2Static(ctx, def, fish || {});
+  return (FISH_SHAPES_V1[def.shape] || _shapeOval)(ctx, def, w, h, fish);
+}
+const FISH_SHAPES = {};
+for (const k of Object.keys(FISH_SHAPES_V1)) FISH_SHAPES[k] = _f2Shape;
+
+// Variant overlay is baked into Fish 2.0 textures; it is only still drawn over v1 shapes / image assets.
 function drawColorVariantOverlay(ctx, fish, w, h) {
+  if (typeof Fish2 !== 'undefined' && typeof Fish2Genes !== 'undefined' && typeof imgReady === 'function') {
+    const id = fish.type ?? fish.def?.id;
+    if (!imgReady(ASSETS.fish[`fish_${id}`])) return;
+  }
+  _drawColorVariantOverlayV1(ctx, fish, w, h);
+}
+function _drawColorVariantOverlayV1(ctx, fish, w, h) {
   const v = fish.colorVariant;
   if (!v || v==='normal') return;
   // Per-shape body ellipse [rx, ry, x-center-offset]

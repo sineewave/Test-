@@ -3,83 +3,106 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Fish 2.0 渲染原型</title>
+<title>Fish 2.0 图鉴 QA</title>
 <style>
-  html,body{margin:0;height:100%;background:#06182a;overflow:hidden;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+  html,body{margin:0;height:100%;background:#071624;overflow:hidden;font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif}
   canvas{display:block;width:100vw;height:100vh}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<script src="../js/core/data.js"></script>
+<script src="../js/core/genes.js"></script>
+<script src="../js/render/fish_shapes.js"></script>
 <script src="../js/render/fish2.js"></script>
+<script src="../js/render/species2.js"></script>
+<script src="../js/core/fish.js"></script>
+<script src="../js/render/fish_draw.js"></script>
 <script>
 'use strict';
+// Visual QA sheet: all 30 species (drawn through the real drawFish path) + one species across every gene variant.
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
-let W = 0, H = 0, DPR = 1;
-function resize() { DPR = Math.min(2.5, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; }
+const Q = new URLSearchParams(location.search);
+const GENE_SPECIES = +(Q.get('gene') || 2);
+let W = 0, H = 0, DPR = 1, bgCache = null;
+
+const ORDER = [1, 15, 2, 3, 13, 14, 25, 4, 5, 6, 7, 16, 17, 23, 26, 28, 29, 8, 9, 10, 11, 18, 19, 21, 22, 24, 27, 30, 12, 20];
+const RARITY_COL = { common: '#b7c5cc', uncommon: '#5fd0a0', rare: '#6fb2ff', legendary: '#ffcf5a' };
+const plainGenes = () => ({ color: ['o', 'o'], pattern: ['N', 'N'], fin: ['n', 'n'], glow: ['0', '0'] });
+function mk(type, id, genes, variant) {
+  const f = new Fish(type); f.id = id; f.genes = genes || plainGenes(); f.colorVariant = variant || genesToVariant(f.genes);
+  f.birthScale = 1; f.age = 99999; f.facing = f.targetFacing = 1; f.flipT = 1; f.vx = f.def.speed * 0.4;
+  return f;
+}
+const ONLY = Q.get('only') ? Q.get('only').split(',').map(Number) : null;
+const species = (ONLY || ORDER).map((t, i) => ({ f: mk(t, 100 + i), label: FISH_TYPES[t].name, col: RARITY_COL[FISH_TYPES[t].rarity] }));
+
+// Gene row: every colorVariant + every fin allele + a few colour alleles for one species.
+const geneCells = [];
+for (const v of Object.keys(COLOR_VARIANT_LABELS)) {
+  const g = (typeof genesForVariant === 'function' && genesForVariant(v, 'rare')) || plainGenes();
+  if (v !== 'skeleton' && v !== 'sparkle') { g.fin = ['n', 'n']; g.color = ['o', 'o']; }
+  if (v === 'sparkle') { g.fin = ['n', 'n']; g.color = ['b', 'b']; }
+  if (v === 'normal') Object.assign(g, plainGenes());
+  geneCells.push({ f: mk(GENE_SPECIES, 500, g, v), label: COLOR_VARIANT_LABELS[v] });
+}
+for (const a of ['l', 'f', 'x', 's']) { const g = plainGenes(); g.fin = [a, a]; geneCells.push({ f: mk(GENE_SPECIES, 500, g), label: '鳍·' + GENE_DEFS.fin.alleles[a].label }); }
+for (const a of ['r', 'g', 'b', 'p']) { const g = plainGenes(); g.color = [a, a]; geneCells.push({ f: mk(GENE_SPECIES, 500, g), label: '色·' + GENE_DEFS.color.alleles[a].label }); }
+const sibs = [1, 2, 3].map(k => ({ f: mk(GENE_SPECIES, 600 + k), label: '同胞 #' + k }));
+geneCells.push(...sibs);
+const turner = { f: mk(GENE_SPECIES, 700), label: '转身 (C 形弯)' }; geneCells.push(turner);
+
+function resize() { DPR = Math.min(2.5, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; bgCache = null; }
 addEventListener('resize', resize); resize();
 
-// Twelve phenotypes = what different gene combinations will look like.
-const SPECS = [
-  { name: '野生型 · 素色',        p: { base: { h: 28, s: 85, l: 56 }, tail: 'round', body: 'round', length: 100, depth: 0.56 } },
-  { name: '竖条 · 虎皮',          p: { base: { h: 38, s: 90, l: 58 }, second: { h: 20, s: 30, l: 12 }, pattern: { type: 'vbars', scale: 1, seed: 4 }, tail: 'fork', length: 100, depth: 0.5 } },
-  { name: '横纹 · 霓虹',          p: { base: { h: 205, s: 70, l: 40 }, second: { h: 185, s: 95, l: 62 }, pattern: { type: 'hstripe', scale: 0.7, seed: 9 }, body: 'slender', tail: 'fork', length: 110, depth: 0.32 } },
-  { name: '斑点 · 豹纹',          p: { base: { h: 48, s: 70, l: 70 }, second: { h: 20, s: 60, l: 18 }, pattern: { type: 'spots', scale: 0.9, seed: 12 }, tail: 'fan', length: 105, depth: 0.46 } },
-  { name: '花斑 · 三色锦',        p: { base: { h: 0, s: 5, l: 94 }, second: { h: 12, s: 90, l: 50 }, pattern: { type: 'calico', scale: 1.1, seed: 21 }, body: 'slender', tail: 'fork', length: 130, depth: 0.36 } },
-  { name: '渐变 · 嫩绿→天蓝',     p: { base: { h: 95, s: 75, l: 55 }, second: { h: 200, s: 85, l: 58 }, pattern: { type: 'gradient', seed: 3 }, tail: 'lyre', length: 105, depth: 0.42 } },
-  { name: '大理石 · 蓝紫',        p: { base: { h: 220, s: 60, l: 45 }, second: { h: 280, s: 70, l: 70 }, pattern: { type: 'marble', scale: 1, seed: 7 }, body: 'deep', tail: 'round', length: 95, depth: 0.7 } },
-  { name: '网纹 · 金属鳞',        p: { base: { h: 45, s: 70, l: 52 }, second: { h: 30, s: 70, l: 30 }, pattern: { type: 'reticulate', scale: 1, seed: 5 }, special: { metallic: true }, body: 'slender', tail: 'fork', length: 140, depth: 0.3 } },
-  { name: '飘鳍 · 斗鱼型',        p: { base: { h: 330, s: 75, l: 45 }, second: { h: 280, s: 80, l: 55 }, pattern: { type: 'gradient', seed: 2 }, tail: 'veil', finLen: 1.6, dorsal: 1.4, anal: 1.5, body: 'slender', length: 85, depth: 0.36 } },
-  { name: '白化（隐性 w/w）',     p: { base: { h: 28, s: 85, l: 56 }, special: { albino: true }, tail: 'fan', body: 'round', length: 100, depth: 0.55 } },
-  { name: '荧光（隐性 G/G）',     p: { base: { h: 190, s: 70, l: 35 }, second: { h: 170, s: 100, l: 65 }, pattern: { type: 'hstripe', scale: 0.6, seed: 31 }, special: { glow: true, glowHue: 175 }, tail: 'fork', length: 105, depth: 0.4 } },
-  { name: '幽灵（半透明）',       p: { base: { h: 200, s: 25, l: 85 }, second: { h: 200, s: 40, l: 70 }, pattern: { type: 'spots', scale: 0.6, seed: 40 }, special: { ghost: true, glow: true, glowHue: 200 }, tail: 'veil', finLen: 1.3, length: 100, depth: 0.42 } },
-];
-const models = SPECS.map(s => Fish2.build(s.p));
-
-// A free-swimming school that turns around at the edges (shows the body bending in motion).
-const swimmers = Array.from({ length: 5 }, (_, i) => ({ m: models[[1, 4, 7, 8, 5][i]], x: Math.random() * W, y: 0, vx: (i % 2 ? -1 : 1) * (40 + i * 8), facing: i % 2 ? -1 : 1, turn: 0, ph: i * 1.3 }));
-
-function bg(t) {
-  const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, '#0e4a6e'); g.addColorStop(0.55, '#0a2f4c'); g.addColorStop(1, '#061a2c');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  ctx.save(); ctx.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 5; i++) {
-    const x = W * (0.12 + i * 0.2) + Math.sin(t * 0.3 + i) * 30;
-    const gr = ctx.createLinearGradient(x, 0, x + 80, H);
-    gr.addColorStop(0, 'rgba(160,220,255,0.10)'); gr.addColorStop(1, 'rgba(160,220,255,0)');
-    ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(x - 30, 0); ctx.lineTo(x + 40, 0); ctx.lineTo(x + 200, H); ctx.lineTo(x + 40, H); ctx.fill();
+function drawBg() {
+  if (!bgCache) {
+    bgCache = document.createElement('canvas'); bgCache.width = cv.width; bgCache.height = cv.height;
+    const g = bgCache.getContext('2d'); g.scale(DPR, DPR);
+    const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#12344f'); gr.addColorStop(0.6, '#0b2236'); gr.addColorStop(1, '#071624');
+    g.fillStyle = gr; g.fillRect(0, 0, W, H);
   }
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(bgCache, 0, 0); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+function cell(x, y, w, h, item, t, dt) {
+  ctx.fillStyle = 'rgba(29,78,110,0.28)'; ctx.strokeStyle = 'rgba(168,224,227,0.12)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.roundRect(x + 4, y + 4, w - 8, h - 8, 14); ctx.fill(); ctx.stroke();
+  const f = item.f, d = f.def, sc = Math.min((w - 24) * 0.66 / d.size.w, (h - 34) * 0.7 / Math.max(d.size.h, d.size.w * 0.45));
+  ctx.save(); ctx.translate(x + w / 2, y + (h - 18) / 2 + 4); ctx.scale(sc, sc);
+  f.x = 0; f.y = 0;
+  if (frozen != null) { f._f2sw = 0.75; f._f2fk = 1; f._f2ph = t * 5 + f.id * 0.7; f._f2t = t; }
+  if (f.def.speed && Math.abs(f.vx) > 0) _drawGlowHalo(ctx, f, t);
+  drawFish(ctx, f, dt);
   ctx.restore();
+  ctx.fillStyle = item.col || '#eaf6f7'; ctx.font = '600 13px "PingFang SC","Microsoft YaHei",sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(item.label, x + w / 2, y + h - 12);
 }
 
-let t0 = performance.now(), last = t0, timeOverride = null;
+let t0 = performance.now(), last = t0, frozen = Q.get('t') != null ? +Q.get('t') : null;
+window.__setTime = v => { frozen = v; };
+window.__frames = 0;
 function frame(now) {
-  const t = timeOverride ?? (now - t0) / 1000, dt = Math.min(0.05, (now - last) / 1000); last = now;
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  bg(t);
-  const cols = W > 900 ? 4 : 2, rows = Math.ceil(SPECS.length / cols);
-  const gridH = H * (W > 900 ? 0.72 : 0.78), cw = W / cols, ch = gridH / rows;
-  const scale = Math.min(cw / 190, ch / 105, 1.6);
-  SPECS.forEach((s, i) => {
-    const cx = cw * (i % cols + 0.5), cy = ch * (Math.floor(i / cols) + 0.5) + 8;
-    Fish2.draw(ctx, models[i], cx + 10 * scale, cy, { t: t + i * 0.37, facing: 1, scale });
-    ctx.fillStyle = 'rgba(220,240,255,0.88)'; ctx.font = `${Math.max(11, 12 * Math.min(scale, 1.2))}px system-ui`; ctx.textAlign = 'center';
-    ctx.fillText(s.name, cx, cy + ch * 0.42);
-  });
-  // Free swimmers in the bottom band, turning with a C-bend.
-  const bandY = gridH + (H - gridH) * 0.5;
-  swimmers.forEach((f, i) => {
-    f.y = bandY + Math.sin(t * 0.7 + f.ph) * (H - gridH) * 0.18;
-    if (f.turn > 0) { f.turn -= dt * 1.6; if (f.turn <= 0.5 && Math.sign(f.vx) !== f.facing) f.facing = Math.sign(f.vx); }
-    else { f.x += f.vx * dt; if ((f.x > W - 60 && f.vx > 0) || (f.x < 60 && f.vx < 0)) { f.vx = -f.vx; f.turn = 1; } }
-    const turnK = f.turn > 0 ? Math.sin(f.turn * Math.PI) : 0;
-    Fish2.draw(ctx, f.m, f.x, f.y, { t: t * (1 + i * 0.1) + f.ph, facing: f.facing * (1 - turnK * 0.85) || 0.15, scale: scale * 0.8, bend: turnK * 0.9, swim: 1 + turnK * 0.5 });
-  });
+  const t = frozen ?? (now - t0) / 1000, dt = frozen != null ? 0 : Math.min(0.05, (now - last) / 1000); last = now;
+  drawBg();
+  ctx.fillStyle = '#eaf6f7'; ctx.font = '700 20px "PingFang SC","Microsoft YaHei",sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText('Fish 2.0 · 30 种鱼', 20, 32);
+  ctx.fillStyle = '#9fbac2'; ctx.font = '13px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.fillText('脊柱切片渲染 · 花纹随身体弯曲 · 基因驱动外观', 196, 32);
+  const cols = +(Q.get('cols') || 0) || (W > 1100 ? 6 : W > 700 ? 4 : 2), rows = Math.ceil(species.length / cols);
+  const gridTop = 44, gridH = ONLY ? H - 56 : H * 0.66, cw = (W - 24) / cols, ch = gridH / rows;
+  species.forEach((s, i) => cell(12 + cw * (i % cols), gridTop + ch * Math.floor(i / cols), cw, ch, s, t, dt));
+  if (ONLY) { window.__frames++; requestAnimationFrame(frame); return; }
+  // gene row
+  const gy = gridTop + gridH + 8;
+  ctx.fillStyle = '#eaf6f7'; ctx.font = '700 15px "PingFang SC","Microsoft YaHei",sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText(`基因变异 · ${FISH_TYPES[GENE_SPECIES].name}`, 20, gy + 14);
+  const gcols = Math.ceil(geneCells.length / 2), gw = (W - 24) / gcols, gh = (H - gy - 22) / 2;
+  if (frozen == null && Math.floor(t / 2.6) % 2 !== (turner.f.targetFacing > 0 ? 0 : 1)) { turner.f.targetFacing = -turner.f.targetFacing; turner.f.flipT = 0; }
+  geneCells.forEach((s, i) => cell(12 + gw * (i % gcols), gy + 20 + gh * Math.floor(i / gcols), gw, gh, s, t, dt));
+  window.__frames++;
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__setTime = v => { timeOverride = v; };
 </script>
 </body>
 </html>

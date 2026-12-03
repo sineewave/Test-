@@ -164,47 +164,105 @@ function drawGlow(ctx, x, y, r, color, alpha=1) {
   ctx.drawImage(_glowSprite(color), x-r, y-r, r*2, r*2);
   ctx.globalAlpha=prev;
 }
+/* ============================================
+   FISH 2.0 MODEL CACHE
+   A built model (texture + derived colours) is cached on the fish (non-enumerable, never saved)
+   and in a shared LRU keyed by signature(genes, variant, type, id) + texture-size bucket.
+   Rebuilt only when that signature changes.
+   ============================================ */
+const _F2_CACHE = new Map();
+const _F2_MAX = 220;
+const _F2_BUCKETS = [0.3, 0.42, 0.6, 0.8, 1.05, 1.4, 1.8, 2.4, 3.2];
+function _f2Bucket(ppu) { for (const b of _F2_BUCKETS) if (ppu <= b) return b; return 3.2; }
+function _f2Model(fish, ppu, tint) {
+  const sig = Fish2Genes.signature(fish, tint) + '|' + _f2Bucket(ppu);
+  const own = fish._f2;
+  if (own && own.sig === sig) return own.m;
+  let m = _F2_CACHE.get(sig);
+  if (m) { _F2_CACHE.delete(sig); _F2_CACHE.set(sig, m); }
+  else {
+    m = Fish2.build(fishToPhenotype(fish, { tint }), { ppu: _f2Bucket(ppu) });
+    _F2_CACHE.set(sig, m);
+    if (_F2_CACHE.size > _F2_MAX) _F2_CACHE.delete(_F2_CACHE.keys().next().value);
+  }
+  if (Object.isExtensible(fish)) Object.defineProperty(fish, '_f2', { value: { sig, m }, writable: true, configurable: true, enumerable: false });
+  return m;
+}
+const _f2Ready = () => typeof Fish2 !== 'undefined' && typeof Fish2Genes !== 'undefined';
+
+/** Static Fish 2.0 draw into an already-scaled ctx at the origin (FISH_SHAPES wrapper: thumbs, portraits, bubbles). */
+function _drawFish2Static(ctx, def, fish) {
+  const type = def.id ?? fish.type, base = FISH_TYPES[type] || def;
+  const like = { id: fish.id || 0, type, def: base, genes: fish.genes || null, colorVariant: fish.colorVariant || 'normal', _src: fish._src };
+  const tint = (!fish.genes && base && def.body && def.body !== base.body) ? def.body : '';
+  const T = ctx.getTransform(), ppu = Math.hypot(T.a, T.b) || 1;
+  const m = _f2Model(like, ppu, tint);
+  const live = typeof Fish !== 'undefined' && fish instanceof Fish;
+  const now = performance.now() / 1000;
+  const phase = live ? now * m.ph.swim.freq * 0.6 + (fish.id || 0) : (fish.wobblePhase ?? 1.2) + 0.4;
+  Fish2.draw(ctx, m, 0, 0, { phase, time: live ? now : 0.7, facing: 1, scale: 1, swim: live ? 0.6 : 0.45, halo: !tint });
+}
+
+function _drawFishV1Body(ctx, fish, w, h) {
+  const drawFn = FISH_SHAPES_V1[fish.def.shape] || _shapeOval;
+  const gd = _getGeneDef(fish);
+  drawFn(ctx, gd, w, h, fish);
+  const finG = fish.genes ? _fishGeneInfo(fish).ph.fin : 'n';
+  if(finG!=='n'&&finG!=='s') _drawFinOverlay(ctx, gd, w, h, fish, finG);
+  _drawColorVariantOverlayV1(ctx, fish, w, h);
+}
+
 function drawFish(ctx, fish, dt) {
   const def = fish.def;
   const { w, h } = def.size;
+  dt = dt || 0;
 
-  fish.glowPulse   += dt * 1.8;
-  fish.wobblePhase += dt * 3.5;
+  fish.glowPulse   = (fish.glowPulse||0) + dt * 1.8;
+  fish.wobblePhase = (fish.wobblePhase||0) + dt * 3.5;
   fish.wobble       = Math.sin(fish.wobblePhase) * 0.07;
 
-  // 转向挤压动画（避免纸片感）
-  if (fish.facing !== fish.targetFacing) {
-    fish.flipT += dt * 6;
+  // 转向：facing 插值 + C 形弯身（Fish 2.0），图片/旧版走挤压
+  const turning = fish.targetFacing != null && fish.facing !== fish.targetFacing;
+  if (turning) {
+    fish.flipT += dt * 3.2;
     if (fish.flipT >= 1) { fish.flipT = 1; fish.facing = fish.targetFacing; }
   }
+  const stillTurning = fish.targetFacing != null && fish.facing !== fish.targetFacing;
 
   // 成长比例
   const bs = fish.birthScale || 0.6;
   const growthScale = bs + (1-bs)*Math.min((fish.age||0)/7200, 1);
 
-  ctx.save();
-  ctx.translate(fish.x, fish.y);
-
-  let sx = fish.facing, sy = 1;
-  if (fish.facing !== fish.targetFacing) {
-    const sq = Math.sin(fish.flipT * Math.PI);
-    sx = fish.facing * (1 - sq * 0.55); sy = 1 + sq * 0.22;
-  }
-  ctx.scale(sx * growthScale, sy * growthScale);
-
   const src = ASSETS.fish[`fish_${fish.type}`];
-  if (imgReady(src)) {
-    ctx.shadowColor = def.glow;
-    ctx.translate(0, fish.wobble*h*0.35);
-    ctx.drawImage(_imgs[src], -w/2, -h/2, w, h);
-  } else {
-    const drawFn = FISH_SHAPES[def.shape] || _shapeOval;
-    const gd = _getGeneDef(fish);
-    drawFn(ctx, gd, w, h, fish);
-    const finG = fish.genes ? _fishGeneInfo(fish).ph.fin : 'n';
-    if(finG!=='n'&&finG!=='s') _drawFinOverlay(ctx, gd, w, h, fish, finG);
+  if (imgReady(src) || !_f2Ready()) {
+    ctx.save();
+    ctx.translate(fish.x, fish.y);
+    let sx = fish.facing, sy = 1;
+    if (stillTurning) { const sq = Math.sin(fish.flipT * Math.PI); sx = fish.facing * (1 - sq * 0.55); sy = 1 + sq * 0.22; }
+    ctx.scale(sx * growthScale, sy * growthScale);
+    if (imgReady(src)) {
+      ctx.translate(0, fish.wobble*h*0.35);
+      ctx.drawImage(_imgs[src], -w/2, -h/2, w, h);
+      _drawColorVariantOverlayV1(ctx, fish, w, h);
+    } else _drawFishV1Body(ctx, fish, w, h);
+    ctx.restore();
+    return;
   }
-  drawColorVariantOverlay(ctx, fish, w, h);
 
-  ctx.restore();
+  const T = ctx.getTransform(), cs = Math.hypot(T.a, T.b) || 1;
+  const m = _f2Model(fish, cs * growthScale);
+  // Swim intensity follows speed: idle fish hover gently, fast ones thrash.
+  const cruise = Math.max(0.05, (def.speed || 1) * 0.4), r = Math.abs(fish.vx || 0) / cruise;
+  const tk = stillTurning ? Math.sin(Math.PI * fish.flipT) : 0;
+  const tgtSwim = 0.32 + 0.5 * Math.min(r, 1) + 0.32 * Math.min(Math.max(r - 1, 0) / 2.5, 1) + tk * 0.3;
+  const tgtFreq = 0.45 + 0.55 * Math.min(r, 1) + 0.85 * Math.min(Math.max(r - 1, 0) / 3, 1) + tk * 0.5;
+  if (fish._f2sw == null) { fish._f2sw = tgtSwim; fish._f2fk = tgtFreq; fish._f2ph = (fish.id || 0) * 1.7; fish._f2t = (fish.id || 0) * 0.37; }
+  const k = Math.min(1, dt * 3);
+  fish._f2sw += (tgtSwim - fish._f2sw) * k;
+  fish._f2fk += (tgtFreq - fish._f2fk) * k;
+  fish._f2ph += dt * m.ph.swim.freq * fish._f2fk;
+  fish._f2t += dt;
+  let face = fish.facing;
+  if (stillTurning) { face = fish.facing * Math.cos(Math.PI * fish.flipT); if (Math.abs(face) < 0.22) face = (face >= 0 ? 1 : -1) * 0.22; }
+  Fish2.draw(ctx, m, fish.x, fish.y, { phase: fish._f2ph, time: fish._f2t, facing: face, scale: growthScale, swim: fish._f2sw, bend: tk * 0.8 });
 }
