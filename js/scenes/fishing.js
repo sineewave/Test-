@@ -1170,7 +1170,8 @@ class FishingScene {
     if (info.grade === 'perfect') this._text(ctx, '完美提竿', x0 + cw - 24, y0 + 34, 12, '#ffcf5a', 'right', true, '700');
     // text block
     let ty = y0 + 12 + stageH + 28 + 26;
-    this._text(ctx, def.name, cx, ty, 24, '#eaf6f7', 'center', false, '800');
+    const title = (typeof fishDisplayName === 'function' ? fishDisplayName(f) : '') || def.name;
+    this._text(ctx, title, cx, ty, title.length > 9 ? 19 : 24, '#eaf6f7', 'center', false, '800');
     ty += 28;
     const rl = FISH_RARITY_LABEL[def.rarity] || def.rarity;
     const tags = [[rl, FISH_RARITY_TOKENS[def.rarity] || '#fff']];
