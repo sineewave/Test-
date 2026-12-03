@@ -9,9 +9,9 @@ const Game = {
 
   init(){
     this.canvas=document.getElementById('game-canvas');
-    this.canvas.width=700; this.canvas.height=420;
     this.ctx=this.canvas.getContext('2d');
     document.getElementById('viewport').appendChild(this.canvas);
+    Viewport.attach(this.canvas); // backing store = CSS box × DPR; scenes use canvas.logicalW/H
     preloadAll(); UIManager.init(); this._showTitle();
   },
 
@@ -125,14 +125,22 @@ const Game = {
   },
 
   _loop(){
-    this.raf=requestAnimationFrame(()=>this._loop());
-    const now=performance.now(), dt=Math.min((now-this.last)/1000,0.05); this.last=now;
-    if(this.scene==='tank'||this.scene==='fishing'||this.scene==='breed'){
-      this.ctx.clearRect(0,0,this.canvas.width,this.canvas.height);
-      if(this.scene==='tank')       this.tank.render(dt);
-      else if(this.scene==='breed') this.breeding.render(dt);
-      else                          this.fishing.render(dt);
-    }
+    // Safe to call repeatedly (e.g. on every load): only one frame chain ever runs.
+    if(this.raf) cancelAnimationFrame(this.raf);
+    this.last=performance.now();
+    const frame=()=>{
+      this.raf=requestAnimationFrame(frame);
+      const now=performance.now(), dt=Math.min((now-this.last)/1000,0.05); this.last=now;
+      if(this.scene==='tank'||this.scene==='fishing'||this.scene==='breed'){
+        Viewport.fit(this.canvas); // cheap when unchanged; also re-applies the DPR transform
+        const {W,H}=viewSize(this.canvas);
+        this.ctx.clearRect(0,0,W,H);
+        if(this.scene==='tank')       this.tank?.render(dt);
+        else if(this.scene==='breed') this.breeding?.render(dt);
+        else                          this.fishing?.render(dt);
+      }
+    };
+    this.raf=requestAnimationFrame(frame);
   },
 
   switchScene(s){

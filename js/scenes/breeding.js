@@ -12,55 +12,95 @@ class BreedingScene {
     this.t = 0;
     this._fishA = null;
     this._fishB = null;
-    this._eggAnim = [];
-    this._fryAnims = []; // {x,y,vx,vy,facing,wobble,phase} per fry
+    // B4: animation state keyed by the egg / fry OBJECT, so removing one from the
+    // middle of breedRoom.eggs / breedRoom.fry never shifts the others' animations.
+    this._eggAnims = new WeakMap();
+    this._fryAnimMap = new WeakMap();
+    this._eggCount = 0;
     this._particles = [];
     this._heartTimer = 0;
+    // The breeding room has no pointer input of its own (feeding is done from the
+    // breed panel); the only listener is the viewport resize.
+    this._onResize = () => this._clampToBounds();
+    canvas.addEventListener('viewportresize', this._onResize);
   }
 
-  _syncFish() {
-    const br = this.gs.breedRoom;
-    if(br.fishA && (!this._fishA || this._fishA.type !== br.fishA.type)) {
-      this._fishA = this._makeFish(br.fishA, 0.28);
+  get W(){ return viewSize(this.canvas).W; }
+  get H(){ return viewSize(this.canvas).H; }
+
+  destroy() {
+    this.canvas.removeEventListener('viewportresize', this._onResize);
+    this.active = false; this._destroyed = true;
+  }
+
+  /** Compatibility views in breedRoom order (Game._checkBreedRoom reads _eggAnim[i]). */
+  get _eggAnim() { return (this.gs.breedRoom?.eggs||[]).map(e => this._eggAnimFor(e)); }
+  get _fryAnims() { return (this.gs.breedRoom?.fry||[]).map(f => this._fryAnimFor(f)); }
+
+  _eggAnimFor(egg) {
+    let ea = this._eggAnims.get(egg);
+    if(!ea) {
+      // place eggs on plant areas (alternating left / right thirds); stored as fractions
+      const side = (this._eggCount++) % 2 === 0 ? 0.18 : 0.82;
+      ea = { xf: side + (Math.random()-0.5)*0.08, yf: 0.55 + Math.random()*0.18, pulse: Math.random()*Math.PI*2 };
+      Object.defineProperty(ea, 'x', { get: () => ea.xf*this.W, enumerable: true });
+      Object.defineProperty(ea, 'y', { get: () => ea.yf*this.H, enumerable: true });
+      this._eggAnims.set(egg, ea);
     }
-    if(br.fishB && (!this._fishB || this._fishB.type !== br.fishB.type)) {
-      this._fishB = this._makeFish(br.fishB, 0.72);
-    }
-    if(!br.fishA) this._fishA = null;
-    if(!br.fishB) this._fishB = null;
-    // Sync egg visuals
-    const W = this.canvas.width, H = this.canvas.height;
-    const eggs = br.eggs || [];
-    while(this._eggAnim.length < eggs.length) {
-      // place eggs on plant areas (left and right thirds)
-      const side = this._eggAnim.length % 2 === 0 ? 0.18 : 0.82;
-      this._eggAnim.push({
-        x: W*(side + (Math.random()-0.5)*0.08),
-        y: H*(0.55 + Math.random()*0.18),
-        pulse: Math.random()*Math.PI*2,
-      });
-    }
-    while(this._eggAnim.length > eggs.length) this._eggAnim.pop();
-    // Sync fry animation state
-    const fry = br.fry || [];
-    while(this._fryAnims.length < fry.length) {
-      this._fryAnims.push({
+    return ea;
+  }
+
+  _fryAnimFor(fry) {
+    let fa = this._fryAnimMap.get(fry);
+    if(!fa) {
+      const W = this.W, H = this.H;
+      fa = {
         x: W*(0.3 + Math.random()*0.4),
         y: H*(0.7 + Math.random()*0.15),
         vx: (Math.random()>0.5?1:-1)*(0.3+Math.random()*0.4),
         vy: (Math.random()-0.5)*0.2,
-        facing: 1,
-        wobble: 0,
+        facing: 1, wobble: 0,
         phase: Math.random()*Math.PI*2,
-      });
+        seed: Math.random()*6.283,
+      };
+      this._fryAnimMap.set(fry, fa);
     }
-    while(this._fryAnims.length > fry.length) this._fryAnims.pop();
+    return fa;
+  }
+
+  _clampToBounds() {
+    const W = this.W, H = this.H;
+    for(const f of [this._fishA, this._fishB]) {
+      if(!f) continue;
+      f.baseY = H*0.45;
+      f.x = Math.max(Math.min(52, W*0.12), Math.min(W - Math.min(52, W*0.12), f.x));
+      f.y = Math.max(10, Math.min(H-10, f.y));
+    }
+    for(const fry of this.gs.breedRoom?.fry||[]) {
+      const fa = this._fryAnimMap.get(fry); if(!fa) continue;
+      fa.x = Math.max(W*0.08, Math.min(W*0.92, fa.x));
+      fa.y = Math.max(H*0.55, Math.min(H*0.92, fa.y));
+    }
+  }
+
+  _syncFish() {
+    const br = this.gs.breedRoom;
+    // B5: compare object identity, not species — a same-species swap must redraw.
+    if(br.fishA && (!this._fishA || this._fishA._src !== br.fishA)) {
+      this._fishA = this._makeFish(br.fishA, 0.28);
+    }
+    if(br.fishB && (!this._fishB || this._fishB._src !== br.fishB)) {
+      this._fishB = this._makeFish(br.fishB, 0.72);
+    }
+    if(!br.fishA) this._fishA = null;
+    if(!br.fishB) this._fishB = null;
   }
 
   _makeFish(data, xFrac) {
-    const W = this.canvas.width, H = this.canvas.height;
+    const W = this.W, H = this.H;
     const def = FISH_TYPES[data.type];
     return {
+      _src: data,
       id: 0, type: data.type, def, genes: data.genes||null,
       colorVariant: data.colorVariant||'normal', gender: data.gender||'M',
       birthScale: data.birthScale||0.7, age: Math.max(data.age||0, 3600),
@@ -77,31 +117,34 @@ class BreedingScene {
     if(!this.active) return;
     this.t += dt;
     this._syncFish();
-    const ctx = this.ctx, W = this.canvas.width, H = this.canvas.height;
+    const ctx = this.ctx, W = this.W, H = this.H;
     const br = this.gs.breedRoom;
 
     // Update fish positions
     [this._fishA, this._fishB].forEach(f => {
       if(!f) return;
+      f.baseY = H*0.45;
       f.x += f.vx * 40 * dt;
       f.y = f.baseY + Math.sin(f.phase + this.t*0.8) * 16;
-      const mg = 52;
-      if(f.x < mg) { f.x=mg; f.vx=Math.abs(f.vx); f.targetFacing=1; }
-      if(f.x > W-mg) { f.x=W-mg; f.vx=-Math.abs(f.vx); f.targetFacing=-1; }
+      const mg = Math.min(52, W*0.12);
+      const turn = d => { if(f.targetFacing!==d){ f.targetFacing=d; f.flipT=0; } };
+      if(f.x < mg) { f.x=mg; f.vx=Math.abs(f.vx); turn(1); }
+      if(f.x > W-mg) { f.x=W-mg; f.vx=-Math.abs(f.vx); turn(-1); }
       // Gently attract toward center when both fish present
       if(br.fishA && br.fishB) {
         const pull = (W/2 - f.x) * 0.25 * dt;
         f.vx = Math.max(-1.2, Math.min(1.2, f.vx + pull));
-        if(Math.abs(f.vx) > 0.06) f.targetFacing = f.vx > 0 ? 1 : -1;
+        if(Math.abs(f.vx) > 0.06) turn(f.vx > 0 ? 1 : -1);
       }
     });
 
     // Update fry positions — slow drift that pulls toward centre-bottom
     const fry = br.fry || [];
     const gatherX = W*0.5, gatherY = H*0.78;
-    this._fryAnims.forEach((fa, i) => {
-      const pullX = (gatherX + Math.sin(this.t*0.3+i*1.1)*W*0.14 - fa.x) * 0.4 * dt;
-      const pullY = (gatherY + Math.cos(this.t*0.25+i*0.9)*H*0.05 - fa.y) * 0.6 * dt;
+    fry.forEach(fo => {
+      const fa = this._fryAnimFor(fo), k = fa.seed;
+      const pullX = (gatherX + Math.sin(this.t*0.3+k)*W*0.14 - fa.x) * 0.4 * dt;
+      const pullY = (gatherY + Math.cos(this.t*0.25+k)*H*0.05 - fa.y) * 0.6 * dt;
       fa.vx = Math.max(-0.9, Math.min(0.9, fa.vx + pullX + (Math.random()-0.5)*0.04));
       fa.vy = Math.max(-0.5, Math.min(0.5, fa.vy + pullY + (Math.random()-0.5)*0.02));
       fa.x += fa.vx * 40 * dt;
@@ -225,8 +268,7 @@ class BreedingScene {
 
   _drawEggs(ctx, W, H, eggs) {
     eggs.forEach((egg, i) => {
-      const ea = this._eggAnim[i];
-      if(!ea) return;
+      const ea = this._eggAnimFor(egg);
       ea.pulse += 0.04;
       const pulsScale = 1 + Math.sin(ea.pulse)*0.08;
       const progress = Math.min((Date.now()-egg.laidAt)/(egg.hatchAt-egg.laidAt), 1);
@@ -234,6 +276,7 @@ class BreedingScene {
       const r = Math.floor(200 + progress*40);
       const g = Math.floor(190 - progress*30);
       const b = Math.floor(140 - progress*60);
+      drawGlow(ctx, ea.x, ea.y, 14*pulsScale, `rgb(${r},${g},${Math.floor(b*0.5)})`, 0.5);
       ctx.save();
       ctx.translate(ea.x, ea.y);
       ctx.scale(pulsScale, pulsScale);
@@ -241,10 +284,7 @@ class BreedingScene {
       ctx.beginPath();
       ctx.ellipse(0, 0, 7, 9, 0, 0, Math.PI*2);
       ctx.fillStyle = `rgba(${r},${g},${b},0.92)`;
-      ctx.shadowColor = `rgba(${r},${g},${b*0.5},0.6)`;
-      ctx.shadowBlur = 6;
       ctx.fill();
-      ctx.shadowBlur = 0;
       // Sheen
       ctx.beginPath(); ctx.ellipse(-2,-3,2.5,1.5,0.5,0,Math.PI*2);
       ctx.fillStyle='rgba(255,255,255,0.35)'; ctx.fill();
@@ -269,7 +309,7 @@ class BreedingScene {
   _drawFry(ctx, W, H, fry) {
     if(!fry.length) return;
     fry.forEach((f, i) => {
-      const fa = this._fryAnims[i]; if(!fa) return;
+      const fa = this._fryAnimFor(f);
       const progress = Math.min((f.fedCount||0) / 5, 1);
       const sz = 4 + progress * 8;
       const gray = Math.floor(118 + progress * 62);
@@ -317,7 +357,8 @@ class BreedingScene {
       ctx.save(); ctx.globalAlpha=t*0.9;
       if(p.isHeart){
         ctx.font=`bold ${10+t*4}px sans-serif`; ctx.textAlign='center'; ctx.textBaseline='middle';
-        ctx.fillStyle='#ff6b9d'; ctx.shadowColor='rgba(255,80,140,0.6)'; ctx.shadowBlur=6;
+        drawGlow(ctx, p.x, p.y, 12, 'rgb(255,80,140)', 0.4);
+        ctx.fillStyle='#ff6b9d';
         ctx.fillText('♥', p.x, p.y);
       } else {
         ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
