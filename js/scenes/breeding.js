@@ -1,6 +1,267 @@
 'use strict';
 // AquaWorld — 繁育室场景
 /* ============================================
+   BREEDING ROOM ENVIRONMENT (procedural)
+   Warm, dense and private: a floating-plant mat shades the surface, warm light
+   falls through its gaps, sword plants and crypts crowd the sides, a java-moss
+   carpet covers the floor and two broad anubias leaves hold the eggs.
+   Layers: bg (static: water, light, blurred plant walls, floating mat)
+     → plants (animated) → mid (static: egg leaves, sponge filter, moss carpet)
+     → dappled light on the moss, rays, far snow, filter bubbles
+     … eggs / fry / fish drawn by BreedingScene …
+     → near snow, dark foreground fronds
+   ============================================ */
+const BREED_PAL = {
+  top:[26,42,36], mid:[48,70,48], low:[58,68,42], warm:[255,198,124],
+  far:[56,78,48], near:[38,58,34], haze:[84,92,58],
+  moss:[50,78,34], mossDeep:[22,36,18], mossHi:[132,156,70],
+  leafDark:[28,62,34], leaf:[56,104,56], leafHi:[116,156,80],
+  crypt:[86,96,50], cryptHi:[150,140,78],
+};
+const BREED_RAYS = [
+  { xf:0.16, wf:0.07, a:0.20, period:33, ph:0.0, drift:0.02 },
+  { xf:0.38, wf:0.11, a:0.16, period:41, ph:2.0, drift:0.02 },
+  { xf:0.56, wf:0.05, a:0.13, period:29, ph:4.1, drift:0.02 },
+  { xf:0.72, wf:0.08, a:0.10, period:37, ph:1.3, drift:0.02 },
+];
+
+class BreedEnv {
+  constructor() {
+    this.key = ''; this.caus = new EnvCaustics(); this.snow = new EnvSnow(23);
+    this.rays = new EnvRays(BREED_RAYS, -0.22); this.bubbles = []; this.bt = 0;
+  }
+  /** Top of the moss carpet at x (soft cushions). */
+  mossTopAt(x) {
+    const u = x / this.W;
+    return this.floor - this.amp * (0.55 + 0.25 * Math.sin(u * 9.1 + 0.7) + 0.2 * Math.sin(u * 23.7 + 2.2));
+  }
+  ensure(W, H, dpr) {
+    const key = `${Math.round(W)}|${Math.round(H)}|${dpr}`;
+    if (key !== this.key) { this.key = key; this.build(W, H, dpr); }
+  }
+
+  build(W, H, dpr) {
+    this.W = W; this.H = H; this.dpr = dpr;
+    const mossH = this.mossH = Math.round(Env.clamp(H * 0.11, 48, 96));
+    this.floor = H - mossH; this.amp = mossH * 0.3;
+    const S = this.S = Env.clamp(Math.sqrt(W * H) / 1000, 0.5, 1.25);
+    const P = BREED_PAL, rnd = Env.rng(4242), kq = Env.clamp(W / 1200, 0.45, 1.2);
+
+    // ── static background ───────────────────────────────
+    const bg = this.bg = Env.layer(W, H, dpr), g = bg.g;
+    const wg = g.createLinearGradient(0, 0, 0, H);
+    wg.addColorStop(0, Env.css(P.top)); wg.addColorStop(0.35, Env.css(P.mid));
+    wg.addColorStop(0.78, Env.css(P.low)); wg.addColorStop(1, Env.css(Env.mix(P.low, [0, 0, 0], 0.3)));
+    g.fillStyle = wg; g.fillRect(0, 0, W, H);
+    const wl = g.createRadialGradient(W * 0.3, H * 0.02, 0, W * 0.3, H * 0.02, Math.max(W, H) * 0.8);
+    wl.addColorStop(0, Env.css(P.warm, 0.22)); wl.addColorStop(0.5, Env.css(P.warm, 0.07)); wl.addColorStop(1, Env.css(P.warm, 0));
+    g.fillStyle = wl; g.fillRect(0, 0, W, H);
+    // blurred walls of plants: two depths, tallest at the sides (privacy), open in the middle
+    const wall = (scale, col, n, hMul, seed) => {
+      const ly = Env.layer(W, H, dpr, scale), r = Env.rng(seed), fill = Env.css(col);
+      for (let i = 0; i < n; i++) {
+        const u = r(), side = Math.pow(Math.min(1, Math.abs(u - 0.5) * 2.2), 1.2);
+        const len = H * (0.12 + side * (0.3 + r() * 0.25) + r() * 0.06) * hMul;
+        Env.leaf(ly.g, { x: u * W, y: this.floor + mossH * 0.3, ang: -Math.PI / 2 + (r() - 0.5) * 0.9, len, wid: len * (0.1 + r() * 0.08), curl: (r() - 0.5) * 0.3 }, fill);
+      }
+      g.drawImage(ly.c, 0, 0, W, H);
+    };
+    wall(0.2, P.far, Math.round(70 * kq), 1.15, 5);
+    const hz = g.createLinearGradient(0, H * 0.35, 0, this.floor);
+    hz.addColorStop(0, Env.css(P.haze, 0)); hz.addColorStop(1, Env.css(P.haze, 0.3));
+    g.fillStyle = hz; g.fillRect(0, H * 0.35, W, this.floor - H * 0.35 + mossH);
+    wall(0.4, P.near, Math.round(40 * kq), 0.85, 9);
+    // floating plants shading the surface, with gaps where the light falls through
+    const mat = Env.layer(W, H, dpr, 0.5), mg = mat.g, gaps = BREED_RAYS.map(r => r.xf * W);
+    for (let x = -20; x < W + 20; x += (14 + rnd() * 16) * S) {
+      const gap = gaps.some(gx => Math.abs(gx - x) < W * 0.035);
+      if (gap && rnd() < 0.85) continue;
+      const r = (12 + rnd() * 16) * S, y = rnd() * H * 0.025;
+      mg.fillStyle = 'rgba(18,30,20,0.92)'; mg.beginPath(); mg.ellipse(x, y, r, r * 0.45, 0, 0, Env.TAU); mg.fill();
+      mg.fillStyle = 'rgba(70,96,52,0.35)'; mg.beginPath(); mg.ellipse(x, y + r * 0.2, r * 0.8, r * 0.22, 0, 0, Env.TAU); mg.fill();
+      if (rnd() < 0.6) { // dangling roots
+        const len = H * (0.04 + rnd() * 0.12);
+        mg.strokeStyle = 'rgba(52,58,40,0.5)'; mg.lineWidth = 1.2;
+        for (let k = 0; k < 3; k++) {
+          const rx = x + (rnd() - 0.5) * r;
+          mg.beginPath(); mg.moveTo(rx, y);
+          mg.bezierCurveTo(rx + 4, y + len * 0.3, rx - 4, y + len * 0.6, rx + (rnd() - 0.5) * 6, y + len * (0.7 + rnd() * 0.3)); mg.stroke();
+        }
+      }
+    }
+    g.drawImage(mat.c, 0, 0, W, H);
+    // soft vignette baked in
+    const vg = g.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.3, W * 0.5, H * 0.5, Math.hypot(W, H) * 0.62);
+    vg.addColorStop(0, 'rgba(8,12,6,0)'); vg.addColorStop(1, 'rgba(8,12,6,0.45)');
+    g.fillStyle = vg; g.fillRect(0, 0, W, H);
+
+    // ── animated plants ─────────────────────────────────
+    const blade = (x, y, h, w, cols, o = {}) => {
+      const b = { x, y, h, w, profile: o.profile || 'leaf', segs: 10, amp: o.amp ?? (0.02 + rnd() * 0.03),
+        period: 4.5 + rnd() * 2.5, ph: rnd() * Env.TAU, k: 1.5 + rnd(), lean: o.lean ?? 0, twist: o.twist || 0 };
+      b.fill = Env.bladeFill(g, b, cols[0], cols[1], cols[2]);
+      if (o.rib) b.rib = o.rib;
+      return b;
+    };
+    const swordCols = [P.leafDark, P.leaf, P.leafHi], cryptCols = [Env.mix(P.crypt, [0, 0, 0], 0.35), P.crypt, P.cryptHi];
+    this.plants = [];
+    const rosette = (cx, n, hMin, hMax, wMin, wMax, cols, spread) => {
+      for (let i = 0; i < n; i++) {
+        const f = n > 1 ? i / (n - 1) - 0.5 : 0, x = cx + f * 14 * S;
+        this.plants.push(blade(x, this.mossTopAt(x) + mossH * 0.35, H * (hMin + rnd() * (hMax - hMin)), (wMin + rnd() * (wMax - wMin)) * S, cols,
+          { lean: f * spread + (rnd() - 0.5) * 0.08, rib: 'rgba(150,180,100,0.25)' }));
+      }
+    };
+    rosette(W * 0.05, 7, 0.3, 0.5, 26, 38, swordCols, 0.7);
+    rosette(W * 0.955, 7, 0.28, 0.46, 26, 36, swordCols, 0.7);
+    rosette(W * 0.25, 5, 0.12, 0.2, 18, 24, swordCols, 0.9);
+    rosette(W * 0.4, 4, 0.09, 0.15, 22, 30, cryptCols, 0.9);
+    rosette(W * 0.63, 5, 0.1, 0.16, 22, 30, cryptCols, 0.9);
+    rosette(W * 0.78, 5, 0.12, 0.22, 18, 24, swordCols, 0.9);
+    for (let i = 0, n = Math.round(10 * kq); i < n; i++) { // a few ribbons between the rosettes
+      const x = W * (0.12 + rnd() * 0.76), mid = Math.abs(x / W - 0.5) < 0.18;
+      this.plants.push(blade(x, this.mossTopAt(x) + mossH * 0.3, H * (mid ? 0.08 + rnd() * 0.06 : 0.16 + rnd() * 0.16), (4 + rnd() * 3) * S,
+        [P.leafDark, Env.mix(P.leaf, P.haze, 0.25), Env.mix(P.leafHi, P.haze, 0.2)], { profile: 'ribbon', twist: 2 + rnd() * 2, amp: 0.05 + rnd() * 0.04, lean: (rnd() - 0.5) * 0.15 }));
+    }
+    this.plants.sort((a, b) => b.h - a.h); // tall ones behind
+
+    // ── static mid-ground: egg leaves, sponge filter, java moss carpet ──
+    const mid = this.mid = Env.layer(W, H, dpr), m = mid.g;
+    const len = Env.clamp(Math.min(W * 0.2, H * 0.3), 90, 250);
+    this.eggLeaves = [
+      { x: W * 0.11, y: this.floor - mossH * 0.55, ang: -0.3, len, wid: len * 0.26, curl: 0.05 },
+      { x: W * 0.89, y: this.floor - mossH * 0.6, ang: Math.PI + 0.34, len: len * 0.92, wid: len * 0.25, curl: -0.05 },
+    ];
+    for (const L of this.eggLeaves) {
+      // petiole down into the moss
+      m.strokeStyle = 'rgba(48,82,42,1)'; m.lineWidth = Math.max(3, len * 0.035); m.lineCap = 'round';
+      m.beginPath(); m.moveTo(L.x, L.y); m.quadraticCurveTo(L.x - Math.cos(L.ang) * len * 0.12, L.y + mossH * 0.3, L.x - Math.cos(L.ang) * len * 0.1, H); m.stroke();
+      Env.shadow(m, ...Env.leafPoint(L, 0.5, 0), len * 0.5, len * 0.12, 0.25, [10, 16, 8]);
+      const lg = m.createLinearGradient(L.x, L.y - L.wid, L.x, L.y + L.wid);
+      lg.addColorStop(0, Env.css(Env.mix(P.leaf, P.leafHi, 0.35))); lg.addColorStop(1, Env.css(P.leafDark));
+      Env.leaf(m, L, lg, 'rgba(170,200,120,0.45)', 'rgba(150,190,110,0.18)');
+    }
+    // sponge filter in the back-right corner: sponge on the moss, lift tube to the surface
+    const sx = W * 0.935, sw = 30 * S, sh = 46 * S, sy = this.mossTopAt(sx) + mossH * 0.25;
+    this.tube = { x: sx, top: H * 0.03, bottom: sy - sh, w: 9 * S };
+    const tg = m.createLinearGradient(sx - this.tube.w / 2, 0, sx + this.tube.w / 2, 0);
+    tg.addColorStop(0, 'rgba(180,200,180,0.22)'); tg.addColorStop(0.3, 'rgba(220,235,220,0.10)'); tg.addColorStop(1, 'rgba(160,180,160,0.25)');
+    m.fillStyle = tg; m.fillRect(sx - this.tube.w / 2, this.tube.top, this.tube.w, this.tube.bottom - this.tube.top);
+    const spg = m.createLinearGradient(sx - sw / 2, 0, sx + sw / 2, 0);
+    spg.addColorStop(0, 'rgba(46,40,30,1)'); spg.addColorStop(0.4, 'rgba(84,74,52,1)'); spg.addColorStop(1, 'rgba(36,32,24,1)');
+    m.fillStyle = spg; m.beginPath(); m.roundRect(sx - sw / 2, sy - sh, sw, sh, 5 * S); m.fill();
+    Env.grain(m, sx - sw / 2, sy - sh, sw, sh, rnd, sw * sh * 0.5, [[[20, 18, 12], 0.4, 1.2], [[120, 108, 80], 0.25, 1]]);
+    m.fillStyle = 'rgba(60,64,58,1)'; m.fillRect(sx - sw * 0.55, sy - sh - 4 * S, sw * 1.1, 5 * S);
+
+    // java moss: dark cushion + thousands of tiny fronds (batched by tone)
+    const mossPath = (gg, lift = 0) => {
+      gg.beginPath(); gg.moveTo(0, H + 1);
+      for (let x = 0; x <= W + 6; x += 6) gg.lineTo(x, this.mossTopAt(x) - lift);
+      gg.lineTo(W, H + 1); gg.closePath();
+    };
+    const mgr = m.createLinearGradient(0, this.floor - this.amp, 0, H);
+    mgr.addColorStop(0, Env.css(P.moss)); mgr.addColorStop(0.5, Env.css(Env.mix(P.moss, P.mossDeep, 0.5))); mgr.addColorStop(1, Env.css(P.mossDeep));
+    mossPath(m); m.fillStyle = mgr; m.fill();
+    const fuzz = (count, cols, yFrom, yTo, len) => {
+      m.lineWidth = Math.max(0.8, S); m.lineCap = 'round';
+      for (const [col, a] of cols) {
+        m.strokeStyle = Env.css(col, a); m.beginPath();
+        for (let i = 0; i < count / cols.length; i++) {
+          const x = rnd() * W, top = this.mossTopAt(x), y = top + (yFrom + rnd() * (yTo - yFrom)) * (H - top);
+          const an = -Math.PI / 2 + (rnd() - 0.5) * 2.2, l = len * (0.5 + rnd());
+          m.moveTo(x, y); m.quadraticCurveTo(x + Math.cos(an) * l * 0.5 + 1, y + Math.sin(an) * l * 0.5, x + Math.cos(an) * l, y + Math.sin(an) * l);
+        }
+        m.stroke();
+      }
+    };
+    const area = W * mossH;
+    fuzz(area * 0.06, [[P.mossDeep, 0.6], [Env.mix(P.moss, P.mossDeep, 0.3), 0.6]], 0.15, 1, 7 * S);
+    fuzz(area * 0.05, [[P.moss, 0.7], [Env.mix(P.moss, P.mossHi, 0.35), 0.6]], -0.02, 0.6, 6 * S);
+    fuzz(W * 1.6, [[Env.mix(P.moss, P.mossHi, 0.6), 0.55], [P.mossHi, 0.4]], -0.04, 0.12, 5 * S);
+    // a warm light catching the moss cushions
+    const ml = m.createLinearGradient(0, this.floor - this.amp, 0, this.floor + mossH * 0.4);
+    ml.addColorStop(0, Env.css(P.warm, 0.12)); ml.addColorStop(1, Env.css(P.warm, 0));
+    mossPath(m); m.fillStyle = ml; m.fill();
+    this.caus.build(W, H, this.floor - this.amp * 1.2, cg => {
+      const gr = cg.createLinearGradient(0, this.floor - this.amp, 0, H);
+      gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0.2)');
+      mossPath(cg); cg.fillStyle = gr; cg.fill();
+      for (const L of this.eggLeaves) Env.leaf(cg, L, 'rgba(0,0,0,0.7)');
+    }, dpr, 1.3, 0.55);
+
+    // ── foreground fronds ───────────────────────────────
+    const fw = this.fw = Env.clamp(W * 0.15, 60, 220), fh = this.fh = Env.clamp(Math.min(H * 0.55, W * 0.6), 150, 460);
+    const ffill = ['rgba(14,18,8,0.92)', 'rgba(40,48,22,0.84)'];
+    const leavesL = [
+      { x: -0.2 * fw, y: 0, ang: -1.32, len: fh * 0.95, wid: fw * 0.24, curl: 0.25 },
+      { x: 0.02 * fw, y: 0, ang: -0.92, len: fh * 0.66, wid: fw * 0.27, curl: 0.3 },
+      { x: -0.1 * fw, y: 0, ang: -0.5, len: fw * 1.2, wid: fw * 0.24, curl: 0.3 },
+    ];
+    this.frondL = new EnvFrond(fw * 1.5, fh, dpr, leavesL, ffill, 'rgba(110,120,60,0.3)', false);
+    const leavesR = [
+      { x: -0.1 * fw, y: 0, ang: -1.42, len: fh * 0.85, wid: fw * 0.22, curl: 0.22 },
+      { x: 0.12 * fw, y: 0, ang: -0.98, len: fh * 0.62, wid: fw * 0.26, curl: 0.3 },
+      { x: 0.08 * fw, y: 0, ang: -0.52, len: fw * 1.0, wid: fw * 0.22, curl: 0.28 },
+    ];
+    this.frondR = new EnvFrond(fw * 1.5, fh, dpr, leavesR, ffill, 'rgba(110,120,60,0.3)', true);
+    this.rays.build(W, H);
+    this.snow.resize(W, H, 0.8);
+    this.bubbles.length = 0;
+  }
+
+  /** Egg i sits on one of the two broad leaves (alternating); overflow rests on the moss. */
+  eggSpot(i) {
+    const leaf = this.eggLeaves[i % 2], k = Math.floor(i / 2);
+    // eggs are ~14px wide: keep them that far apart along the leaf, whatever its size
+    const step = Math.max(0.1, 15 / leaf.len), cols = Math.max(2, Math.min(5, Math.floor(0.56 / step) + 1));
+    if (k < cols * 2) {
+      // a loose clutch along the midrib, second row just beside it
+      const row = Math.floor(k / cols), c = k % cols;
+      const u = 0.36 + c * step + row * step * 0.5, v = (row ? 0.3 : -0.12) + ((c * 7) % 3 - 1) * 0.1;
+      const [x, y] = Env.leafPoint(leaf, u, v);
+      return { x, y: y - 4 };
+    }
+    const x = this.W * (0.3 + ((i * 0.37) % 0.4));
+    return { x, y: this.mossTopAt(x) + 4 };
+  }
+
+  update(dt, t) {
+    this.snow.update(dt, t);
+    const tb = this.tube;
+    this.bt -= dt;
+    if (this.bt <= 0) {
+      this.bt = 0.18 + Math.random() * 0.25;
+      this.bubbles.push({ x: tb.x + (Math.random() - 0.5) * tb.w * 0.4, y: tb.bottom, r: (1.4 + Math.random() * 1.6) * Math.max(0.8, this.S), v: 50 + Math.random() * 25, ph: Math.random() * 6 });
+    }
+    for (const b of this.bubbles) { b.y -= b.v * dt; b.x = tb.x + Math.sin(t * 3 + b.ph) * tb.w * 0.18; }
+    this.bubbles = this.bubbles.filter(b => b.y > tb.top + 4);
+  }
+
+  drawBack(ctx, t, dt) {
+    const W = this.W, H = this.H;
+    this.update(dt, t);
+    Env.blit(ctx, this.bg);
+    for (const b of this.plants) Env.drawBlade(ctx, b, t);
+    Env.blit(ctx, this.mid);
+    this.caus.draw(ctx, t * 0.6, [255, 214, 150], 0.14);
+    this.rays.draw(ctx, t, [255, 206, 140], 1);
+    this.snow.draw(ctx, false, [230, 210, 160], 0.7);
+    ctx.save();
+    for (const b of this.bubbles) Env.drawBubble(ctx, b.x, b.y, b.r, 0.75);
+    ctx.restore();
+  }
+
+  drawFront(ctx, t) {
+    const W = this.W, H = this.H, fh = this.fh, fw = this.fw, d = this.dpr;
+    this.snow.draw(ctx, true, [235, 215, 170], 0.75);
+    ctx.save();
+    this.frondL.draw(ctx, -fw * 0.2, H + fh * 0.04, Math.sin(t * Env.TAU / 6.8), 0.95, d);
+    this.frondR.draw(ctx, W - this.frondR.w + fw * 0.2, H + fh * 0.08, -Math.sin(t * Env.TAU / 5.6 + 1.3), 0.95, d);
+    ctx.restore();
+  }
+}
+
+/* ============================================
    BREEDING SCENE  (繁育室场景)
    ============================================ */
 class BreedingScene {
@@ -19,6 +280,7 @@ class BreedingScene {
     this._eggCount = 0;
     this._particles = [];
     this._heartTimer = 0;
+    this.env = new BreedEnv();
     // The breeding room has no pointer input of its own (feeding is done from the
     // breed panel); the only listener is the viewport resize.
     this._onResize = () => this._clampToBounds();
@@ -27,6 +289,11 @@ class BreedingScene {
 
   get W(){ return viewSize(this.canvas).W; }
   get H(){ return viewSize(this.canvas).H; }
+
+  /** The environment for the current canvas size (rebuilt on resize). */
+  _env() { this.env.ensure(this.W, this.H, this.canvas.dpr||1); return this.env; }
+  /** Lowest y fry may swim to: just above the moss carpet. */
+  _fryMaxY() { return Math.min(this.H*0.92, this._env().floor - 4); }
 
   destroy() {
     this.canvas.removeEventListener('viewportresize', this._onResize);
@@ -40,11 +307,11 @@ class BreedingScene {
   _eggAnimFor(egg) {
     let ea = this._eggAnims.get(egg);
     if(!ea) {
-      // place eggs on plant areas (alternating left / right thirds); stored as fractions
-      const side = (this._eggCount++) % 2 === 0 ? 0.18 : 0.82;
-      ea = { xf: side + (Math.random()-0.5)*0.08, yf: 0.55 + Math.random()*0.18, pulse: Math.random()*Math.PI*2 };
-      Object.defineProperty(ea, 'x', { get: () => ea.xf*this.W, enumerable: true });
-      Object.defineProperty(ea, 'y', { get: () => ea.yf*this.H, enumerable: true });
+      // eggs sit on the two broad anubias leaves (alternating); the slot is resolved
+      // against the current layout so they stay on the leaf through resizes
+      ea = { slot: this._eggCount++, pulse: Math.random()*Math.PI*2 };
+      Object.defineProperty(ea, 'x', { get: () => this._env().eggSpot(ea.slot).x, enumerable: true });
+      Object.defineProperty(ea, 'y', { get: () => this._env().eggSpot(ea.slot).y, enumerable: true });
       this._eggAnims.set(egg, ea);
     }
     return ea;
@@ -79,7 +346,7 @@ class BreedingScene {
     for(const fry of this.gs.breedRoom?.fry||[]) {
       const fa = this._fryAnimMap.get(fry); if(!fa) continue;
       fa.x = Math.max(W*0.08, Math.min(W*0.92, fa.x));
-      fa.y = Math.max(H*0.55, Math.min(H*0.92, fa.y));
+      fa.y = Math.max(H*0.55, Math.min(this._fryMaxY(), fa.y));
     }
   }
 
@@ -140,7 +407,7 @@ class BreedingScene {
 
     // Update fry positions — slow drift that pulls toward centre-bottom
     const fry = br.fry || [];
-    const gatherX = W*0.5, gatherY = H*0.78;
+    const gatherX = W*0.5, gatherY = H*0.78, fryMaxY = this._fryMaxY();
     fry.forEach(fo => {
       const fa = this._fryAnimFor(fo), k = fa.seed;
       const pullX = (gatherX + Math.sin(this.t*0.3+k)*W*0.14 - fa.x) * 0.4 * dt;
@@ -150,7 +417,7 @@ class BreedingScene {
       fa.x += fa.vx * 40 * dt;
       fa.y += fa.vy * 40 * dt;
       fa.x = Math.max(W*0.08, Math.min(W*0.92, fa.x));
-      fa.y = Math.max(H*0.55, Math.min(H*0.92, fa.y));
+      fa.y = Math.max(H*0.55, Math.min(fryMaxY, fa.y));
       if(Math.abs(fa.vx) > 0.05) fa.facing = fa.vx > 0 ? 1 : -1;
       fa.phase = (fa.phase||0) + dt*2.5;
       fa.wobble = Math.sin(fa.phase) * 0.3;
@@ -171,99 +438,15 @@ class BreedingScene {
     }
 
     // Draw everything
-    this._drawBg(ctx, W, H);
-    this._drawPlants(ctx, W, H);
+    const env = this._env();
+    env.drawBack(ctx, this.t, dt);
     this._drawEggs(ctx, W, H, br.eggs||[]);
     this._drawFry(ctx, W, H, br.fry||[]);
     if(this._fishA) drawFish(ctx, this._fishA, dt);
     if(this._fishB) drawFish(ctx, this._fishB, dt);
+    env.drawFront(ctx, this.t);
     this._drawParticles(ctx);
     this._drawOverlay(ctx, W, H, br);
-  }
-
-  _drawBg(ctx, W, H) {
-    const bg = ctx.createLinearGradient(0,0,0,H);
-    bg.addColorStop(0, '#061a30');
-    bg.addColorStop(0.38, '#1a5270');
-    bg.addColorStop(0.78, '#104a68');
-    bg.addColorStop(1, '#061420');
-    ctx.fillStyle = bg; ctx.fillRect(0,0,W,H);
-    // Cool shimmer bands
-    ctx.save(); ctx.globalAlpha = 0.042;
-    for(let i=0;i<4;i++){
-      const sy = ((this.t*0.18 + i*0.25) % 1)*H;
-      const sg = ctx.createLinearGradient(0,sy-18,0,sy+18);
-      sg.addColorStop(0,'transparent'); sg.addColorStop(0.5,'rgba(100,200,255,1)'); sg.addColorStop(1,'transparent');
-      ctx.fillStyle=sg; ctx.fillRect(0,sy-18,W,36);
-    }
-    ctx.restore();
-    // Light rays from top
-    ctx.save();
-    for(let i=0;i<3;i++){
-      const rx=W*(0.22+i*0.28)+Math.sin(this.t*0.22+i)*10;
-      const rw=i===1?38:16; const ra=i===1?0.07:0.038;
-      const rg=ctx.createLinearGradient(rx,0,rx+rw*0.5,H);
-      rg.addColorStop(0,`rgba(200,235,255,${ra})`); rg.addColorStop(1,'rgba(160,220,255,0)');
-      ctx.fillStyle=rg;
-      ctx.beginPath(); ctx.moveTo(rx-rw/2,0); ctx.lineTo(rx+rw/2,0);
-      ctx.lineTo(rx+rw*1.5,H); ctx.lineTo(rx-rw*0.5,H); ctx.fill();
-    }
-    ctx.restore();
-    // Floating bubbles
-    for(let i=0;i<5;i++){
-      const bx=W*(0.12+i*0.19), by=H-(((this.t*14*(1+i*0.2)+i*60))%H);
-      ctx.save(); ctx.globalAlpha=0.15;
-      ctx.beginPath(); ctx.arc(bx,by,1.5+i%2,0,Math.PI*2);
-      ctx.strokeStyle='rgba(140,210,255,0.9)'; ctx.lineWidth=1; ctx.stroke();
-      ctx.restore();
-    }
-    // White sandy floor
-    const fg=ctx.createLinearGradient(0,H-35,0,H);
-    fg.addColorStop(0,'rgba(225,218,188,0.9)'); fg.addColorStop(1,'rgba(198,188,155,1)');
-    ctx.fillStyle=fg; ctx.fillRect(0,H-35,W,35);
-    // Pebbles (light blue-gray)
-    [[W*0.12,5],[W*0.28,3.5],[W*0.48,4],[W*0.65,3],[W*0.78,5.5],[W*0.88,4]].forEach(([px,pr])=>{
-      const pg=ctx.createRadialGradient(px-pr*0.3,H-24,pr*0.1,px,H-25,pr*1.4);
-      pg.addColorStop(0,'rgba(218,212,182,0.9)'); pg.addColorStop(1,'rgba(168,158,122,0.9)');
-      ctx.beginPath(); ctx.ellipse(px,H-24,pr*1.5,pr,0,0,Math.PI*2);
-      ctx.fillStyle=pg; ctx.fill();
-    });
-  }
-
-  _drawPlants(ctx, W, H) {
-    const t = this.t;
-    const drawPlant = (cx, col, leaves) => {
-      ctx.save();
-      for(let s=0;s<leaves;s++){
-        const bx = cx + (s-Math.floor(leaves/2))*13;
-        const sway = Math.sin(t*0.7 + s*1.2 + cx*0.01)*8;
-        const h2 = 55 + s*8;
-        ctx.beginPath();
-        ctx.moveTo(bx, H-35);
-        ctx.bezierCurveTo(bx+sway*0.3, H-35-h2*0.4, bx+sway*0.7, H-35-h2*0.7, bx+sway, H-35-h2);
-        ctx.strokeStyle = col; ctx.lineWidth = 3-s*0.3; ctx.lineCap='round'; ctx.stroke();
-        ctx.beginPath(); ctx.ellipse(bx+sway, H-35-h2, 5+s, 3, 0.4, 0, Math.PI*2);
-        ctx.fillStyle=col; ctx.fill();
-      }
-      ctx.restore();
-    };
-    // Left cluster — bright aquatic green
-    drawPlant(W*0.10, 'rgba(55,180,65,0.88)', 3);
-    drawPlant(W*0.18, 'rgba(65,200,70,0.78)', 2);
-    // Right cluster — teal-green + blue-teal
-    drawPlant(W*0.82, 'rgba(48,165,100,0.88)', 3);
-    drawPlant(W*0.90, 'rgba(55,140,180,0.75)', 2);
-    // Coral pieces
-    [[W*0.14,'rgba(210,75,55,0.65)'],[W*0.86,'rgba(180,55,140,0.65)']].forEach(([cx,col])=>{
-      ctx.save(); ctx.strokeStyle=col; ctx.lineWidth=2.5; ctx.lineCap='round';
-      for(let i=0;i<2;i++){
-        const bx=cx+(i-0.5)*10;
-        ctx.beginPath(); ctx.moveTo(bx,H-35);
-        ctx.bezierCurveTo(bx-3,H-52,bx+3,H-60,bx+(i?5:-5),H-68-(i*3)); ctx.stroke();
-        ctx.beginPath(); ctx.arc(bx+(i?5:-5),H-68-(i*3),3,0,Math.PI*2); ctx.fillStyle=col; ctx.fill();
-      }
-      ctx.restore();
-    });
   }
 
   _drawEggs(ctx, W, H, eggs) {
@@ -317,6 +500,8 @@ class BreedingScene {
       const finCol  = `rgba(${gray-35},${gray-25},${gray-25},0.75)`;
       const dir = fa.facing;  // 1=right, -1=left
       const wob = fa.wobble;
+      // soft pale halo so the tiny grey fry read against the dark moss
+      drawGlow(ctx, fa.x, fa.y, sz*2.8+4, 'rgb(255,236,190)', 0.26);
       ctx.save();
       ctx.translate(fa.x, fa.y);
       ctx.scale(dir, 1);
