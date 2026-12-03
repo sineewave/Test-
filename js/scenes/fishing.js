@@ -48,20 +48,26 @@ function fishFightProfile(def) {
 
 /* Gear bonuses per inventory item (existing SHOP_ITEMS plus ids future shop items can use). */
 const _FISHING_GEAR_ITEMS = {
-  rare_rod:    { cast: 0.18, red: 0.03, reel: 0.08, snap: 0.1 }, // 精英鱼竿
-  lucky_bait:  { bite: 0.15, perStack: true },                     // 幸运鱼饵 ×3
-  // future gear (see report): rods / reels / lines / bait
-  carbon_rod:  { cast: 0.08, red: 0.02 }, alloy_rod: { cast: 0.14, red: 0.035, reel: 0.05 },
-  master_rod:  { cast: 0.2, red: 0.05, reel: 0.08 }, legend_rod: { cast: 0.25, red: 0.065, reel: 0.12, snap: 0.15 },
-  smooth_reel: { reel: 0.15 }, pro_reel: { reel: 0.28 },
-  braided_line:{ snap: 0.2, red: 0.02 }, titan_line: { snap: 0.35, red: 0.03 },
+  // slot items are listed from lowest to highest tier
+  carbon_rod:  { slot: 'rod', cast: 0.08, red: 0.02 },
+  rare_rod:    { slot: 'rod', cast: 0.18, red: 0.03, reel: 0.08, snap: 0.1 },   // 精英鱼竿 (also +20% rare via rareBoost)
+  alloy_rod:   { slot: 'rod', cast: 0.14, red: 0.035, reel: 0.05 },
+  master_rod:  { slot: 'rod', cast: 0.2, red: 0.05, reel: 0.08 },
+  legend_rod:  { slot: 'rod', cast: 0.25, red: 0.065, reel: 0.12, snap: 0.15 },
+  smooth_reel: { slot: 'reel', reel: 0.15 }, pro_reel: { slot: 'reel', reel: 0.28 },
+  braided_line:{ slot: 'line', snap: 0.2, red: 0.02 }, titan_line: { slot: 'line', snap: 0.35, red: 0.03 },
+  lucky_bait:  { bite: 0.15, perStack: true },                                   // 幸运鱼饵 ×3
   glow_bait:   { bite: 0.2, window: 0.1 }, hook_sharp: { window: 0.15 },
 };
 /** Derive rod power (cast reach), tension tolerance (red-zone start), reel speed etc. from the inventory. */
 function getFishingGear(gs) {
   const inv = (gs && gs.inventory) || {};
   const g = { castReach: 0.8, redStart: 0.86, snapTime: 0.6, reelSpeed: 1, biteSpeed: 1, hookWindow: 1, rareBoost: 1 + (inv.rare_rod || 0) * 0.2, items: [] };
+  // Rods / reels / lines are tiers: only the best owned item in each slot applies.
+  const best = {};
+  for (const [id, b] of Object.entries(_FISHING_GEAR_ITEMS)) if (b.slot && inv[id] > 0) best[b.slot] = id; // listed low → high tier
   for (const [id, b] of Object.entries(_FISHING_GEAR_ITEMS)) {
+    if (b.slot && best[b.slot] !== id) continue;
     const n = Math.min(inv[id] || 0, b.perStack ? 3 : 1);
     if (!n) continue;
     g.items.push(id);

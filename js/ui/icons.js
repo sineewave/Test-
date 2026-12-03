@@ -115,6 +115,10 @@ const _ICON_BODIES = (() => {
     coral: `<path d="M12 18v-5.5c0-1.8-3-2.2-3-4.6V5M12 12.5c0-1.6 3.5-2.2 3.5-4.6V4.5M9 8.8C7.2 8.8 6 7.6 6 5.5M15.5 7.6c1.5 0 2.5-1 2.5-2.6M12 15.5c-2 0-4.2-.6-5.2-2.8"/><path${D} d="M5.5 20.5c0-1.8 2.8-2.8 6.5-2.8s6.5 1 6.5 2.8z"/>`,
     lantern: `<path d="M9.5 3.5h5M12 3.5v2"/><path${D} d="M8 7.5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2z"/><path d="M8 9.5h8M8 14.5h8M10 18.5v2h4v-2"/><path d="M12 11v1.5"/>`,
     bulb: `<path${D} d="M8.5 15.5c0-2.2-2.5-3.4-2.5-6.5a6 6 0 0 1 12 0c0 3.1-2.5 4.3-2.5 6.5z"/><path d="M9 18h6M10 20.5h4"/><path d="M10.5 12.5l1.5-2 1.5 2"/>`,
+    reel: `<circle${D} cx="11" cy="13" r="6"/><circle cx="11" cy="13" r="2"/><path d="M11 13l5.5-5.5"/><circle cx="17.5" cy="6.5" r="1.6"/><path d="M5 13H3"/>`,
+    spool: `<rect${D} x="6" y="5" width="12" height="14" rx="2"/><path d="M4 5h16M4 19h16"/><path d="M8 9h8M8 12h8M8 15h8" stroke-opacity=".7"/>`,
+    hook: `<path d="M14 3v10.5a4.5 4.5 0 0 1-9 0V12"/><path d="M5 12l2.5 2"/><circle${D} cx="14" cy="3.5" r="1.3"/>`,
+    energy: `<rect${D} x="4" y="8" width="16" height="8" rx="2.5" transform="rotate(-20 12 12)"/><path d="M11 9.5l-1.8 3.2h3.6L11 16" />`,
     bait: `<path d="M12 3v6.5"/><path${D} d="M12 9.5c2.6 0 4.5 1.6 4.5 3.6 0 2.3-2 3.4-4.5 3.4s-4.5-1.1-4.5-3.4c0-2 1.9-3.6 4.5-3.6z"/><path d="M12 16.5v1.8a2.2 2.2 0 0 0 4.4 0v-.8"/><path d="M9.5 12.2h.01M14.5 12.2h.01" stroke-width="2.2"/>`,
     stone: `<path${D} d="M4 18.5c-1-3.5 1-8 4.5-9.5 1.5-2.5 5.5-3 8-1 3 1 4.5 5.5 3.5 10.5z"/><path d="M3 18.5h18"/><path d="M9.5 12.5c1 .2 2 .9 2.4 2M15 10.5c.8.5 1.3 1.3 1.4 2.3"/>`,
     flask: `<path d="M9.5 3.5h5M10.3 3.5v5.2L5 18a1.7 1.7 0 0 0 1.5 2.5h11A1.7 1.7 0 0 0 19 18l-5.3-9.3V3.5"/><path${D} stroke="none" d="M7.2 14.2h9.6l2.2 3.8a1.7 1.7 0 0 1-1.5 2.5h-11A1.7 1.7 0 0 1 5 18z"/><path d="M7.2 14.2h9.6"/><circle cx="11" cy="17.3" r=".6"${S}/><circle cx="14" cy="16.4" r=".6"${S}/>`,
@@ -143,6 +147,8 @@ const ICON_FOR = {
   // shop
   brine_shrimp: 'shrimp', fish_food: 'food', tank_light: 'bulb', lucky_bait: 'bait', rare_rod: 'fishing',
   deluxe_tank: 'tank', deco_plant: 'plant', deco_stone: 'stone', deco_coral: 'coral',
+  carbon_rod: 'fishing', alloy_rod: 'fishing', master_rod: 'fishing', legend_rod: 'fishing',
+  smooth_reel: 'reel', pro_reel: 'reel', braided_line: 'spool', titan_line: 'spool', glow_bait: 'bait', hook_sharp: 'hook', energy_bar: 'energy',
   breed_boost: 'flask', lucky_gene: 'dna', golden_tank: 'trophy', skin_slot: 'palette',
   // zones
   river: 'plant', coastal: 'wave', mangrove: 'palm', ocean: 'wave', tropical: 'coral', polar: 'winter', deep: 'lantern',
