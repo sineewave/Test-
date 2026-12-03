@@ -1806,6 +1806,7 @@ body.obs-mode #game-shell[data-scene="fishing"] #notification-area { top: calc(v
 }
 @media (prefers-reduced-motion: reduce) {
   .g2-chip.g2-q, .g2-seg, .g2-sample canvas, .g2-next-egg.g2-courting { animation: none; }
+}
 
 /* ============================================
    PHASE 5 — day loop, home, letter, day summary, story guide
