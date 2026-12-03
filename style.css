@@ -1664,3 +1664,12 @@ body.obs-mode .hint-overlay { bottom: calc(var(--safe-b) + 72px); }
   .panel { transform: none; opacity: 0; }
   .panel.panel-open { opacity: 1; }
 }
+
+/* ── Fishing 2.0: stamina is drawn in-scene; the overlay only keeps the nap/sleep buttons ── */
+.stamina-overlay { left: auto; right: var(--sp-3); transform: none; min-width: 0; padding: 4px; }
+.stamina-overlay .stamina-label,
+.stamina-overlay .stamina-track,
+.stamina-overlay .stamina-txt { display: none; }
+/* In the fishing scene the canvas draws its own HUD row + hint at the top; keep toasts below them. */
+#game-shell[data-scene="fishing"] #notification-area { top: calc(var(--top-bar-h) + var(--safe-t) + 96px); }
+body.obs-mode #game-shell[data-scene="fishing"] #notification-area { top: calc(var(--safe-t) + 96px); }
