@@ -85,12 +85,30 @@ function _drawFinOverlay(ctx, def, w, h, fish, finGene) {
   }
   ctx.globalAlpha=1; ctx.restore();
 }
+/* ---------- per-fish gene cache ----------
+   expressGenes / colour blending only change when genes, colorVariant or type change.
+   Keyed by the fish object itself (WeakMap) so nothing leaks into save data. */
+const _geneCache = new WeakMap();
+function _geneKey(fish) {
+  const g=fish.genes;
+  const gk=g?`${g.color?.[0]}${g.color?.[1]}${g.pattern?.[0]}${g.pattern?.[1]}${g.fin?.[0]}${g.fin?.[1]}${g.glow?.[0]}${g.glow?.[1]}`:'-';
+  return `${fish.type}|${fish.colorVariant||''}|${gk}`;
+}
+function _fishGeneInfo(fish) {
+  let c=_geneCache.get(fish);
+  const key=_geneKey(fish);
+  if(c && c.key===key && c.baseDef===fish.def && c.genes===fish.genes) return c;
+  const ph=expressGenes(fish.genes);
+  c={ key, baseDef:fish.def, genes:fish.genes, ph, def:_computeGeneDef(fish, ph) };
+  _geneCache.set(fish, c);
+  return c;
+}
+
 // Outer halo drawn BEFORE the fish — only for fish with glow gene expressed.
 // The gradient starts at the fish body edge and fades outward, never overlapping the fish.
 function _drawGlowHalo(ctx, fish, t) {
-  const genes = fish.genes;
-  if(!genes) return;
-  const ph = expressGenes(genes);
+  if(!fish.genes) return;
+  const ph = _fishGeneInfo(fish).ph;
   if(!ph || ph.glow === '0') return; // only glow-gene fish
   const def = fish.def;
   const bs = fish.birthScale || 0.6;
@@ -108,15 +126,43 @@ function _drawGlowHalo(ctx, fish, t) {
   ctx.beginPath(); ctx.arc(fish.x, fish.y, outerR, 0, Math.PI*2); ctx.fill();
   ctx.restore();
 }
-function _getGeneDef(fish) {
-  const genes=fish.genes; if(!genes) return fish.def;
-  const ph=expressGenes(genes);
+function _computeGeneDef(fish, ph) {
+  if(!fish.genes) return fish.def;
   const ca=GENE_DEFS.color?.alleles?.[ph.color];
   if(!ca||ph.color==='o') return fish.def;
   const body=_blendHex(fish.def.body, ca.hex, 0.3);
   const fin=_blendHex(fish.def.fin, ca.hex, 0.2);
   const gr=parseInt(ca.hex.slice(1,3),16),gg=parseInt(ca.hex.slice(3,5),16),gb=parseInt(ca.hex.slice(5,7),16);
   return {...fish.def, body, fin, glow:`rgba(${gr},${gg},${gb},0.6)`};
+}
+function _getGeneDef(fish) {
+  if(!fish.genes) return fish.def;
+  return _fishGeneInfo(fish).def;
+}
+
+/* ---------- glow sprites (replace per-frame shadowBlur) ----------
+   One small pre-rendered radial sprite per colour, tinted via source-in. */
+const _glowSprites = new Map();
+function _glowSprite(color) {
+  let s=_glowSprites.get(color);
+  if(s) return s;
+  const N=64; s=document.createElement('canvas'); s.width=s.height=N;
+  const g=s.getContext('2d');
+  const gr=g.createRadialGradient(N/2,N/2,0,N/2,N/2,N/2);
+  gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(0.35,'rgba(255,255,255,0.55)'); gr.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=gr; g.fillRect(0,0,N,N);
+  g.globalCompositeOperation='source-in'; g.fillStyle=color; g.fillRect(0,0,N,N);
+  if(_glowSprites.size>256) _glowSprites.clear();
+  _glowSprites.set(color,s);
+  return s;
+}
+/** Soft glow centred at (x,y) with radius r. Uses current globalAlpha × alpha. */
+function drawGlow(ctx, x, y, r, color, alpha=1) {
+  if(r<=0) return;
+  const prev=ctx.globalAlpha;
+  ctx.globalAlpha=prev*alpha;
+  ctx.drawImage(_glowSprite(color), x-r, y-r, r*2, r*2);
+  ctx.globalAlpha=prev;
 }
 function drawFish(ctx, fish, dt) {
   const def = fish.def;
@@ -155,7 +201,7 @@ function drawFish(ctx, fish, dt) {
     const drawFn = FISH_SHAPES[def.shape] || _shapeOval;
     const gd = _getGeneDef(fish);
     drawFn(ctx, gd, w, h, fish);
-    const finG = fish.genes ? expressGenes(fish.genes).fin : 'n';
+    const finG = fish.genes ? _fishGeneInfo(fish).ph.fin : 'n';
     if(finG!=='n'&&finG!=='s') _drawFinOverlay(ctx, gd, w, h, fish, finG);
   }
   drawColorVariantOverlay(ctx, fish, w, h);

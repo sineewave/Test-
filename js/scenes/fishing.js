@@ -3,42 +3,100 @@
 /* ============================================
    FISHING SCENE
    ============================================ */
+const _FISHING_BASKET_CAP = 8;
+
 class FishingScene {
   constructor(canvas, gs) {
-    this.canvas=canvas; this.ctx=canvas.getContext('2d'); this.gs=gs; this.t=0; this.active=false;
-    this.charging=false; this.chargeStart=0; this.chargeX=canvas.width/2;
+    this.canvas=canvas; this.ctx=canvas.getContext('2d'); this.gs=gs; this.t=0; this._active=false;
+    this.charging=false; this.chargeStart=0; this.chargeX=this.W/2;
     this.bubbles=[]; this.wildFish=[]; this.lastSpawn=0; this.particles=[];
+    // seabed pebbles: x as a fraction of W, y as px above the floor
     this.seabed=Array.from({length:22},()=>({
-      x:Math.random()*canvas.width, y:canvas.height-18-Math.random()*28,
+      xf:Math.random(), dy:18+Math.random()*28,
       r:1.5+Math.random()*4, c:['#a8dadc','#457b9d','#e76f51','#95d5b2','#c77dff'][Math.floor(Math.random()*5)],
     }));
     this._bindInput();
+    this._onResize=()=>this._clampToBounds();
+    canvas.addEventListener('viewportresize', this._onResize);
+  }
+
+  get W(){ return viewSize(this.canvas).W; }
+  get H(){ return viewSize(this.canvas).H; }
+
+  // Leaving the scene (Game.switchScene sets active=false) cancels any charge in progress.
+  get active(){ return this._active; }
+  set active(v){ this._active=!!v; if(!v) this.charging=false; }
+
+  _isLive(){ return this._active && !this._destroyed && typeof Game!=='undefined' && Game.scene==='fishing' && Game.fishing===this; }
+
+  destroy(){
+    const c=this.canvas;
+    for(const [type,fn,opt] of this._listeners||[]) c.removeEventListener(type, fn, opt);
+    this._listeners=[];
+    c.removeEventListener('viewportresize', this._onResize);
+    this.charging=false; this._active=false; this._destroyed=true;
+  }
+
+  _clampToBounds(){
+    const W=this.W, H=this.H;
+    this.chargeX=Math.max(0, Math.min(W, this.chargeX));
+    const top=Math.max(50, H*0.12), bot=Math.max(top+10, H-110);
+    for(const f of this.wildFish){ f.baseY=Math.max(top, Math.min(bot, f.baseY)); }
+    for(const b of this.bubbles){ b.x=Math.max(b.r, Math.min(W-b.r, b.x)); b.y=Math.min(b.y, H-20); }
+  }
+
+  /** Space left in the basket after the casts already in flight land. */
+  _basketSpaceLeft(){
+    const pending=this.bubbles.filter(b=>!b.caught||!b.caught.def.stackable).length;
+    return _FISHING_BASKET_CAP-this.gs.basket.length-pending;
+  }
+
+  /** Can a new cast start? Shows the reason when it can't. */
+  _canCast(){
+    if((this.gs.stamina??100)<=0){
+      Game.notify('体力耗尽！回鱼缸休息一下再来 😴','warning'); return false;
+    }
+    if(this._basketSpaceLeft()<=0){
+      Game.notify('鱼篮已满，先去整理鱼篮','warning'); return false;
+    }
+    return true;
   }
 
   _bindInput() {
     const c=this.canvas;
-    const getX=e=>{ const r=c.getBoundingClientRect(),cx=e.touches?e.touches[0].clientX:e.clientX; return (cx-r.left)*(c.width/r.width); };
-    c.addEventListener('mousedown', e=>{ if(!this.active)return; const conf=this.bubbles.find(b=>b.needsConfirm); if(conf){this._confirmCatch(conf);return;} this.charging=true; this.chargeStart=Date.now(); this.chargeX=getX(e); });
-    c.addEventListener('mousemove', e=>{ if(this.charging&&this.active) this.chargeX=getX(e); });
-    c.addEventListener('mouseup',   e=>{ if(this.active&&this.charging) this._launch(); });
-    c.addEventListener('mouseleave',e=>{ if(this.active&&this.charging) this._launch(); });
-    c.addEventListener('touchstart',e=>{ if(!this.active)return; e.preventDefault(); const conf=this.bubbles.find(b=>b.needsConfirm); if(conf){this._confirmCatch(conf);return;} this.charging=true; this.chargeStart=Date.now(); this.chargeX=getX(e); },{passive:false});
-    c.addEventListener('touchmove', e=>{ if(this.charging&&this.active){e.preventDefault(); this.chargeX=getX(e);} },{passive:false});
-    c.addEventListener('touchend',  e=>{ if(this.active&&this.charging){e.preventDefault(); this._launch();} },{passive:false});
+    const getX=e=>{ const p=eventPoint(e); return Viewport.toLogical(c, p.clientX, p.clientY).x; };
+    const press=e=>{
+      const conf=this.bubbles.find(b=>b.needsConfirm); if(conf){this._confirmCatch(conf);return;}
+      if(!this._canCast()) { this.charging=false; return; }
+      this.charging=true; this.chargeStart=Date.now(); this.chargeX=getX(e);
+    };
+    const onMouseDown=e=>{ if(!this._isLive())return; press(e); };
+    const onMouseMove=e=>{ if(this.charging&&this._isLive()) this.chargeX=getX(e); };
+    const onMouseUp  =e=>{ if(this.charging&&this._isLive()) this._launch(); else this.charging=false; };
+    const onTouchStart=e=>{ if(!this._isLive())return; e.preventDefault(); press(e); };
+    const onTouchMove =e=>{ if(this.charging&&this._isLive()){e.preventDefault(); this.chargeX=getX(e);} };
+    const onTouchEnd  =e=>{ if(this.charging&&this._isLive()){e.preventDefault(); this._launch();} else this.charging=false; };
+    // An interrupted touch (system gesture, alert, etc.) cancels the charge without casting.
+    const onTouchCancel=()=>{ this.charging=false; };
+    const np={passive:false};
+    this._listeners=[
+      ['mousedown',onMouseDown,undefined], ['mousemove',onMouseMove,undefined],
+      ['mouseup',onMouseUp,undefined], ['mouseleave',onMouseUp,undefined],
+      ['touchstart',onTouchStart,np], ['touchmove',onTouchMove,np],
+      ['touchend',onTouchEnd,np], ['touchcancel',onTouchCancel,undefined],
+    ];
+    for(const [type,fn,opt] of this._listeners) c.addEventListener(type, fn, opt);
   }
 
   _launch() {
-    if((this.gs.stamina??100)<=0){
-      Game.notify('体力耗尽！回鱼缸休息一下再来 😴','warning');
-      this.charging=false; return;
-    }
+    this.charging=false;
+    if(!this._canCast()) return; // stamina / basket re-checked at release: no cost if refused
     const s=Math.min((Date.now()-this.chargeStart)/1000,3);
     const drainMult = TIME_CONFIG[getCurrentTimeOfDay()].staminaDrain;
     const cost = Math.round(8 * drainMult);
     this.gs.stamina=Math.max(0,(this.gs.stamina??100)-cost);
-    this.bubbles.push({ x:this.chargeX, y:this.canvas.height-48, r:18+s*22, vy:-(210+(1-s/3)*90), life:0, maxLife:3.5, caught:null });
+    this.bubbles.push({ x:this.chargeX, y:this.H-48, r:18+s*22, vy:-(210+(1-s/3)*90), life:0, maxLife:3.5, caught:null });
     AudioManager.sfxLaunch(s/3);
-    this.charging=false;
     UIManager._updateStaminaBar(this.gs);
     if((this.gs.stamina??100)<=20 && (this.gs.stamina??100)>0){
       Game.notify(`体力不足了，快回去休息 🥱 (当前时段 ${drainMult>1?'消耗×'+drainMult.toFixed(1):''})`, 'info');
@@ -64,7 +122,8 @@ class FishingScene {
       if(commons.length) def=commons[Math.floor(Math.random()*commons.length)];
     }
     const fromRight=Math.random()>0.5, f=new Fish(def.id,'wild');
-    f.x=fromRight?this.canvas.width+60:-60; f.y=70+Math.random()*(this.canvas.height-180);
+    const W=this.W, H=this.H, top=Math.max(50, H*0.12), bot=Math.max(top+10, H-110);
+    f.x=fromRight?W+60:-60; f.y=top+Math.random()*(bot-top);
     f.baseY=f.y; f.vx=(fromRight?-1:1)*def.speed*1.3; f.facing=fromRight?-1:1; f.targetFacing=f.facing;
     f.birthScale=Math.random()<0.03?0.8+Math.random()*0.2:0.35+Math.random()*0.30;
     f.age=0;
@@ -122,7 +181,8 @@ class FishingScene {
     const _z=FISHING_ZONES.find(z=>z.id===(this.gs.currentZone||'river'))||FISHING_ZONES[0];
     const _bait=1-Math.min(this.gs.inventory?.lucky_bait||0,3)*0.15;
     if(this.t-this.lastSpawn>(2.2+Math.random()*2.8)/_z.spawnFactor*_bait&&this.wildFish.length<6){this.lastSpawn=this.t; this._spawnWild();}
-    this.wildFish=this.wildFish.filter(f=>f.captured||(f.x>-160&&f.x<this.canvas.width+160));
+    const W=this.W;
+    this.wildFish=this.wildFish.filter(f=>f.captured||(f.x>-160&&f.x<W+160));
     for(const f of this.wildFish){if(f.captured)continue; f.phase+=dt; f.y=f.baseY+Math.sin(f.phase*1.1+f.id)*14; f.x+=f.vx*dt*60;}
     const done=[];
     for(const b of this.bubbles){
@@ -134,6 +194,10 @@ class FishingScene {
           if(b.escapeTimer<=0){
             const ef=b.caught;
             ef.captured=false; ef.vx=(Math.random()>0.5?1:-1)*ef.def.speed*2.8; ef.fleeTimer=1.8;
+            // B7: face the escape direction (squash-turn, never swim backwards) from the bubble's spot
+            const dir=ef.vx>0?1:-1;
+            if(ef.targetFacing!==dir){ ef.targetFacing=dir; ef.flipT=0; }
+            ef.x=b.x; ef.baseY=b.y; ef.y=b.y;
             // escape splash burst
             this._catchParticles(b.x, b.y, ef.def.body);
             for(let i=0;i<6;i++) this.particles.push({x:b.x+(Math.random()-0.5)*b.r,y:b.y+(Math.random()-0.5)*b.r,vx:(Math.random()-0.5)*80,vy:-60-Math.random()*60,c:'rgba(180,240,255,0.9)',r:1.5+Math.random()*2,life:0.5,maxLife:0.5,alpha:1});
@@ -183,8 +247,8 @@ class FishingScene {
       const col=frac>0.45?'#ffd43b':'#ff4d4d';
       ctx.beginPath(); ctx.arc(0,0,b.r+5,-Math.PI/2,-Math.PI/2+Math.PI*2*frac); ctx.strokeStyle=col; ctx.lineWidth=3.5; ctx.stroke();
       ctx.font=`bold ${b.r*0.38}px sans-serif`; ctx.textAlign='center'; ctx.fillStyle=col;
-      ctx.shadowColor=col; ctx.shadowBlur=8;
-      ctx.fillText('点击!',0,b.r+18); ctx.shadowBlur=0;
+      drawGlow(ctx, 0, b.r+18-b.r*0.13, b.r*0.6, col, 0.35);
+      ctx.fillText('点击!',0,b.r+18);
     }
     ctx.restore();
   }
@@ -215,7 +279,7 @@ class FishingScene {
       }
       // Lily pads
       for(let i=0;i<3;i++){
-        const lx=80+i*220+Math.sin(t*0.2+i)*10, ly=H-55+Math.sin(t*0.3+i*1.4)*4;
+        const lx=W*(0.11+i*0.31)+Math.sin(t*0.2+i)*10, ly=H-55+Math.sin(t*0.3+i*1.4)*4;
         ctx.globalAlpha=0.6; ctx.fillStyle='#2d7a1a';
         ctx.beginPath(); ctx.arc(lx,ly,18+i*4,0,Math.PI*2); ctx.fill();
         ctx.beginPath(); ctx.moveTo(lx,ly); ctx.arc(lx,ly,18+i*4,0,-0.8,true); ctx.fillStyle='#1a5010'; ctx.fill();
@@ -257,7 +321,7 @@ class FishingScene {
       }
       ctx.globalAlpha=1;
       // Coral formations
-      const corals=[{x:65,h:40,col:'#e76f51'},{x:155,h:32,col:'#f4a261'},{x:W-75,h:38,col:'#e63946'},{x:W-175,h:28,col:'#da77f2'},{x:W/2+40,h:35,col:'#ff6b9d'}];
+      const corals=[{x:W*0.09,h:40,col:'#e76f51'},{x:W*0.22,h:32,col:'#f4a261'},{x:W*0.89,h:38,col:'#e63946'},{x:W*0.75,h:28,col:'#da77f2'},{x:W*0.56,h:35,col:'#ff6b9d'}];
       for(const {x,h,col} of corals){
         ctx.strokeStyle=col; ctx.lineWidth=3.5; ctx.lineCap='round';
         for(let b=0;b<5;b++){
@@ -280,12 +344,12 @@ class FishingScene {
         const px=((i*139+t*7)%W), py=((i*73+t*4.5)%(H*0.88))+H*0.06;
         const brightness=0.4+Math.sin(t*1.8+i*0.9)*0.4;
         const sz=0.7+Math.sin(t*2.2+i)*0.5;
-        ctx.shadowColor='#00ddc0'; ctx.shadowBlur=8;
-        ctx.globalAlpha=brightness*0.7;
+        ctx.globalAlpha=Math.max(0,brightness)*0.7;
+        drawGlow(ctx, px, py, sz+7, '#00ddc0', 0.8);
         ctx.fillStyle='rgba(0,220,190,1)';
-        ctx.beginPath(); ctx.arc(px,py,sz,0,Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(px,py,Math.max(0.1,sz),0,Math.PI*2); ctx.fill();
       }
-      ctx.shadowBlur=0; ctx.globalAlpha=1;
+      ctx.globalAlpha=1;
       // Faint shimmer lines
       ctx.globalAlpha=0.035;
       for(let i=0;i<10;i++){
@@ -300,7 +364,7 @@ class FishingScene {
       ctx.fillStyle=fg; ctx.beginPath(); ctx.moveTo(0,H-42);
       for(let x=0;x<=W;x+=28) ctx.lineTo(x,H-42+Math.sin(x*0.038+t*0.05)*14);
       ctx.lineTo(W,H); ctx.lineTo(0,H); ctx.fill();
-      for(const s of this.seabed){ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);ctx.fillStyle=s.c;ctx.globalAlpha=0.35;ctx.fill();}
+      for(const s of this.seabed){ctx.beginPath();ctx.arc(s.xf*W,H-s.dy,s.r,0,Math.PI*2);ctx.fillStyle=s.c;ctx.globalAlpha=0.35;ctx.fill();}
       ctx.globalAlpha=1;
     }
     else {
@@ -315,23 +379,23 @@ class FishingScene {
       ctx.fillStyle=fg; ctx.beginPath(); ctx.moveTo(0,H-48);
       for(let x=0;x<=W;x+=28)ctx.lineTo(x,H-48+Math.sin(x*0.045)*10);
       ctx.lineTo(W,H); ctx.lineTo(0,H); ctx.fill();
-      for(const s of this.seabed){ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);ctx.fillStyle=s.c;ctx.globalAlpha=0.65;ctx.fill();ctx.globalAlpha=1;}
+      for(const s of this.seabed){ctx.beginPath();ctx.arc(s.xf*W,H-s.dy,s.r,0,Math.PI*2);ctx.fillStyle=s.c;ctx.globalAlpha=0.65;ctx.fill();ctx.globalAlpha=1;}
     }
   }
 
   render(dt) {
-    const ctx=this.ctx, W=this.canvas.width, H=this.canvas.height;
+    const ctx=this.ctx, W=this.W, H=this.H;
     this.update(dt);
     const _rz=FISHING_ZONES.find(z=>z.id===(this.gs.currentZone||'river'))||FISHING_ZONES[0];
     const bgSrc=ASSETS.backgrounds[`fishing_bg_${_rz.id}`];
     const fgSrc=ASSETS.backgrounds[`fishing_fg_${_rz.id}`];
-    if(imgReady(bgSrc)){ctx.drawImage(_imgs[bgSrc],0,0,W,H);}
+    if(imgReady(bgSrc)){drawImageCover(ctx,_imgs[bgSrc],W,H);}
     else { this._drawZoneBg(ctx,_rz,W,H); }
     // weather visual overlay
     this._drawWeatherFx(ctx, W, H);
     for(const f of this.wildFish){if(!f.captured){ _drawGlowHalo(ctx,f,this.t); drawFish(ctx,f,dt); _drawFishSparkles(ctx,f,this.t); }}
     for(const b of this.bubbles)this._drawBubble(ctx,b);
-    if(imgReady(fgSrc)){ctx.globalAlpha=0.82;ctx.drawImage(_imgs[fgSrc],0,0,W,H);ctx.globalAlpha=1;}
+    if(imgReady(fgSrc)){ctx.globalAlpha=0.82;drawImageCover(ctx,_imgs[fgSrc],W,H);ctx.globalAlpha=1;}
     // Fishing rod arm + cast line
     const rodBase={x:W*0.5, y:H};
     const rodTip={x:W*0.5+W*0.18, y:H-70};

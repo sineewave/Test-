@@ -7,7 +7,15 @@
    ============================================ */
 
 // Color helpers — HSL-based to preserve saturation
+// Memoised: colours come from a small fixed palette, but these run per fish per frame.
+const _hslCache = new Map();
 function _hexToHsl(hex) {
+  const hit=_hslCache.get(hex); if(hit) return hit;
+  const res=_hexToHslRaw(hex);
+  if(_hslCache.size<2000) _hslCache.set(hex,res);
+  return res;
+}
+function _hexToHslRaw(hex) {
   const n=parseInt((hex||'#888888').replace(/[^0-9a-f]/gi,'').padStart(6,'8').slice(0,6),16);
   const r=(n>>16)/255, g=((n>>8)&0xff)/255, b=(n&0xff)/255;
   const max=Math.max(r,g,b), min=Math.min(r,g,b), d=max-min;
@@ -25,21 +33,34 @@ function _hslToRgbStr(h,s,l) {
   const hf=(t)=>{if(t<0)t+=1;if(t>1)t-=1;if(t<1/6)return p+(q-p)*6*t;if(t<1/2)return q;if(t<2/3)return p+(q-p)*(2/3-t)*6;return p;};
   return `rgb(${Math.round(hf(h+1/3)*255)},${Math.round(hf(h)*255)},${Math.round(hf(h-1/3)*255)})`;
 }
+const _shadeCache = new Map();
 function _hexLighten(hex, amt) {
+  const k='L'+hex+'|'+amt; let v=_shadeCache.get(k); if(v) return v;
   const [h,s,l]=_hexToHsl(hex);
-  return _hslToRgbStr(h, Math.min(100,s+10), Math.min(96,l+amt*0.55));
+  v=_hslToRgbStr(h, Math.min(100,s+10), Math.min(96,l+amt*0.55));
+  if(_shadeCache.size<4000) _shadeCache.set(k,v);
+  return v;
 }
 function _hexDarken(hex, amt) {
+  const k='D'+hex+'|'+amt; let v=_shadeCache.get(k); if(v) return v;
   const [h,s,l]=_hexToHsl(hex);
-  return _hslToRgbStr(h, Math.min(100,s+5), Math.max(4,l-amt*0.55));
+  v=_hslToRgbStr(h, Math.min(100,s+5), Math.max(4,l-amt*0.55));
+  if(_shadeCache.size<4000) _shadeCache.set(k,v);
+  return v;
 }
 // Gentle radial gradient: subtle highlight → base color → mild shadow
+const _bodyStopCache = new Map();
 function _bodyGrad(ctx, hex, cx, cy, rx, ry) {
-  const [h,s,l]=_hexToHsl(hex);
+  let stops=_bodyStopCache.get(hex);
+  if(!stops){
+    const [h,s,l]=_hexToHsl(hex);
+    stops=[_hslToRgbStr(h, Math.min(100,s+6), Math.min(88,l+16)), _hslToRgbStr(h, Math.min(100,s+8), Math.max(10,l-10))];
+    if(_bodyStopCache.size<2000) _bodyStopCache.set(hex,stops);
+  }
   const gr=ctx.createRadialGradient(cx-rx*0.22, cy-ry*0.26, ry*0.08, cx, cy, Math.max(rx,ry)*1.05);
-  gr.addColorStop(0,    _hslToRgbStr(h, Math.min(100,s+6),  Math.min(88,l+16)));
+  gr.addColorStop(0,    stops[0]);
   gr.addColorStop(0.55, hex);
-  gr.addColorStop(1,    _hslToRgbStr(h, Math.min(100,s+8),  Math.max(10,l-10)));
+  gr.addColorStop(1,    stops[1]);
   return gr;
 }
 
@@ -639,13 +660,22 @@ function drawColorVariantOverlay(ctx, fish, w, h) {
       ctx.fillStyle=gr; ctx.beginPath(); ctx.ellipse(cx,0,rx,ry,0,0,Math.PI*2); ctx.fill();
       break;
     }
-    case 'sparkle':
+    case 'sparkle': {
+      // Deterministic twinkle: dot layout seeded by fish id, alpha driven by sin(time).
+      const seed=(fish.id||0)*7.13+(fish.type||0)*1.7;
+      const tt=performance.now()/1000;
+      const rnd=k=>{ const x=Math.sin(seed*12.9898+k*78.233)*43758.5453; return x-Math.floor(x); };
+      ctx.fillStyle='rgb(255,255,180)';
       for(let i=0;i<10;i++){
-        const a=(i/10)*Math.PI*2, sr=(0.3+Math.random()*0.4)*rx;
-        ctx.beginPath(); ctx.arc(cx+Math.cos(a)*sr, Math.sin(a)*sr*(ry/rx), 1.4+Math.random(), 0, Math.PI*2);
-        ctx.fillStyle=`rgba(255,255,180,${0.5+Math.random()*0.4})`; ctx.fill();
+        const a=(i/10)*Math.PI*2+rnd(i)*0.5, sr=(0.3+rnd(i+20)*0.4)*rx;
+        const tw=0.5+0.5*Math.sin(tt*(2.2+rnd(i+40)*1.6)+rnd(i+60)*6.283);
+        ctx.globalAlpha=0.15+0.75*tw;
+        ctx.beginPath(); ctx.arc(cx+Math.cos(a)*sr, Math.sin(a)*sr*(ry/rx), (1.1+rnd(i+80)*0.8)*(0.7+0.5*tw), 0, Math.PI*2);
+        ctx.fill();
       }
+      ctx.globalAlpha=1;
       break;
+    }
     case 'iridescent': {
       const ir=ctx.createLinearGradient(cx-rx,-ry,cx+rx,ry);
       ir.addColorStop(0,'rgba(255,140,200,0.26)'); ir.addColorStop(0.33,'rgba(140,255,200,0.26)');
