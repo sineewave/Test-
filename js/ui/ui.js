@@ -15,30 +15,168 @@ const UIManager = {
     // Track finger movement so scroll gestures don't trigger onclick
     document.addEventListener('touchstart', ()=>{ this._touchMoved=false; }, {passive:true});
     document.addEventListener('touchmove',  ()=>{ this._touchMoved=true;  }, {passive:true});
-    // Close feed menu on outside click
+    // Close feed menu / env popover on outside click
     document.addEventListener('click', e=>{
       const fab=document.getElementById('feed-fab');
       if(fab && !fab.contains(e.target)) document.getElementById('feed-menu')?.classList.add('hidden');
+      const strip=document.getElementById('env-strip'), pop=document.getElementById('env-pop');
+      if(strip && pop && !strip.contains(e.target) && !pop.contains(e.target)) this.toggleEnvPop(false);
     });
+    document.getElementById('env-strip')?.addEventListener('click',()=>this.toggleEnvPop());
+    document.addEventListener('keydown', e=>{
+      if(e.key!=='Escape') return;
+      if(this.active) this.closePanel();
+      this.toggleEnvPop(false);
+    });
+    // Scroll cues (fade edge) on scrollable scene areas and panel bodies
+    ['shop-shelves','aqua-floor','bounty-board'].forEach(id=>this._watchScroll(document.getElementById(id)));
+    document.querySelectorAll('.panel-content').forEach(el=>this._watchScroll(el));
+    this._wrapGame();
   },
+
+  // ── Game integration (game.js is not edited; we wrap at runtime) ──────
+  // Every state-changing Game action re-renders whichever panel/scene is open,
+  // so index-based buttons can never act on a stale list.
+  _wrapGame(){
+    if(typeof Game==='undefined' || Game._uiWrapped) return;
+    Game._uiWrapped=true;
+    Game.notify=(msg,type)=>this.toast(msg,type);
+    const ACTIONS=['toTank','sellFish','release','fromTank','sellAllBasket','releaseAllBasket','sellStack','convertStack',
+      'feedFry','returnFromBreedRoom','buyFish','buyShopItem','buyShopItemPearl','buyPearlFish',
+      'claimBounty','acceptBounty','cancelBounty','claimFlashBounty','save','saveNamed','delSave'];
+    for(const name of ACTIONS){
+      const orig=Game[name]; if(typeof orig!=='function') continue;
+      Game[name]=function(...args){
+        const r=orig.apply(this,args);
+        UIManager._afterAction();
+        return r;
+      };
+    }
+  },
+  _afterAction(){
+    if(!Game.state) return;
+    this.refreshActive();
+    if(Game.scene==='shop') this._renderShop(Game.state);
+    else if(Game.scene==='bounty') this._renderBounty(Game.state);
+  },
+  /** Re-render whichever panel is open (codex keeps its own navigation state). */
+  refreshActive(){ if(this.active && this.active!=='codex') this.refresh(this.active); },
+  /** Run a Game action, then re-render the open panel. */
+  act(fn){ try{ return fn(); } finally { this.refreshActive(); } },
+
+  // ── Confirm-by-second-tap ─────────────────────────────────
+  _needsConfirm(f){ return !!f && (f.def?.rarity==='rare' || f.def?.rarity==='legendary' || (f.generation||1)>1); },
+  /** Returns true if the button was already armed (proceed); otherwise arms it and returns false. */
+  _armed(btn, label='再点一次确认'){
+    if(!btn) return true;
+    if(btn.classList.contains('confirming')){ this._disarm(btn); return true; }
+    document.querySelectorAll('button.confirming').forEach(b=>this._disarm(b));
+    btn._label=btn.innerHTML; btn.classList.add('confirming'); btn.textContent=label;
+    btn._t=setTimeout(()=>this._disarm(btn),3000);
+    return false;
+  },
+  _disarm(btn){ clearTimeout(btn._t); if(btn.classList.contains('confirming')){ btn.classList.remove('confirming'); if(btn._label!=null) btn.innerHTML=btn._label; } },
+  /** Fish actions from basket/library. Fish are addressed by id, not by (possibly stale) index. */
+  fishAct(action, fishId, btn){
+    if(this._touchMoved) return;
+    const gs=Game.state; if(!gs) return;
+    const list=action==='fromTank'?gs.tankFish:gs.basket;
+    const idx=list.findIndex(f=>f.id===fishId);
+    if(idx<0){ this.toast('这条鱼已经不在这里了','warning'); this.refreshActive(); return; }
+    if((action==='sell'||action==='release') && this._needsConfirm(list[idx]) && !this._armed(btn)) return;
+    const m={sell:'sellFish',release:'release',toTank:'toTank',fromTank:'fromTank'}[action];
+    this.act(()=>Game[m](idx));
+  },
+  bulkAct(action, btn){
+    const gs=Game.state; if(!gs) return;
+    if(gs.basket.some(f=>this._needsConfirm(f)) && !this._armed(btn,'含稀有/繁育鱼，再点确认')) return;
+    this.act(()=>action==='sell'?Game.sellAllBasket():Game.releaseAllBasket());
+  },
+
+  // ── Toasts ────────────────────────────────────────────────
+  // Max 3 visible; identical consecutive messages collapse into one with a ×N counter.
+  _TOAST_MAX:3,
+  toast(msg, type='info'){
+    const area=document.getElementById('notification-area'); if(!area) return;
+    const live=[...area.children].filter(c=>!c.classList.contains('leaving'));
+    const last=live[live.length-1];
+    const life=type==='achievement'?3400:2600;
+    if(last && last._msg===msg && last._type===type){
+      last._n=(last._n||1)+1;
+      const c=last.querySelector('.toast-count'); c.textContent=`×${last._n}`; c.hidden=false;
+      last.classList.remove('bump'); void last.offsetWidth; last.classList.add('bump');
+      clearTimeout(last._t); last._t=setTimeout(()=>this._dismissToast(last),life);
+      return;
+    }
+    const el=document.createElement('div');
+    el.className=`notification notification-${type}`;
+    el.setAttribute('role', type==='error'||type==='warning'?'alert':'status');
+    el.innerHTML='<span class="toast-dot" aria-hidden="true"></span><span class="toast-msg"></span><span class="toast-count" hidden></span>';
+    el.querySelector('.toast-msg').textContent=msg;
+    el._msg=msg; el._type=type;
+    area.appendChild(el);
+    requestAnimationFrame(()=>el.classList.add('show'));
+    el._t=setTimeout(()=>this._dismissToast(el),life);
+    live.push(el);
+    while(live.length>this._TOAST_MAX) this._dismissToast(live.shift());
+  },
+  _dismissToast(el){
+    if(!el || el.classList.contains('leaving')) return;
+    clearTimeout(el._t); el.classList.add('leaving'); el.classList.remove('show');
+    setTimeout(()=>el.remove(),320);
+  },
+
+  // ── Env popover (phone: the compact time chip expands on tap) ──
+  toggleEnvPop(force){
+    const pop=document.getElementById('env-pop'), strip=document.getElementById('env-strip'); if(!pop||!strip) return;
+    const open=force===undefined?pop.classList.contains('hidden'):force;
+    pop.classList.toggle('hidden',!open); strip.setAttribute('aria-expanded',String(open));
+    if(open) this._updateEnvStrip();
+  },
+
+  // ── Scroll cue: .can-scroll-down / .can-scroll-up drive a CSS fade edge ──
+  _watchScroll(el){
+    if(!el || el._scrollWatched) return; el._scrollWatched=true;
+    const upd=()=>this._updScrollCue(el);
+    el.addEventListener('scroll',upd,{passive:true});
+    if(window.ResizeObserver) new ResizeObserver(upd).observe(el);
+  },
+  _updScrollCue(el){
+    if(!el) return;
+    const more=el.scrollHeight-el.clientHeight-el.scrollTop>4;
+    el.classList.toggle('can-scroll-down',more);
+    el.classList.toggle('can-scroll-up',el.scrollTop>4);
+  },
+
   toggle(id){ this.active===id?this.closePanel():this.openPanel(id); },
   openPanel(id){
     this.closePanel(); const el=document.getElementById(`panel-${id}`); if(!el)return;
     AudioManager.sfxButton();
     this.active=id; document.getElementById('panel-backdrop').classList.remove('hidden');
+    document.getElementById('game-shell')?.classList.add('has-panel');
+    document.getElementById('feed-menu')?.classList.add('hidden');
+    this.toggleEnvPop(false);
     el.classList.remove('hidden'); requestAnimationFrame(()=>el.classList.add('panel-open'));
-    document.querySelector(`[data-panel="${id}"]`)?.classList.add('active'); this.refresh(id);
+    document.querySelector(`[data-panel="${id}"]`)?.classList.add('active');
+    const pc=el.querySelector('.panel-content'); if(pc) pc.scrollTop=0;
+    this.refresh(id, true);
   },
   closePanel(){
     if(!this.active)return;
     const el=document.getElementById(`panel-${this.active}`);
     el?.classList.remove('panel-open'); el?.classList.add('hidden');
     document.getElementById('panel-backdrop').classList.add('hidden');
+    document.getElementById('game-shell')?.classList.remove('has-panel');
     document.querySelectorAll('.menu-btn').forEach(b=>b.classList.remove('active')); this.active=null;
+    this._breedSig=null;
   },
-  refresh(id){
+  refresh(id, force){
     const gs=Game.state; if(!gs)return;
-    ({basket:()=>this._basket(gs),breed:()=>this._breed(gs),codex:()=>this._codex(gs),save:()=>this._save(gs),settings:()=>this._settings(gs),library:()=>this._library(gs)})[id]?.();
+    const pc=this._c(id), top=pc?pc.scrollTop:0;
+    const r=({basket:()=>this._basket(gs),breed:()=>this._breed(gs,force),codex:()=>this._codex(gs),save:()=>this._save(gs),settings:()=>this._settings(gs),library:()=>this._library(gs)})[id]?.();
+    if(pc && !force && pc.scrollTop!==top) pc.scrollTop=top;
+    if(pc) this._updScrollCue(pc);
+    return r;
   },
   _c(id){ return document.querySelector(`#panel-${id} .panel-content`); },
   _fishThumb(typeId, colorVariant='normal'){
@@ -136,7 +274,7 @@ const UIManager = {
       html+=gs.basket.map((f,i)=>{
         const stage=getGrowthStage(f.age||0), price=getSellPrice(f);
         const tankBtn=f.def.tankable
-          ?`<button class="btn-small" onclick="Game.toTank(${i})">放入鱼缸</button>`
+          ?`<button class="btn-small" onclick="UIManager.fishAct('toTank',${f.id},this)">放入鱼缸</button>`
           :`<span class="income-hint">仅可出售</span>`;
         const vl=f.colorVariant&&f.colorVariant!=='normal'
           ?`<span class="variant-badge variant-${f.colorVariant}">${COLOR_VARIANT_LABELS[f.colorVariant]||f.colorVariant}</span>`:'';
@@ -150,8 +288,8 @@ const UIManager = {
             </div>
             <div class="fish-actions">
               ${tankBtn}
-              <button class="btn-sell" onclick="Game.sellFish(${i})">卖出 ${price}🪙</button>
-              <button class="btn-small btn-secondary" onclick="Game.release(${i})">放生</button>
+              <button class="btn-sell" onclick="UIManager.fishAct('sell',${f.id},this)">卖出 ${price}🪙</button>
+              <button class="btn-small btn-secondary" onclick="UIManager.fishAct('release',${f.id},this)">放生</button>
               <button class="btn-small btn-detail" onclick="Game.showFishDetail('basket',${i})">详情</button>
             </div>
           </div>
@@ -161,6 +299,8 @@ const UIManager = {
     el.innerHTML=html;
   },
   toggleObsMode(){
+    if(this.active) this.closePanel();
+    this.toggleEnvPop(false);
     const isObs = document.body.classList.toggle('obs-mode');
     document.getElementById('obs-exit-btn')?.classList.toggle('hidden', !isObs);
     // Resize canvas to fill new viewport
@@ -202,16 +342,46 @@ const UIManager = {
     document.querySelectorAll(`[data-bcol="${col}"]`).forEach(e=>e.classList.remove('selected'));
     if(this._selectedBreed[col]!==null)
       document.querySelector(`[data-bcol="${col}"][data-bidx="${this._selectedBreed[col]}"]`)?.classList.add('selected');
-    this.refresh('breed');
+    this.refresh('breed', true);
   },
-  _breed(gs){
+  // Cheap signature of everything the breed panel's markup depends on (except countdown text).
+  _breedSignature(gs){
+    const br=gs.breedRoom||{};
+    if(br.fishA||br.fishB){
+      const fd=d=>d?`${d.type}.${d.gender}.${d.generation||1}.${d.colorVariant||''}`:'-';
+      return ['room',fd(br.fishA),fd(br.fishB),
+        (br.eggs||[]).map(e=>`${e.hatched?1:0}@${e.hatchAt}`).join(','),
+        (br.fry||[]).map(f=>`${f.type}:${f.fedCount||0}`).join(','),
+        gs.inventory?.brine_shrimp||0].join('|');
+    }
+    const M=GROWTH_STAGES[1].minAge;
+    const tankable=gs.tankFish.filter(f=>f.def.tankable);
+    return ['sel',tankable.map(f=>`${f.id}${(f.age||0)<M?'i':''}${f.colorVariant||''}`).join(','),
+      this._selectedBreed.a,this._selectedBreed.b].join('|');
+  },
+  // Update countdown texts in place (no DOM rebuild → taps/hover are never lost).
+  _breedTick(el){
+    const now=Date.now();
+    el.querySelectorAll('[data-since]').forEach(s=>{ s.textContent=`${Math.floor((now-Number(s.dataset.since))/60000)}分钟`; });
+    el.querySelectorAll('[data-hatch]').forEach(s=>{
+      const rem=Math.max(0,Math.ceil((Number(s.dataset.hatch)-now)/60000));
+      s.textContent=rem>0?`约${rem}分钟后孵化`:'即将孵化！';
+    });
+    el.querySelectorAll('[data-wait-from]').forEach(s=>{
+      const w=Math.max(0,10-Math.floor((now-Number(s.dataset.waitFrom))/60000));
+      s.textContent=w>0?`预计${w}分钟后可能出现`:'';
+    });
+  },
+  _breed(gs, force){
     const el=this._c('breed'); let html='';
+    const sig=this._breedSignature(gs);
+    if(!force && sig===this._breedSig && el.childElementCount){ this._breedTick(el); return; }
+    this._breedSig=sig;
     const br=gs.breedRoom||{};
     if(br.fishA||br.fishB){
       // Show breeding room status
-      const since=br.since?Math.floor((Date.now()-br.since)/60000):0;
       html+=`<div class="breed-room-status">
-        <div class="brs-header">🌿 繁育室进行中 <span class="brs-time">${since}分钟</span></div>
+        <div class="brs-header">🌿 繁育室进行中 <span class="brs-time" data-since="${br.since||Date.now()}"></span></div>
         <div class="brs-fish">`;
       const fishCard=(data,which)=>{
         if(!data) return `<div class="brs-fish-slot empty">空置</div>`;
@@ -229,13 +399,11 @@ const UIManager = {
       if(br.eggs&&br.eggs.length){
         html+=`<div class="brs-eggs">🥚 ${br.eggs.length} 枚鱼卵正在孵化中`;
         br.eggs.forEach((e,i)=>{
-          const rem=Math.max(0,Math.ceil((e.hatchAt-Date.now())/60000));
-          html+=`<div class="brs-egg-row">卵 ${i+1}：${rem>0?`约${rem}分钟后孵化`:'即将孵化！'}</div>`;
+          html+=`<div class="brs-egg-row">卵 ${i+1}：<span data-hatch="${e.hatchAt}"></span></div>`;
         });
         html+='</div>';
       } else if(!(br.fry&&br.fry.length)){
-        const waitMin=Math.max(0,10-Math.floor((Date.now()-(br.lastEggTime||br.since||Date.now()))/60000));
-        html+=`<div class="brs-hint">水草上还没有鱼卵...${waitMin>0?`预计${waitMin}分钟后可能出现`:''}</div>`;
+        html+=`<div class="brs-hint">水草上还没有鱼卵...<span data-wait-from="${br.lastEggTime||br.since||Date.now()}"></span></div>`;
       }
       // Fry section
       if(br.fry&&br.fry.length){
@@ -301,7 +469,8 @@ const UIManager = {
     const prevScrollA = el.querySelector('.breed-col[data-col="a"]')?.scrollTop ?? 0;
     const prevScrollB = el.querySelector('.breed-col[data-col="b"]')?.scrollTop ?? 0;
     el.innerHTML=html;
-    // Restore scroll positions so periodic refresh doesn't snap user back to top
+    this._breedTick(el);
+    // Restore scroll positions so a rebuild doesn't snap user back to top
     const colEls = el.querySelectorAll('.breed-col');
     if(colEls[0]) colEls[0].scrollTop = prevScrollA;
     if(colEls[1]) colEls[1].scrollTop = prevScrollB;
@@ -342,7 +511,7 @@ const UIManager = {
       html+=`<div class="codex-species-card ${got?'':'card-locked'} ${isComplete?'card-complete':''}" ${got?`onclick="UIManager._codexDetail(${id})"`:''}>
         ${isComplete?'<div class="species-complete-badge">✦ 全收集</div>':''}
         <div class="codex-species-thumb">${got?this._fishThumb(id):this._fishSilhouette(id)}</div>
-        <div class="codex-species-name" style="${got?`color:${RARITY_COLORS[def.rarity]}`:'color:#444'}">${got?def.name:'???'}</div>
+        <div class="codex-species-name" style="${got?`color:${RARITY_COLORS[def.rarity]}`:'color:var(--text-locked)'}">${got?def.name:'???'}</div>
         <div class="vdots-row">${dotsHTML}</div>
         ${got?`<div class="variant-prog">${variantCount}/${available.length}</div>`:''}
       </div>`;
@@ -363,14 +532,14 @@ const UIManager = {
       const avail=available.includes(v);
       const col=VARIANT_DOT_COLORS[v]||'#888';
       const label=COLOR_VARIANT_LABELS[v]||v;
-      if(!avail) return `<div class="variant-panel variant-na"><div class="vp-dot" style="background:#222;border:1px dashed #333"></div><div class="vp-label" style="color:#333">${label}</div></div>`;
+      if(!avail) return `<div class="variant-panel variant-na"><div class="vp-dot" style="background:transparent;border:1px dashed var(--text-locked)"></div><div class="vp-label" style="color:var(--text-locked)">${label}</div><div class="vp-na-note">不适用</div></div>`;
       return `<div class="variant-panel ${lit?'variant-found':'variant-missing'}">
         <div class="vp-preview ${lit?'':'vp-silhouette'}" style="${lit?`box-shadow:0 0 8px ${col}`:''}">
           <canvas id="cdx-fish-${typeId}-${v}" width="60" height="48"></canvas>
           ${!lit?'<div class="vp-fog"></div>':''}
         </div>
-        <div class="vp-dot" style="background:${lit?col:'#1a1a1a'};border:1px solid ${lit?col:'#333'};${lit?`box-shadow:0 0 4px ${col}`:''}"></div>
-        <div class="vp-label" style="color:${lit?col:'#444'}">${label}</div>
+        <div class="vp-dot" style="background:${lit?col:'transparent'};border:1px solid ${lit?col:'var(--text-locked)'};${lit?`box-shadow:0 0 4px ${col}`:''}"></div>
+        <div class="vp-label" style="color:${lit?col:'var(--text-locked)'}">${label}</div>
         ${lit?'':`<div class="vp-unknown">?</div>`}
       </div>`;
     }).join('');
@@ -424,6 +593,9 @@ const UIManager = {
       <div class="settings-row"><span>全部声音</span><button class="audio-toggle ${sOn?'on':'off'}" onclick="UIManager.toggleAudio('sound')">${sOn?'🔊 开':'🔇 关'}</button></div>
       <div class="settings-row"><span>背景音乐</span><button class="audio-toggle ${mOn&&sOn?'on':'off'}" onclick="UIManager.toggleAudio('music')">${mOn?'🎵 开':'🎵 关'}</button></div>
     </div>
+    <div class="settings-section"><div class="settings-title">画面</div>
+      <div class="settings-row"><span>观赏模式<small class="settings-hint">隐藏界面，只看鱼缸</small></span><button class="audio-toggle off" onclick="UIManager.toggleObsMode()">👁 进入</button></div>
+    </div>
     <div class="settings-section"><div class="settings-title">主题包</div><div class="theme-list">
       <div class="theme-item active"><div class="theme-preview default-theme"></div><div class="theme-name">默认深海</div></div>
       <div class="theme-item locked"><div class="theme-preview retro-theme">🔒</div><div class="theme-name">怀旧复古</div><div class="theme-badge">即将推出</div></div>
@@ -433,6 +605,7 @@ const UIManager = {
       ${Object.values(gs.achievements).map(a=>`<div class="achievement-item">🏆 ${a.name}<small> ${a.date}</small></div>`).join('')||'<div class="empty-state" style="padding:8px">暂无成就</div>'}
     </div></div>
     <div class="settings-section"><div class="settings-title">统计</div><div class="stats-list">
+      <div>金币：${gs.coins}🪙 · 珍珠：${gs.pearls||0}🐚</div>
       <div>捕捞：${gs.stats.caught}次</div><div>繁育：${gs.stats.bred}次</div><div>放生：${gs.stats.released}次</div>
       <div>今日被动收益：${gs.dailyIncome}/${PASSIVE_DAILY_CAP}🪙</div>
     </div></div>`;
@@ -469,11 +642,11 @@ const UIManager = {
         const ll=loc==='tank'?`<span class="loc-badge loc-tank">鱼缸</span>`:`<span class="loc-badge loc-basket">鱼篮</span>`;
         let acts='';
         if(loc==='tank'){
-          acts+=`<button class="btn-small btn-secondary" onclick="Game.fromTank(${idx})">移出</button>`;
+          acts+=`<button class="btn-small btn-secondary" onclick="UIManager.fishAct('fromTank',${f.id},this)">移出</button>`;
         } else {
-          if(f.def.tankable) acts+=`<button class="btn-small" onclick="Game.toTank(${idx})">入缸</button>`;
-          acts+=`<button class="btn-sell" onclick="Game.sellFish(${idx})">卖 ${price}🪙</button>`;
-          acts+=`<button class="btn-small btn-secondary" onclick="Game.release(${idx})">放生</button>`;
+          if(f.def.tankable) acts+=`<button class="btn-small" onclick="UIManager.fishAct('toTank',${f.id},this)">入缸</button>`;
+          acts+=`<button class="btn-sell" onclick="UIManager.fishAct('sell',${f.id},this)">卖 ${price}🪙</button>`;
+          acts+=`<button class="btn-small btn-secondary" onclick="UIManager.fishAct('release',${f.id},this)">放生</button>`;
         }
         const lvXp=f.level<5?`<div class="fish-xp-bar"><div class="fish-xp-fill" style="width:${Math.round((f.xp||0)/FISH_XP_THRESHOLDS[f.level-1]*100)}%"></div></div>`:f.level>=5?`<div class="fish-xp-bar fish-xp-maxed"><div class="fish-xp-fill" style="width:100%"></div></div>`:'';
         const tame=f.tameness||0;
@@ -485,7 +658,7 @@ const UIManager = {
       }).join('');
       html+=`</div>`;
       if(gs.basket.length>0){
-        html+=`<div class="lib-bulk"><button class="btn-small" onclick="Game.sellAllBasket()">鱼篮全卖</button><button class="btn-small btn-secondary" onclick="Game.releaseAllBasket()">鱼篮全放</button></div>`;
+        html+=`<div class="lib-bulk"><button class="btn-small" onclick="UIManager.bulkAct('sell',this)">鱼篮全卖</button><button class="btn-small btn-secondary" onclick="UIManager.bulkAct('release',this)">鱼篮全放</button></div>`;
       }
     }
     el.innerHTML=html;
@@ -536,6 +709,13 @@ const UIManager = {
     if(we) we.innerHTML=`${wt.icon}<span class="env-label"> ${wt.name}</span>`;
     if(te){ te.innerHTML=`${tc.icon}<span class="env-label"> ${tc.name}</span>`; te.style.color=tod==='night'?'#b0aaff':tod==='evening'?'#ffb07a':'#c8e8ff'; }
     if(ce) ce.textContent=`${hh}:${mm}`;
+    const pop=document.getElementById('env-pop');
+    if(pop && !pop.classList.contains('hidden')){
+      pop.innerHTML=`<div class="env-pop-row"><span class="env-pop-ic">${sc.icon}</span><span class="env-pop-k">季节</span><span class="env-pop-v">${sc.name}季</span></div>
+        <div class="env-pop-row"><span class="env-pop-ic">${wt.icon}</span><span class="env-pop-k">天气</span><span class="env-pop-v">${wt.name}</span></div>
+        <div class="env-pop-row"><span class="env-pop-ic">${tc.icon}</span><span class="env-pop-k">时段</span><span class="env-pop-v">${tc.name} · ${hh}:${mm}</span></div>
+        ${tc.staminaDrain>1?`<div class="env-pop-note">此时段捕捞体力消耗 ×${tc.staminaDrain}</div>`:''}`;
+    }
   },
 
   // ── City map ──────────────────────────────────────────────
@@ -592,7 +772,9 @@ const UIManager = {
     }).join('');
     // Global sailing boat positioned at current zone
     const curPos=ZONE_MAP_POS[gs.currentZone];
-    if(curPos) html+=`<div id="zone-boat-global" style="left:${curPos.x+curPos.w/2}%;top:${curPos.y+curPos.h/2}%">⛵</div>`;
+    // Anchor stays at the zone centre (Game.goToZone animates centre→centre); margin-left (a % of the
+    // map width) shifts the icon to the zone's right edge so it never covers the zone name.
+    if(curPos) html+=`<div id="zone-boat-global" style="left:${curPos.x+curPos.w/2}%;top:${curPos.y+curPos.h/2}%;margin-left:${curPos.w/2}%">⛵</div>`;
     map.innerHTML=html;
   },
 
@@ -625,11 +807,14 @@ const UIManager = {
           onclick="Game.buyShopItemPearl('${item.id}')">${comingSoon?'敬请期待':full?'已购':canAfford?'购买':'不足'}</button>
       </div>`;
     };
+    const top=shelves.scrollTop;
     shelves.innerHTML=`
       <div class="shelf-row">${row1.map(itemHTML).join('')}<div class="shelf-plank"></div></div>
       <div class="shelf-row">${row2.map(itemHTML).join('')}<div class="shelf-plank"></div></div>
       <div class="pearl-shelf-divider"><span>🐚 珍珠商品</span></div>
       <div class="shelf-row shelf-row-pearl">${SHOP_ITEMS_PEARL.map(pearlItemHTML).join('')}<div class="shelf-plank shelf-plank-pearl"></div></div>`;
+    shelves.scrollTop=top;
+    requestAnimationFrame(()=>this._updScrollCue(shelves));
     const speech=document.getElementById('shopkeeper-speech');
     if(speech){
       const owned=Object.values(gs.inventory).reduce((a,b)=>a+b,0);
@@ -699,6 +884,7 @@ const UIManager = {
     if(pearlSection) floor.innerHTML+=`<div class="aqua-pearl-divider"><span>🐚 珍珠专属</span></div>${pearlSection}`;
     this._startAquaPreview(gs);
     this._updateTimers();
+    requestAnimationFrame(()=>this._updScrollCue(floor));
   },
 
   _startAquaPreview(gs){
@@ -823,6 +1009,7 @@ const UIManager = {
       </div>`;
     }).join('');
     board.innerHTML=fbHtml+`<div class="bounty-posters-row">${postersHtml}</div>`;
+    requestAnimationFrame(()=>this._updScrollCue(board));
   },
 
   // ── Shared timer update ───────────────────────────────────

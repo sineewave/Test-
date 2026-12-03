@@ -222,10 +222,10 @@ const Game = {
     const staminaOverlay=document.getElementById('stamina-overlay');
     if(staminaOverlay){ staminaOverlay.classList.toggle('hidden',s!=='fishing'); }
     AudioManager.switchScene(s==='fishing'?'fishing':'tank');
-    if(s==='fishing'){
-      const h=document.getElementById('fishing-hint');
-      h.classList.remove('hidden'); setTimeout(()=>h.classList.add('hidden'),4200);
-    }
+    const h=document.getElementById('fishing-hint');
+    clearTimeout(this._hintTimer);
+    if(s==='fishing'){ h.classList.remove('hidden'); this._hintTimer=setTimeout(()=>h.classList.add('hidden'),4200); }
+    else h.classList.add('hidden');
     if(s==='city') UIManager.updateCityUI();
     if(s==='zones') UIManager._refreshZoneView(this.state);
     if(s==='shop')  UIManager._renderShop(this.state);

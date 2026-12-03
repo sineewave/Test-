@@ -14,8 +14,8 @@
 <div id="app">
 
   <div id="title-screen">
-    <!-- Canvas used for animated background on title screen too -->
-    <canvas id="game-canvas"></canvas>
+    <!-- Title background animation has its own canvas (js/title.js) -->
+    <canvas id="title-canvas" aria-hidden="true"></canvas>
 
     <div id="title-overlay">
       <div id="title-content">
@@ -43,64 +43,67 @@
     <div id="console-top">
       <div id="console-brand">AquaWorld</div>
       <div id="scene-tabs">
-        <button class="scene-tab" data-scene="city">
-          <span class="tab-icon">🏙️</span><span class="tab-label"> 城市</span>
+        <button class="scene-tab" data-scene="city" title="城市" aria-label="城市">
+          <span class="tab-icon">🏙️</span><span class="tab-label">城市</span>
         </button>
-        <button class="scene-tab" data-scene="tank">
-          <span class="tab-icon">🐠</span><span class="tab-label"> 鱼缸</span>
+        <button class="scene-tab" data-scene="tank" title="鱼缸" aria-label="鱼缸">
+          <span class="tab-icon">🐠</span><span class="tab-label">鱼缸</span>
         </button>
-        <button class="scene-tab" data-scene="fishing">
-          <span class="tab-icon">🫧</span><span class="tab-label"> 捕捞</span>
+        <button class="scene-tab" data-scene="fishing" title="捕捞" aria-label="捕捞">
+          <span class="tab-icon">🫧</span><span class="tab-label">捕捞</span>
         </button>
-        <button class="scene-tab" data-scene="breed">
-          <span class="tab-icon">🧬</span><span class="tab-label"> 繁育室</span>
+        <button class="scene-tab" data-scene="breed" title="繁育室" aria-label="繁育室">
+          <span class="tab-icon">🧬</span><span class="tab-label">繁育室</span>
         </button>
       </div>
-      <!-- 季节/天气/时段 常驻信息条 -->
-      <div id="env-strip">
+      <!-- 季节/天气/时段 常驻信息条：桌面为多个标签，手机为单个可展开标签 -->
+      <button id="env-strip" type="button" aria-expanded="false" aria-controls="env-pop" title="季节 / 天气 / 时段">
         <span id="env-season" class="env-chip" title="季节"></span>
         <span id="env-weather" class="env-chip" title="天气"></span>
         <span id="env-time" class="env-chip" title="时段"></span>
         <span id="env-clock" class="env-clock"></span>
-      </div>
+      </button>
       <div id="hud-resources">
-        <div class="hud-item" title="鱼缸中的鱼">
+        <div class="hud-item hud-secondary" title="鱼缸中的鱼">
           <span class="hud-icon">🐟</span>
           <span id="hud-fish-count">0</span>
         </div>
-        <div class="hud-item" title="鱼篮">
+        <div class="hud-item hud-secondary" title="鱼篮">
           <span class="hud-icon">🧺</span>
           <span id="hud-basket-count">0</span>
         </div>
-        <div class="hud-item" title="图鉴收集">
+        <div class="hud-item hud-secondary" title="图鉴收集">
           <span class="hud-icon">📖</span>
           <span id="hud-collection">0/12</span>
         </div>
-        <div class="hud-item" title="金币">
+        <div class="hud-item hud-coins" title="金币">
           <span class="hud-icon">🪙</span>
           <span id="hud-coins">0</span>
         </div>
-        <div class="hud-item hud-pearl" title="珍珠（稀有货币）">
+        <div class="hud-item hud-secondary hud-pearl" title="珍珠（稀有货币）">
           <span class="hud-icon">🐚</span>
           <span id="hud-pearls">0</span>
         </div>
-        <button id="hud-sound-btn" class="hud-sound-btn" onclick="UIManager.toggleAudio('sound')" title="声音开关">🔊</button>
-        <button id="obs-toggle-btn" class="obs-toggle-btn" onclick="UIManager.toggleObsMode()" title="观赏模式">
+        <button id="hud-sound-btn" class="hud-sound-btn hud-icon-btn" onclick="UIManager.toggleAudio('sound')" title="声音开关">🔊</button>
+        <button id="obs-toggle-btn" class="obs-toggle-btn hud-icon-btn" onclick="UIManager.toggleObsMode()" title="观赏模式">
           <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><ellipse cx="9" cy="9" rx="8" ry="5" stroke="rgba(180,220,255,0.7)" stroke-width="1.3" fill="none"/><circle cx="9" cy="9" r="2.8" fill="rgba(100,190,255,0.75)"/><circle cx="10" cy="8" r="1" fill="rgba(255,255,255,0.55)"/></svg>
         </button>
       </div>
     </div>
+    <!-- Expanded env details (phone: opened by tapping the env chip) -->
+    <div id="env-pop" class="hidden" role="dialog" aria-label="季节 / 天气 / 时段"></div>
     <!-- Observation mode exit button (shown when obs mode is active) -->
-    <button id="obs-exit-btn" class="obs-exit-btn hidden" onclick="UIManager.toggleObsMode()" title="退出观赏模式">↩</button>
+    <button id="obs-exit-btn" class="obs-exit-btn hidden" onclick="UIManager.toggleObsMode()" title="退出观赏模式" aria-label="退出观赏模式">↩ 退出观赏</button>
 
     <!-- Main viewport -->
     <div id="viewport">
-      <canvas id="game-canvas-hidden" style="display:none"></canvas>
-      <!-- game-canvas is appended here by JS -->
+      <!-- Scene canvas. Contract: fills #viewport (CSS 100%×100%); the scene code sizes
+           the backing store from its CSS box × devicePixelRatio. -->
+      <canvas id="game-canvas"></canvas>
 
       <!-- Unified feed FAB (tank + breed scenes) -->
       <div id="feed-fab" class="feed-fab hidden">
-        <button class="feed-fab-btn" id="feed-fab-btn" onclick="UIManager.toggleFeedMenu()" title="喂食">
+        <button class="feed-fab-btn" id="feed-fab-btn" aria-label="喂食" onclick="UIManager.toggleFeedMenu()" title="喂食">
           <!-- Custom drawn feed icon: bowl + pellets -->
           <svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
             <ellipse cx="14" cy="19" rx="9" ry="4.5" fill="rgba(100,200,255,0.25)" stroke="rgba(120,210,255,0.7)" stroke-width="1.2"/>
@@ -132,8 +135,8 @@
 
       <!-- =================== CITY MAP =================== -->
       <div id="city-view" style="display:none">
-        <img id="city-map-img" src="assets/images/city_map.png" class="city-map-svg" style="display:none;object-fit:cover" onerror="this.style.display='none';document.getElementById('city-map-svg').style.display=''" onload="this.style.display='';document.getElementById('city-map-svg').style.display='none'">
-        <svg id="city-map-svg" class="city-map-svg" viewBox="0 0 700 420" xmlns="http://www.w3.org/2000/svg">
+        <img id="city-map-img" src="assets/images/city_map.png" class="city-map-svg" style="display:none;object-fit:fill" onerror="this.style.display='none';document.getElementById('city-map-svg').style.display=''" onload="this.style.display='';document.getElementById('city-map-svg').style.display='none'">
+        <svg id="city-map-svg" class="city-map-svg" viewBox="0 0 700 420" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
           <defs>
             <radialGradient id="oceanGrad" cx="55%" cy="85%" r="90%">
               <stop offset="0%"   stop-color="#1e7aaa"/>
@@ -709,7 +712,7 @@
     <div id="panel-basket" class="panel hidden">
       <div class="panel-header">
         <span class="panel-title">🧺 鱼篮</span>
-        <button class="panel-close" onclick="UIManager.closePanel()">✕</button>
+        <button class="panel-close" onclick="UIManager.closePanel()" aria-label="关闭">✕</button>
       </div>
       <div class="panel-content"></div>
     </div>
@@ -718,7 +721,7 @@
     <div id="panel-breed" class="panel hidden">
       <div class="panel-header">
         <span class="panel-title">🧬 繁育实验室</span>
-        <button class="panel-close" onclick="UIManager.closePanel()">✕</button>
+        <button class="panel-close" onclick="UIManager.closePanel()" aria-label="关闭">✕</button>
       </div>
       <div class="panel-content"></div>
     </div>
@@ -727,7 +730,7 @@
     <div id="panel-codex" class="panel hidden">
       <div class="panel-header">
         <span class="panel-title">📖 鱼类图鉴</span>
-        <button class="panel-close" onclick="UIManager.closePanel()">✕</button>
+        <button class="panel-close" onclick="UIManager.closePanel()" aria-label="关闭">✕</button>
       </div>
       <div class="panel-content"></div>
     </div>
@@ -736,7 +739,7 @@
     <div id="panel-save" class="panel hidden">
       <div class="panel-header">
         <span class="panel-title">💾 存档管理</span>
-        <button class="panel-close" onclick="UIManager.closePanel()">✕</button>
+        <button class="panel-close" onclick="UIManager.closePanel()" aria-label="关闭">✕</button>
       </div>
       <div class="panel-content"></div>
     </div>
@@ -745,7 +748,7 @@
     <div id="panel-library" class="panel hidden">
       <div class="panel-header">
         <span class="panel-title">🐠 鱼类管理库</span>
-        <button class="panel-close" onclick="UIManager.closePanel()">✕</button>
+        <button class="panel-close" onclick="UIManager.closePanel()" aria-label="关闭">✕</button>
       </div>
       <div class="panel-content"></div>
     </div>
@@ -754,13 +757,13 @@
     <div id="panel-settings" class="panel hidden">
       <div class="panel-header">
         <span class="panel-title">⚙️ 设置</span>
-        <button class="panel-close" onclick="UIManager.closePanel()">✕</button>
+        <button class="panel-close" onclick="UIManager.closePanel()" aria-label="关闭">✕</button>
       </div>
       <div class="panel-content"></div>
     </div>
 
     <!-- Notification area -->
-    <div id="notification-area"></div>
+    <div id="notification-area" aria-live="polite"></div>
 
     <!-- Stamina bar overlay (fishing scene) -->
       <div id="stamina-overlay" class="stamina-overlay hidden">
@@ -797,7 +800,7 @@
     <!-- Fish detail modal -->
     <div id="fish-detail-overlay" class="hidden" onclick="Game.closeFishDetail()">
       <div id="fish-detail-modal" onclick="event.stopPropagation()">
-        <button class="fds-close" onclick="Game.closeFishDetail()">✕</button>
+        <button class="fds-close" onclick="Game.closeFishDetail()" aria-label="关闭">✕</button>
         <div id="fish-detail-content"></div>
       </div>
     </div>
