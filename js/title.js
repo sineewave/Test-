@@ -3,37 +3,77 @@
 /* ============================================
    TITLE SCREEN ANIMATION
    ============================================ */
-let _titleRaf=null;
+let _titleRaf=null, _titleResize=null;
 
 function _initTitleSlots(){
   const saves=SaveSystem.getAll(), el=document.getElementById('title-save-slots'); let html='';
   for(let i=1;i<=3;i++){
     const s=saves[i];
-    if(s) html+=`<div class="title-slot filled" onclick="Game.loadSave(${i})"><div class="ts-slot-num">SLOT ${i}</div><div class="ts-name">${s.name}</div><div class="ts-date">${s.date}</div><div class="ts-stats">🐟${s.data.tankFish.length} · 🪙${s.data.coins||0} · 图鉴${Object.keys(s.data.collection).length}/${Object.keys(FISH_TYPES).length}</div></div>`;
-    else html+=`<div class="title-slot empty" onclick="Game.newGame()"><div class="ts-slot-num">SLOT ${i}</div><div class="ts-new">— 新游戏 —</div></div>`;
+    if(s) html+=`<div class="title-slot filled">
+        <button type="button" class="ts-main" onclick="Game.loadSave(${i})" aria-label="读取档位 ${i}">
+          <span class="ts-slot-num">SLOT ${i}</span><span class="ts-name">${s.name}</span><span class="ts-date">${s.date}</span>
+          <span class="ts-stats">🐟${s.data.tankFish.length} · 🪙${s.data.coins||0} · 图鉴${Object.keys(s.data.collection).length}/${Object.keys(FISH_TYPES).length}</span>
+        </button>
+        <button type="button" class="ts-del" onclick="_titleDelSlot(${i},this)" aria-label="删除档位 ${i}">删除</button>
+      </div>`;
+    else html+=`<div class="title-slot empty">
+        <button type="button" class="ts-main" onclick="Game.newGame(${i})" aria-label="在档位 ${i} 开始新游戏">
+          <span class="ts-slot-num">SLOT ${i}</span><span class="ts-new">— 新游戏 —</span>
+        </button>
+      </div>`;
   }
   el.innerHTML=html;
 }
 
-function _runTitleAnim(canvas, ctx){
-  // Mix of common + rare + legendary for visual variety
+// Delete behind a confirm: first tap arms the button, second tap (within 3s) deletes.
+function _titleDelSlot(slotId, btn){
+  if(!btn.classList.contains('confirming')){
+    btn.classList.add('confirming'); btn.textContent='确认删除？';
+    clearTimeout(btn._t); btn._t=setTimeout(()=>{ btn.classList.remove('confirming'); btn.textContent='删除'; },3000);
+    return;
+  }
+  clearTimeout(btn._t);
+  Game.delSave(slotId);
+  _initTitleSlots();
+}
+
+// The title screen draws on its own #title-canvas (the scene canvas lives in #viewport).
+// Arguments are accepted for backward compatibility with Game._showTitle but ignored.
+function _runTitleAnim(){
+  _stopTitleAnim();
+  const canvas=document.getElementById('title-canvas'); if(!canvas) return;
+  const ctx=canvas.getContext('2d');
+  let W=0, H=0;
+  const resize=()=>{
+    const dpr=Math.min(window.devicePixelRatio||1, 3);
+    const r=canvas.getBoundingClientRect();
+    W=Math.max(1, Math.round(r.width||window.innerWidth));
+    H=Math.max(1, Math.round(r.height||window.innerHeight));
+    canvas.width=Math.round(W*dpr); canvas.height=Math.round(H*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  };
+  resize();
+  _titleResize=()=>{ const oW=W, oH=H; resize(); for(const f of fish){ f.x*=W/oW; f.baseY*=H/oH; } for(const r of rays) r.x*=W/oW; };
+  window.addEventListener('resize', _titleResize);
+
+  // Mix of common + rare + legendary for visual variety; more fish on bigger screens
   const TITLE_POOL=[1,2,3,4,5,6,7,8,9,10,11,12,18,19,20,21,24];
-  const fish=Array.from({length:9},(_,i)=>{
+  const count=Math.max(6, Math.min(16, Math.round(W*H/90000)));
+  const fish=Array.from({length:count},()=>{
     const typeId=TITLE_POOL[Math.floor(Math.random()*TITLE_POOL.length)];
     const f=new Fish(typeId);
-    f.x=Math.random()*canvas.width; f.y=50+Math.random()*(canvas.height-100);
+    f.x=Math.random()*W; f.y=H*0.12+Math.random()*H*0.76;
     f.baseY=f.y; f.vx*=(0.55+Math.random()*0.3)*(Math.random()<0.5?1:-1);
     f.birthScale=0.7+Math.random()*0.4; f.age=9999;
     return f;
   });
   // Light rays
   const rays=Array.from({length:5},(_,i)=>({
-    x:canvas.width*(0.12+i*0.19), w:14+Math.random()*30, phase:Math.random()*Math.PI*2, alpha:0.04+Math.random()*0.05
+    x:W*(0.12+i*0.19), w:14+Math.random()*30, phase:Math.random()*Math.PI*2, alpha:0.04+Math.random()*0.05
   }));
   let t=0, last=performance.now();
   function frame(){
     const now=performance.now(), dt=Math.min((now-last)/1000,0.05); last=now; t+=dt;
-    const W=canvas.width, H=canvas.height;
     // Deep sea gradient
     const g=ctx.createLinearGradient(0,0,0,H);
     g.addColorStop(0,'#020a1a'); g.addColorStop(0.4,'#061528'); g.addColorStop(1,'#020810');
@@ -77,7 +117,10 @@ function _runTitleAnim(canvas, ctx){
   }
   frame();
 }
-function _stopTitleAnim(){ if(_titleRaf){cancelAnimationFrame(_titleRaf);_titleRaf=null;} }
+function _stopTitleAnim(){
+  if(_titleRaf){cancelAnimationFrame(_titleRaf);_titleRaf=null;}
+  if(_titleResize){window.removeEventListener('resize',_titleResize);_titleResize=null;}
+}
 
 /* ============================================
    BOOT
