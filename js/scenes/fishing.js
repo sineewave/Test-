@@ -88,6 +88,7 @@ class FishingScene {
       if(!this.gs.stacks) this.gs.stacks={};
       this.gs.stacks[fish.type]=(this.gs.stacks[fish.type]||0)+1;
       this.gs.stats.caught++;
+      this.gs.addCollection(fish.type, fish.colorVariant||'normal');
       Game._earnScore(fish.def.rarity);
       Game._checkBountyProgress(fish);
       AudioManager.sfxCatch();

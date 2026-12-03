@@ -40,8 +40,8 @@ const SHOP_ITEMS = [
 ];
 
 const SHOP_ITEMS_PEARL = [
-  { id:'breed_boost',  name:'繁育催化剂', icon:'⚗️',  desc:'下次繁育时间减半（单次有效）',         price:3,  maxOwn:5 },
-  { id:'lucky_gene',   name:'幸运基因液', icon:'🧬',  desc:'下次繁育突变概率×3（单次有效）',       price:5,  maxOwn:3 },
+  { id:'breed_boost',  name:'繁育催化剂', icon:'⚗️',  desc:'下一次产卵间隔减半（单次有效，产卵时消耗1个）',         price:3,  maxOwn:5 },
+  { id:'lucky_gene',   name:'幸运基因液', icon:'🧬',  desc:'下一窝卵突变概率×2（单次有效，产卵时消耗1个）',       price:5,  maxOwn:3 },
   { id:'golden_tank',  name:'黄金鱼缸',   icon:'🏆',  desc:'鱼缸容量永久+10',                       price:25, maxOwn:1 },
   { id:'skin_slot',    name:'外观皮肤',   icon:'🎨',  desc:'敬请期待',                              price:15, maxOwn:0 },
 ];
@@ -96,7 +96,8 @@ function _getBounties(gs) {
   return gs.bounties.orders;
 }
 function _refreshBounties(gs, now) {
-  const kept=(gs.bounties?.orders||[]).filter(o=>o.status==='accepted'||o.status==='complete'||o.status==='claimed');
+  // Claimed orders are dropped so fresh bounties replace them; accepted/complete ones carry over.
+  const kept=(gs.bounties?.orders||[]).filter(o=>o.status==='accepted'||o.status==='complete');
   const nextRefresh=now+(2+Math.random())*3600*1000;
   const rng=_seededRand(now&0x7fffffff);
   const pool=Object.values(FISH_TYPES).filter(f=>f.catchable);
@@ -144,7 +145,10 @@ function _getDailyAquaStock(gs) {
     for(const {k,w} of pool){ r-=w; if(r<=0){variant=k;break;} }
     return {fishTypeId:def.id, colorVariant:variant};
   });
-  gs.aquaStock={date:today, items};
+  // bought: fishTypeIds already purchased today (each stock entry sells once per day)
+  // keep today's pearl stock (and its sold-out state) when the coin stock regenerates
+  const prev=gs.aquaStock||{};
+  gs.aquaStock={date:today, items, bought:[], pearlDate:prev.pearlDate||null, pearlItems:prev.pearlItems||[]};
   return items;
 }
 
@@ -163,7 +167,7 @@ function _getDailyPearlStock(gs) {
     {fishTypeId:legendaries[lIdx]?.id||12, colorVariant:'iridescent', pricePearl:40},
     {fishTypeId:rares[rIdx]?.id||8,         colorVariant:fancyVariants[vIdx], pricePearl:12},
   ].filter(x=>FISH_TYPES[x.fishTypeId]);
-  if(!gs.aquaStock) gs.aquaStock={date:today,items:[]};
+  if(!gs.aquaStock) gs.aquaStock={date:null,items:[],bought:[]}; // date:null so the coin stock still generates
   gs.aquaStock.pearlDate=today; gs.aquaStock.pearlItems=items;
   return items;
 }

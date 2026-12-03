@@ -213,6 +213,37 @@ function assignGenes(rarity) {
   };
 }
 
+// Returns genes whose genesToVariant() === variant. First tries the rarity's
+// natural allele pools (bounded retry), then constructs the genotype directly
+// from GENE_DEFS. Returns null only if the variant is not gene-expressible;
+// callers then keep colorVariant as a non-heritable trait.
+function genesForVariant(variant, rarity) {
+  variant = variant || 'normal';
+  for(let i=0;i<300;i++){
+    const g=assignGenes(rarity);
+    if(genesToVariant(g)===variant) return g;
+  }
+  const g=assignGenes(rarity);
+  const nonW=['r','o','y','g','b','p','s'];
+  const pickNonW=()=>nonW[Math.floor(Math.random()*nonW.length)];
+  // neutral defaults: no albino, no melanism, no glow, plain pattern, non-forked fin
+  if(g.color[0]==='w'&&g.color[1]==='w') g.color=[pickNonW(), g.color[1]];
+  g.pattern=['N','N']; g.glow=['0','0'];
+  if(g.fin[0]==='x'||g.fin[1]==='x') g.fin=['n','n'];
+  switch(variant){
+    case 'albino':     g.color=['w','w']; break;
+    case 'melanistic': g.pattern=['M','M']; break;
+    case 'sparkle':    g.glow=['G','G']; break;
+    case 'iridescent': g.pattern=['I','N']; break;
+    case 'gradient':   g.pattern=['G','N']; break;
+    case 'stripe':     g.pattern=['K','N']; break;
+    case 'spot':       g.pattern=['T','N']; break;
+    case 'skeleton':   g.color=['s','s']; g.fin=['x','n']; break;
+    default: break;
+  }
+  return genesToVariant(g)===variant ? g : null;
+}
+
 function breedGenes(genesA, genesB) {
   const pick=(pair)=>pair[Math.floor(Math.random()*2)];
   return {

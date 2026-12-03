@@ -6,6 +6,8 @@
 const Game = {
   canvas:null, ctx:null, state:null,
   tank:null, fishing:null, scene:'tank', raf:null, last:0,
+  slotId:null, _tickTimer:null, _tickCount:0,
+  _autosaveTimer:null, _lastAutosave:0, _autosaveHooked:false,
 
   init(){
     this.canvas=document.getElementById('game-canvas');
@@ -21,55 +23,93 @@ const Game = {
     _initTitleSlots(); _runTitleAnim(this.canvas, this.ctx);
   },
 
-  newGame(){
-    _stopTitleAnim(); this.state=new GameState();
+  // slotId: save slot this run autosaves into. Defaults to the first empty slot, else slot 1.
+  newGame(slotId){
+    _stopTitleAnim(); _fishId=0; this.state=new GameState();
+    this.slotId=Number(slotId)||SaveSystem.firstEmptySlot()||1;
     // 给两条初始稀有鱼（可放入鱼缸）
     this._addTankQuiet(4); this._addTankQuiet(6);
     this._startGame();
+    this._autosave();
+  },
+
+  _reviveFish(f, scene){
+    const fi=new Fish(f.type, scene);
+    fi.id=f.id;
+    fi.age=f.age||0;
+    if(f.birthScale) fi.birthScale=f.birthScale;
+    if(f.gender) fi.gender=f.gender;
+    fi.level=f.level||1; fi.xp=f.xp||0;
+    if(f.genes) fi.genes=f.genes;
+    else if(f.colorVariant) fi.genes=genesForVariant(f.colorVariant, fi.def.rarity)||fi.genes;
+    fi.colorVariant=f.colorVariant||genesToVariant(fi.genes);
+    fi.parentA=f.parentA||null; fi.parentB=f.parentB||null;
+    fi.generation=f.generation||1; fi.tameness=f.tameness||0;
+    return fi;
   },
 
   loadSave(slotId){
     const sv=SaveSystem.load(slotId); if(!sv){this.notify('存档不存在','error');return;}
-    _stopTitleAnim(); _fishId=0; this.state=new GameState();
-    const d=sv.data;
-    this.state.tankFish    = d.tankFish.map(f=>{ const fi=new Fish(f.type); fi.age=f.age||0; if(f.birthScale)fi.birthScale=f.birthScale; if(f.colorVariant)fi.colorVariant=f.colorVariant; if(f.gender)fi.gender=f.gender; fi.level=f.level||1; fi.xp=f.xp||0; fi.genes=f.genes||assignGenes(fi.def.rarity); fi.parentA=f.parentA||null; fi.parentB=f.parentB||null; fi.generation=f.generation||1; fi.tameness=f.tameness||0; return fi; });
-    this.state.basket      = d.basket.map(f=>{ const fi=new Fish(f.type,'basket'); fi.age=f.age||0; if(f.birthScale)fi.birthScale=f.birthScale; if(f.colorVariant)fi.colorVariant=f.colorVariant; if(f.gender)fi.gender=f.gender; fi.level=f.level||1; fi.xp=f.xp||0; fi.genes=f.genes||assignGenes(fi.def.rarity); fi.parentA=f.parentA||null; fi.parentB=f.parentB||null; fi.generation=f.generation||1; fi.tameness=f.tameness||0; return fi; });
-    this.state.collection  = d.collection||{};
-    this.state.achievements= d.achievements||{};
-    this.state.stats       = d.stats||{caught:0,bred:0,released:0};
-    this.state.coins       = d.coins||0;
-    this.state.dailyIncome = d.dailyIncome||0;
-    this.state.dailyDate   = d.dailyDate||new Date().toDateString();
-    if(d.breedRoom) {
-      this.state.breedRoom = d.breedRoom;
-      if(!this.state.breedRoom.fry) this.state.breedRoom.fry = [];
-    } else if(d.breedQueue && d.breedQueue.length) {
-      // Migrate old saves: convert first breedQueue entry to breedRoom
-      const b = d.breedQueue[0];
-      this.state.breedRoom = { fishA:{type:b.typeA,genes:b.genesA,gender:b.genderA||'M',colorVariant:'normal',generation:1,rarity:'uncommon'}, fishB:{type:b.typeB,genes:b.genesB,gender:b.genderB||'F',colorVariant:'normal',generation:1,rarity:'uncommon'}, eggs:[], lastEggTime:0, since:Date.now() };
-    }
-    this.state.score              = d.score||0;
-    this.state.currentZone        = d.currentZone||'river';
-    this.state.inventory          = d.inventory||{};
-    this.state.bounties           = d.bounties||null;
-    this.state.aquaStock          = d.aquaStock||null;
-    this.state.unlockedZones      = d.unlockedZones||['river'];
-    this.state.pearls             = d.pearls||0;
-    this.state.collectionVariants = d.collectionVariants||{};
-    this.state.completedSpecies   = d.completedSpecies||{};
-    this.state.lastLoginDate      = d.lastLoginDate||null;
-    this.state.loginStreak        = d.loginStreak||0;
-    this.state.flashBounty        = d.flashBounty||null;
-    this.state.stacks             = d.stacks||{};
-    this.state.stamina            = d.stamina??100;
+    _stopTitleAnim();
+    const d=SaveSystem.migrate(sv.data); // fills every missing field, unique fish ids
+    const gs=new GameState();
+    gs.tankFish   = d.tankFish.map(f=>this._reviveFish(f,'tank'));
+    gs.basket     = d.basket.map(f=>this._reviveFish(f,'basket'));
+    _fishId = Math.max(0, ...gs.tankFish.map(f=>f.id), ...gs.basket.map(f=>f.id));
+    for(const k of ['collection','achievements','stats','coins','dailyIncome','dailyDate','breedRoom','score','currentZone',
+      'inventory','bounties','aquaStock','unlockedZones','pearls','collectionVariants','completedSpecies',
+      'lastLoginDate','loginStreak','flashBounty','stacks','stamina']) gs[k]=d[k];
+    this.state=gs; this.slotId=Number(slotId);
     this._startGame(); UIManager.closePanel(); this.notify(`已读取存档：${sv.name}`,'success');
   },
 
-  save(slotId){ SaveSystem.save(slotId,`存档${slotId}`,this.state); UIManager.refresh('save'); this.notify(`已存入档位 ${slotId}`,'success'); },
-  saveNamed(slotId){ const n=document.getElementById('save-name-input')?.value.trim()||`存档${slotId}`; SaveSystem.save(slotId,n,this.state); UIManager.refresh('save'); this.notify(`已存档：${n}`,'success'); },
-  delSave(slotId){ SaveSystem.delete(slotId); UIManager.refresh('save'); this.notify(`档位 ${slotId} 已删除`,'info'); },
+  save(slotId){ if(SaveSystem.save(slotId,SaveSystem.load(slotId)?.name||`存档${slotId}`,this.state)) this.slotId=Number(slotId); UIManager.refresh('save'); this.notify(`已存入档位 ${slotId}`,'success'); },
+  saveNamed(slotId){ const n=document.getElementById('save-name-input')?.value.trim()||`存档${slotId}`; if(SaveSystem.save(slotId,n,this.state)) this.slotId=Number(slotId); UIManager.refresh('save'); this.notify(`已存档：${n}`,'success'); },
+  delSave(slotId){
+    SaveSystem.delete(slotId);
+    // Deleting the slot we autosave into stops autosave until the player saves manually.
+    if(Number(slotId)===this.slotId){ this.slotId=null; clearTimeout(this._autosaveTimer); this._autosaveTimer=null; }
+    try{ UIManager.refresh('save'); }catch(e){}
+    if(!document.getElementById('title-screen')?.classList.contains('hidden') && typeof _initTitleSlots==='function') _initTitleSlots();
+    this.notify(`档位 ${slotId} 已删除`,'info');
+  },
+
+  /* ---------- Autosave (quiet: no notifications) ---------- */
+  _autosave(){
+    clearTimeout(this._autosaveTimer); this._autosaveTimer=null;
+    if(!this.state||!this.slotId) return false;
+    this._lastAutosave=Date.now();
+    return SaveSystem.save(this.slotId, SaveSystem.load(this.slotId)?.name||`存档${this.slotId}`, this.state);
+  },
+  // Debounced: at most one write per 3s; a request inside the window is deferred, not dropped.
+  _requestAutosave(){
+    if(!this.state||!this.slotId||this._autosaveTimer) return;
+    const wait=Math.max(0, this._lastAutosave+3000-Date.now());
+    this._autosaveTimer=setTimeout(()=>this._autosave(), wait);
+  },
+  _hookAutosave(){
+    if(this._autosaveHooked) return; this._autosaveHooked=true;
+    // Page going away / backgrounded (mobile may kill it): write immediately, no debounce.
+    window.addEventListener('beforeunload', ()=>this._autosave());
+    window.addEventListener('pagehide',     ()=>this._autosave());
+    document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='hidden') this._autosave(); });
+  },
+
+  // Stop everything a previous _startGame created (timers, RAF, scene listeners).
+  _teardown(){
+    if(this._tickTimer){ clearInterval(this._tickTimer); this._tickTimer=null; }
+    if(this.raf){ cancelAnimationFrame(this.raf); this.raf=null; }
+    for(const sc of [this.tank,this.fishing,this.breeding]){
+      if(!sc) continue;
+      sc.active=false;
+      try{ sc.destroy?.(); }catch(e){ console.warn('scene destroy failed',e); }
+    }
+    this.tank=null; this.fishing=null; this.breeding=null;
+  },
 
   _startGame(){
+    this._teardown();
+    this._hookAutosave();
     document.getElementById('title-screen').classList.add('hidden');
     document.getElementById('game-shell').classList.remove('hidden');
     this.tank     = new TankScene(this.canvas, this.state);
@@ -93,8 +133,11 @@ const Game = {
     // 7-day login streak
     const _today=new Date().toDateString();
     if(this.state.lastLoginDate!==_today){
+      // Consecutive only if the last login was exactly yesterday; otherwise restart at day 1.
+      const _last=this.state.lastLoginDate?new Date(this.state.lastLoginDate):null;
+      const _gap=_last&&!isNaN(_last)?Math.round((new Date(_today)-_last)/86400000):Infinity;
       this.state.lastLoginDate=_today;
-      const streak=((this.state.loginStreak||0)%7)+1;
+      const streak=_gap===1?((this.state.loginStreak||0)%7)+1:1;
       this.state.loginStreak=streak;
       const rw=LOGIN_REWARDS[streak-1];
       if(rw){
@@ -109,7 +152,9 @@ const Game = {
     }
     UIManager.updateHUD(); UIManager.updateCityUI();
     AudioManager.switchScene('tank');
-    setInterval(()=>{
+    this._tickCount=0;
+    this._tickTimer=setInterval(()=>{
+      if(++this._tickCount%60===0) this._requestAutosave(); // periodic autosave every 60s
       this._checkBreedRoom(); UIManager.updateHUD();
       if(UIManager.active==='breed') UIManager.refresh('breed');
       UIManager._updateTimers();
@@ -121,7 +166,13 @@ const Game = {
         }
       }
     }, 1000);
-    this.last=performance.now(); this._loop();
+    this.last=performance.now(); this._startLoop();
+  },
+
+  // Single-instance RAF loop: cancel any pending frame before (re)starting.
+  _startLoop(){
+    if(this.raf) cancelAnimationFrame(this.raf);
+    this.raf=null; this._loop();
   },
 
   _loop(){
@@ -137,6 +188,8 @@ const Game = {
 
   switchScene(s){
     if(s!=='aqua') UIManager._stopAquaPreview();
+    // New fishing trip (entering from another scene) → 小憩 available again
+    if(s==='fishing'&&this.scene!=='fishing'&&this.state) this.state.napUsedThisTrip=false;
     this.scene=s; this.tank.active=s==='tank'; this.fishing.active=s==='fishing';
     if(this.breeding) this.breeding.active=s==='breed';
     document.getElementById('game-shell').dataset.scene=s;
@@ -181,6 +234,7 @@ const Game = {
     const stacks=this.state.stacks||{}; const cnt=stacks[typeId]||0; if(!cnt)return;
     const def=FISH_TYPES[typeId]; const total=cnt*(def?.basePrice||1);
     this.state.coins+=total; stacks[typeId]=0;
+    this._requestAutosave();
     AudioManager.sfxSell();
     this.notify(`卖出 ${def?.name} ×${cnt}，+${total}🪙`,'success');
     UIManager.refresh('basket'); UIManager.updateHUD();
@@ -189,17 +243,18 @@ const Game = {
     const stacks=this.state.stacks||{}; const cnt=stacks[typeId]||0; if(cnt<10)return;
     const batches=Math.floor(cnt/10); const scoreGain=batches*5;
     stacks[typeId]=cnt-batches*10;
-    this.state.score+=scoreGain;
     this.notify(`${FISH_TYPES[typeId]?.name} ×${batches*10} 换得 ${scoreGain} 积分！`,'success');
+    this._addScore(scoreGain);
     UIManager.refresh('basket'); UIManager.updateHUD();
   },
   toTank(idx){
     const f=this.state.basket[idx]; if(!f)return;
     const cap=12+(this.state.inventory?.tank_light||0)*2+(this.state.inventory?.deluxe_tank||0)*8+(this.state.inventory?.golden_tank||0)*10;
     if(this.state.tankFish.length>=cap){this.notify('鱼缸已满！','warning');return;}
-    const fish=new Fish(f.type); fish.age=f.age||0;
-    fish.x=120+Math.random()*480; fish.baseY=100+Math.random()*220; fish.y=fish.baseY;
-    this.state.tankFish.push(fish); this.state.basket.splice(idx,1);
+    // Move the SAME fish object (keeps id, genes, gender, level, parents, tameness…)
+    this.state.basket.splice(idx,1);
+    f.moveTo('tank');
+    this.state.tankFish.push(f);
     AudioManager.sfxToTank();
     this.notify(`${f.def.name} 放入鱼缸！`,'success');
     UIManager.refresh('basket'); UIManager.updateHUD();
@@ -209,6 +264,7 @@ const Game = {
     const f=this.state.basket[idx]; if(!f)return;
     const price=getSellPrice(f);
     this.state.coins+=price; this.state.basket.splice(idx,1);
+    this._requestAutosave();
     const unlocked=this.state.checkAchievements();
     AudioManager.sfxSell();
     this.notify(`卖出 ${f.def.name} +${price}🪙`,'success');
@@ -227,9 +283,9 @@ const Game = {
   fromTank(idx){
     const f=this.state.tankFish[idx]; if(!f)return;
     if(this.state.basket.length>=8){this.notify('鱼篮已满！','warning');return;}
-    const fish=new Fish(f.type,'basket');
-    fish.age=f.age||0; fish.birthScale=f.birthScale; fish.colorVariant=f.colorVariant;
-    this.state.basket.push(fish); this.state.tankFish.splice(idx,1);
+    this.state.tankFish.splice(idx,1);
+    f.moveTo('basket');
+    this.state.basket.push(f);
     this.notify(`${f.def.name} 移至鱼篮`,'info');
     UIManager.refresh('library'); UIManager.updateHUD();
   },
@@ -238,6 +294,7 @@ const Game = {
     if(!this.state.basket.length){this.notify('鱼篮是空的','warning');return;}
     let total=0; for(const f of this.state.basket) total+=getSellPrice(f);
     this.state.coins+=total; this.state.basket=[];
+    this._requestAutosave();
     const unlocked=this.state.checkAchievements();
     AudioManager.sfxSell();
     this.notify(`全部出售 +${total}🪙`,'success');
@@ -305,8 +362,11 @@ const Game = {
     document.getElementById('fish-detail-overlay')?.classList.add('hidden');
   },
 
-  _earnScore(rarity){
-    const pts=SCORE_RARITY[rarity]||0; if(!pts)return;
+  _earnScore(rarity){ this._addScore(SCORE_RARITY[rarity]||0); },
+
+  // The single entry point for exploration score: handles level-up pearls and zone unlocks.
+  _addScore(pts){
+    pts=Number(pts)||0; if(pts<=0)return;
     const prevLv=getExplorationLevel(this.state.score);
     this.state.score+=pts;
     const newLv=getExplorationLevel(this.state.score);
@@ -329,6 +389,7 @@ const Game = {
   },
 
   _checkBountyProgress(fish){
+    this._requestAutosave(); // called once per successful catch
     const orders=_getBounties(this.state);
     for(const order of orders){
       if((order.status==='available'||order.status==='accepted')&&order.fishTypeId===fish.type){
@@ -374,19 +435,33 @@ const Game = {
     requestAnimationFrame(tick);
   },
 
+  // Bought fish: genes are made consistent with the advertised colour variant.
+  _makeVariantFish(typeId, variant){
+    const fish=new Fish(typeId,'basket'); fish.age=0;
+    const genes=genesForVariant(variant, fish.def.rarity);
+    if(genes) fish.genes=genes;
+    // else: variant not expressible by any genotype -> kept as a non-heritable trait
+    fish.colorVariant=variant;
+    return fish;
+  },
+
   buyFish(typeId){
     const def=FISH_TYPES[typeId]; if(!def||def.rarity==='legendary'){this.notify('无法购买','error');return;}
     const stock=_getDailyAquaStock(this.state);
     const stockItem=stock.find(x=>x.fishTypeId===typeId);
     const variant=stockItem?.colorVariant||'normal';
+    const aq=this.state.aquaStock; if(aq&&!Array.isArray(aq.bought)) aq.bought=[];
+    if(stockItem&&aq.bought.includes(typeId)){this.notify('今日已售罄','warning');return;}
     const vm=COLOR_VARIANT_PRICE_MULT[variant]||1;
     const basePrice={common:15,uncommon:45,rare:150}[def.rarity]||99;
     const price=Math.ceil(basePrice*vm);
     if(this.state.coins<price){this.notify(`金币不足（需要 ${price}🪙）`,'warning');return;}
     if(this.state.basket.length>=8){this.notify('鱼篮已满！','warning');return;}
     this.state.coins-=price;
-    const fish=new Fish(typeId,'basket'); fish.age=0; fish.colorVariant=variant;
+    const fish=this._makeVariantFish(typeId, variant);
     this.state.basket.push(fish);
+    if(stockItem) aq.bought.push(typeId);
+    this._requestAutosave();
     const pearlRewB=this.state.addCollection(typeId, variant);
     if(pearlRewB>0){ this.state.pearls=(this.state.pearls||0)+pearlRewB; this.notify(`✨ 图鉴完成！+${pearlRewB}🐚`,'achievement'); }
     AudioManager.sfxCoin();
@@ -401,6 +476,7 @@ const Game = {
     if(owned>=item.maxOwn){this.notify('已达购买上限','warning');return;}
     if(this.state.coins<item.price){this.notify(`金币不足（需要 ${item.price}🪙）`,'warning');return;}
     this.state.coins-=item.price; this.state.inventory[itemId]=(owned+1);
+    this._requestAutosave();
     AudioManager.sfxCoin();
     this.notify(`购买了 ${item.name}！`,'success');
     UIManager.updateHUD();
@@ -409,7 +485,9 @@ const Game = {
 
   restStamina(){
     const st=this.state.stamina??100;
+    if(this.state.napUsedThisTrip){ this.notify('这次出海已经小憩过了，回城后再出发才能再休息 💤','warning'); return; }
     if(st>=100){ this.notify('体力充沛，不需要休息 💪','info'); return; }
+    this.state.napUsedThisTrip=true;
     this.state.stamina=Math.min(100,st+40);
     UIManager._updateStaminaBar(this.state);
     this.notify('小憩片刻，恢复了一些体力 💤','success');
@@ -468,6 +546,7 @@ const Game = {
     if(owned>=item.maxOwn){this.notify('已达购买上限','warning');return;}
     if((this.state.pearls||0)<item.price){this.notify(`珍珠不足（需要 ${item.price}🐚）`,'warning');return;}
     this.state.pearls-=item.price; this.state.inventory[itemId]=(owned+1);
+    this._requestAutosave();
     // 黄金鱼缸立即生效
     if(itemId==='golden_tank') this.notify('黄金鱼缸已激活！鱼缸容量+10 🏆','achievement');
     else this.notify(`购买了 ${item.name}！`,'success');
@@ -481,13 +560,15 @@ const Game = {
     const item=stock.find(x=>x.fishTypeId===typeId&&x.colorVariant===colorVariant);
     if(!item){this.notify('该鱼今日已售出','warning');return;}
     if((this.state.pearls||0)<item.pricePearl){this.notify(`珍珠不足（需要 ${item.pricePearl}🐚）`,'warning');return;}
+    if(this.state.basket.length>=8){this.notify('鱼篮已满！','warning');return;}
     this.state.pearls-=item.pricePearl;
-    const fish=new Fish(typeId,'basket'); fish.age=0; fish.colorVariant=colorVariant;
-    fish.gender=Math.random()<0.5?'M':'F';
+    const fish=this._makeVariantFish(typeId, colorVariant);
     this.state.basket.push(fish);
-    this.state.addCollection(typeId, colorVariant);
+    const pearlRewP=this.state.addCollection(typeId, colorVariant);
+    if(pearlRewP>0){ this.state.pearls=(this.state.pearls||0)+pearlRewP; this.notify(`✨ 图鉴完成！+${pearlRewP}🐚`,'achievement'); }
     // remove from today's pearl stock so can't buy twice
     this.state.aquaStock.pearlItems=this.state.aquaStock.pearlItems.filter(x=>!(x.fishTypeId===typeId&&x.colorVariant===colorVariant));
+    this._requestAutosave();
     AudioManager.sfxCoin();
     this.notify(`购入了 ${FISH_TYPES[typeId]?.name}（${COLOR_VARIANT_LABELS[colorVariant]||colorVariant}）！`,'achievement');
     UIManager.updateHUD();
@@ -498,11 +579,12 @@ const Game = {
     const orders=_getBounties(this.state);
     const order=orders[idx]; if(!order||order.status!=='complete')return;
     this.state.coins+=order.reward; order.status='claimed';
-    this.state.score+=Math.ceil(order.reward/10); UIManager.updateCityUI();
+    this._addScore(Math.ceil(order.reward/10)); UIManager.updateCityUI();
     // Hard bounties (rare/legendary fish) award 1 pearl
     const def=FISH_TYPES[order.fishTypeId];
     const pearlBonus=(def&&(def.rarity==='rare'||def.rarity==='legendary'))?1:0;
     if(pearlBonus){this.state.pearls=(this.state.pearls||0)+pearlBonus;}
+    this._requestAutosave();
     AudioManager.sfxSell();
     this.notify(`赏金领取！+${order.reward}🪙${pearlBonus?` +${pearlBonus}🐚`:''}  `, 'success');
     UIManager.updateHUD();
@@ -534,6 +616,7 @@ const Game = {
     this.state.coins+=fb.reward;
     this.state.pearls=(this.state.pearls||0)+fb.pearls;
     fb.status='claimed';
+    this._requestAutosave();
     AudioManager.sfxSell();
     this.notify(`⚡ 紧急委托奖励！+${fb.reward}🪙 +${fb.pearls}🐚`,'success');
     UIManager.updateHUD();
@@ -554,7 +637,7 @@ const Game = {
     const br = this.state.breedRoom;
     if(br.fishA||br.fishB){ this.notify('繁育室已有鱼，请先取回','warning'); return; }
     // Serialize and remove from tank
-    const serialize = f => ({ type:f.type, genes:f.genes, colorVariant:f.colorVariant, gender:f.gender,
+    const serialize = f => ({ id:f.id, type:f.type, genes:f.genes, colorVariant:f.colorVariant, gender:f.gender,
       generation:f.generation||1, birthScale:f.birthScale, age:f.age, level:f.level, xp:f.xp,
       tameness:f.tameness||0, parentA:f.parentA||null, parentB:f.parentB||null, rarity:f.def.rarity });
     br.fishA = serialize(fA);
@@ -574,6 +657,7 @@ const Game = {
     const data = which==='a' ? br.fishA : br.fishB;
     if(!data){ this.notify('繁育室没有这条鱼','warning'); return; }
     const f = new Fish(data.type);
+    if(Number.isInteger(data.id)) f.id=data.id; // same fish identity as before it entered the breed room
     f.genes=data.genes; f.colorVariant=data.colorVariant; f.gender=data.gender;
     f.generation=data.generation||1; f.birthScale=data.birthScale||0.6;
     f.age=data.age||0; f.level=data.level||1; f.xp=data.xp||0;
@@ -610,6 +694,7 @@ const Game = {
       br.fry.splice(idx, 1);
       this.state.addCollection(fry.type, baby.colorVariant);
       this.state.stats.bred++;
+      this._requestAutosave();
       const unlocked = this.state.checkAchievements();
       AudioManager.sfxBreed && AudioManager.sfxBreed();
       const def = FISH_TYPES[fry.type];
@@ -634,7 +719,9 @@ const Game = {
       const sc = SEASON_CONFIG[season];
       const compat = getSpeciesCompatibility(br.fishA.type, br.fishB.type);
       const elapsed = now - (br.lastEggTime || br.since || now - 1);
-      const interval = (10 + Math.random()*5)*60*1000 * sc.intervalMult * compat.intervalMult;
+      const inv = this.state.inventory||(this.state.inventory={});
+      const boost = (inv.breed_boost||0) > 0;   // 繁育催化剂: halves the next egg interval
+      const interval = (10 + Math.random()*5)*60*1000 * sc.intervalMult * compat.intervalMult * (boost?0.5:1);
       if(elapsed >= interval){
         br.lastEggTime = now;
         const pending = (br.eggs||[]).filter(e=>!e.hatched).length;
@@ -647,8 +734,13 @@ const Game = {
           } else {
             const genesA = br.fishA.genes || assignGenes(br.fishA.rarity||'uncommon');
             const genesB = br.fishB.genes || assignGenes(br.fishB.rarity||'uncommon');
+            const lucky = (inv.lucky_gene||0) > 0; // 幸运基因液: doubles mutation chance for this clutch
+            if(boost){ inv.breed_boost--; this.notify('⚗️ 繁育催化剂生效：产卵间隔减半','info'); }
+            if(lucky){ inv.lucky_gene--;  this.notify('🧬 幸运基因液生效：本窝突变概率×2','info'); }
+            const snap = p => p ? { type:p.type, name:FISH_TYPES[p.type]?.name||'?', gender:p.gender, colorVariant:p.colorVariant, genes:p.genes } : null;
+            const parentA = snap(br.fishA), parentB = snap(br.fishB);
             for(let i=0;i<count;i++){
-              const offType = getBreedResult(br.fishA.type, br.fishB.type, compat.mutMult);
+              const offType = getBreedResult(br.fishA.type, br.fishB.type, compat.mutMult*(lucky?2:1));
               const genes = breedGenes(genesA, genesB);
               const isMutation = offType!==br.fishA.type && offType!==br.fishB.type;
               br.eggs.push({
@@ -656,6 +748,7 @@ const Game = {
                 laidAt: now + i*3000,
                 hatchAt: now + (5 + Math.random()*8)*60*1000 + i*3000,
                 gen: Math.max(br.fishA.generation||1, br.fishB.generation||1) + 1,
+                parentA, parentB, // snapshot at laying time
               });
             }
             AudioManager.sfxBreed && AudioManager.sfxBreed();
@@ -666,6 +759,8 @@ const Game = {
     }
 
     // Hatch check — runs regardless of whether fish are still present
+    if(!Array.isArray(br.eggs)) br.eggs=[];
+    if(!Array.isArray(br.fry))  br.fry=[];
     const hatched = br.eggs.filter(e => !e.hatched && now >= e.hatchAt);
     for(const egg of hatched){
       egg.hatched = true;
@@ -679,8 +774,9 @@ const Game = {
         gen: egg.gen,
         fedCount: 0,
         isMutation: egg.isMutation,
-        parentA: br.fishA ? { type:br.fishA.type, name:FISH_TYPES[br.fishA.type]?.name||'?', gender:br.fishA.gender, colorVariant:br.fishA.colorVariant, genes:br.fishA.genes } : null,
-        parentB: br.fishB ? { type:br.fishB.type, name:FISH_TYPES[br.fishB.type]?.name||'?', gender:br.fishB.gender, colorVariant:br.fishB.colorVariant, genes:br.fishB.genes } : null,
+        // parents snapshotted when the egg was laid; legacy eggs without a snapshot fall back to the current pair
+        parentA: ('parentA' in egg) ? egg.parentA : (br.fishA ? { type:br.fishA.type, name:FISH_TYPES[br.fishA.type]?.name||'?', gender:br.fishA.gender, colorVariant:br.fishA.colorVariant, genes:br.fishA.genes } : null),
+        parentB: ('parentB' in egg) ? egg.parentB : (br.fishB ? { type:br.fishB.type, name:FISH_TYPES[br.fishB.type]?.name||'?', gender:br.fishB.gender, colorVariant:br.fishB.colorVariant, genes:br.fishB.genes } : null),
       };
       br.fry.push(fry);
       AudioManager.sfxBreed && AudioManager.sfxBreed();
@@ -695,6 +791,7 @@ const Game = {
       }
     }
     br.eggs = br.eggs.filter(e => !e.hatched);
+    if(hatched.length) this._requestAutosave();
   },
 
   notify(msg, type='info'){

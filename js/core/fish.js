@@ -47,6 +47,23 @@ class Fish {
     const rate = INCOME_RATES[this.def.rarity];
     this.nextIncome = Date.now() + rate.interval*1000;
   }
+  // Move this same fish (identity, genes, level… preserved) into a scene,
+  // resetting only transient motion/scene state.
+  moveTo(scene) {
+    this.scene = scene;
+    this.captured = false;
+    this.x = 120 + Math.random()*480;
+    this.baseY = 100 + Math.random()*220; this.y = this.baseY;
+    this.vx = (Math.random()>0.5?1:-1) * this.def.speed * 0.4;
+    this.vy = 0;
+    this.facing = this.vx>0?1:-1; this.targetFacing = this.facing; this.flipT = 1;
+    this.wobble = 0; this.fleeTimer = 0;
+    if(scene==='tank'){
+      const rate = INCOME_RATES[this.def.rarity];
+      this.nextIncome = Date.now() + rate.interval*1000;
+    }
+    return this;
+  }
   gainXp(amount) {
     if(this.level >= 5) return false;
     this.xp = (this.xp||0) + amount;
