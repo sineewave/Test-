@@ -38,6 +38,7 @@ const SaveSystem = {
         flashBounty:        gs.flashBounty||null,
         stacks:             gs.stacks||{},
         stamina:            gs.stamina??100,
+        tankTheme:          gs.tankTheme||null,
       },
     };
     try { localStorage.setItem(this.KEY, JSON.stringify(saves)); return true; }

@@ -58,7 +58,7 @@ const Game = {
     _fishId = Math.max(0, ...gs.tankFish.map(f=>f.id), ...gs.basket.map(f=>f.id));
     for(const k of ['collection','achievements','stats','coins','dailyIncome','dailyDate','breedRoom','score','currentZone',
       'inventory','bounties','aquaStock','unlockedZones','pearls','collectionVariants','completedSpecies',
-      'lastLoginDate','loginStreak','flashBounty','stacks','stamina']) gs[k]=d[k];
+      'lastLoginDate','loginStreak','flashBounty','stacks','stamina','tankTheme']) if(d[k]!==undefined) gs[k]=d[k];
     this.state=gs; this.slotId=Number(slotId);
     this._startGame(); UIManager.closePanel(); this.notify(`已读取存档：${sv.name}`,'success');
   },
