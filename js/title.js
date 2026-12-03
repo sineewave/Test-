@@ -7,18 +7,28 @@ let _titleRaf=null, _titleResize=null;
 
 function _initTitleSlots(){
   const saves=SaveSystem.getAll(), el=document.getElementById('title-save-slots'); let html='';
+  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   for(let i=1;i<=3;i++){
     const s=saves[i];
-    if(s) html+=`<div class="title-slot filled">
-        <button type="button" class="ts-main" onclick="Game.loadSave(${i})" aria-label="读取档位 ${i}">
-          <span class="ts-slot-num">SLOT ${i}</span><span class="ts-name">${s.name}</span><span class="ts-date">${s.date}</span>
-          <span class="ts-stats">🐟${s.data.tankFish.length} · 🪙${s.data.coins||0} · 图鉴${Object.keys(s.data.collection).length}/${Object.keys(FISH_TYPES).length}</span>
+    if(s){
+      const d=s.data, last=typeof _ago==='function'&&s.ts?_ago(s.ts):s.date;
+      html+=`<div class="title-slot filled">
+        <button type="button" class="ts-main" onclick="Game.loadSave(${i})" aria-label="读取档位 ${i}：${esc(s.name)}">
+          <span class="ts-slot-num">档位 ${i}</span>
+          <span class="ts-name">${esc(s.name)}</span>
+          <span class="ts-stats">
+            <span class="ts-stat" title="鱼缸中的鱼">${icon('fish',16)}${d.tankFish.length}</span>
+            <span class="ts-stat" title="图鉴">${icon('codex',16)}${Object.keys(d.collection).length}/${Object.keys(FISH_TYPES).length}</span>
+            <span class="ts-stat coin" title="金币">${icon('coin',16)}${d.coins||0}</span>
+          </span>
+          <span class="ts-date" title="${esc(s.date)}">${icon('time',14)}${esc(last)}</span>
         </button>
-        <button type="button" class="ts-del" onclick="_titleDelSlot(${i},this)" aria-label="删除档位 ${i}">删除</button>
+        <button type="button" class="ts-del" onclick="_titleDelSlot(${i},this)" aria-label="删除档位 ${i}" title="删除">${icon('trash',18)}</button>
       </div>`;
+    }
     else html+=`<div class="title-slot empty">
         <button type="button" class="ts-main" onclick="Game.newGame(${i})" aria-label="在档位 ${i} 开始新游戏">
-          <span class="ts-slot-num">SLOT ${i}</span><span class="ts-new">— 新游戏 —</span>
+          <span class="ts-new">${icon('plus',20)}<span>新游戏<span class="ts-slot-num" style="display:block;margin-top:2px">档位 ${i}</span></span></span>
         </button>
       </div>`;
   }
@@ -28,8 +38,8 @@ function _initTitleSlots(){
 // Delete behind a confirm: first tap arms the button, second tap (within 3s) deletes.
 function _titleDelSlot(slotId, btn){
   if(!btn.classList.contains('confirming')){
-    btn.classList.add('confirming'); btn.textContent='确认删除？';
-    clearTimeout(btn._t); btn._t=setTimeout(()=>{ btn.classList.remove('confirming'); btn.textContent='删除'; },3000);
+    btn.classList.add('confirming'); btn.innerHTML=`${icon('trash',16)}确认删除`;
+    clearTimeout(btn._t); btn._t=setTimeout(()=>{ btn.classList.remove('confirming'); btn.innerHTML=icon('trash',18); },3000);
     return;
   }
   clearTimeout(btn._t);
@@ -76,7 +86,7 @@ function _runTitleAnim(){
     const now=performance.now(), dt=Math.min((now-last)/1000,0.05); last=now; t+=dt;
     // Deep sea gradient
     const g=ctx.createLinearGradient(0,0,0,H);
-    g.addColorStop(0,'#020a1a'); g.addColorStop(0.4,'#061528'); g.addColorStop(1,'#020810');
+    g.addColorStop(0,'#12344f'); g.addColorStop(0.45,'#0b2236'); g.addColorStop(1,'#071624'); // --ink-700 → --ink-900
     ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
     // Shimmer bands
     ctx.save(); ctx.globalAlpha=0.035;
@@ -104,7 +114,7 @@ function _runTitleAnim(){
     for(let i=0;i<32;i++){
       const px=(i*79+t*5)%W, py=(i*43+Math.sin(t*0.28+i)*22)%(H*0.9)+H*0.05;
       const sz=0.6+Math.sin(t*1.6+i)*0.4;
-      ctx.beginPath(); ctx.arc(px,py,sz,0,Math.PI*2); ctx.fillStyle='#4fc3c7'; ctx.fill();
+      ctx.beginPath(); ctx.arc(px,py,sz,0,Math.PI*2); ctx.fillStyle='#a8e0e3'; ctx.fill();
     }
     ctx.restore();
     // Fish with sparkles
