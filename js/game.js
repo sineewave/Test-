@@ -120,7 +120,7 @@ const Game = {
     this._p5InitState?.();
     this.scene='home'; this.tank.active=false; this.fishing.active=false; this.breeding.active=false; this.home.active=true;
     this.canvas.style.display='';
-    ['city-view','zone-view','scene-shop','scene-aqua','scene-bounty'].forEach(id=>{
+    ['city-view','zone-view','scene-shop','scene-aqua','scene-bounty','scene-lab'].forEach(id=>{
       const el=document.getElementById(id); if(el) el.style.display='none';
     });
     document.getElementById('game-shell').dataset.scene='home';
@@ -220,7 +220,7 @@ const Game = {
     // Canvas visibility
     this.canvas.style.display=(s==='tank'||s==='fishing'||s==='breed'||s==='home')?'':'none';
     // HTML scenes
-    const htmlScenes={city:'city-view',zones:'zone-view',shop:'scene-shop',aqua:'scene-aqua',bounty:'scene-bounty'};
+    const htmlScenes={city:'city-view',zones:'zone-view',shop:'scene-shop',aqua:'scene-aqua',bounty:'scene-bounty',lab:'scene-lab'};
     for(const [k,id] of Object.entries(htmlScenes)){
       const el=document.getElementById(id); if(el) el.style.display=(s===k)?'':'none';
     }
@@ -228,7 +228,7 @@ const Game = {
     // Active tab: 城市 tab covers city/zones/shop/aqua/bounty
     document.querySelectorAll('.scene-tab').forEach(t=>{
       const ts=t.dataset.scene;
-      t.classList.toggle('active', ts===s||(ts==='city'&&['city','zones','shop','aqua','bounty'].includes(s)));
+      t.classList.toggle('active', ts===s||(ts==='city'&&['city','zones','shop','aqua','bounty','lab'].includes(s)));
     });
     // Feed FAB: visible in tank and breed scenes
     const feedFab=document.getElementById('feed-fab');
@@ -247,6 +247,7 @@ const Game = {
     if(s==='shop')  UIManager._renderShop(this.state);
     if(s==='aqua')  UIManager._renderAqua(this.state);
     if(s==='bounty')UIManager._renderBounty(this.state);
+    if(s==='lab')   UIManager._renderLab(this.state);
   },
 
   _addTankQuiet(typeId){
@@ -421,31 +422,27 @@ const Game = {
 
   goToZone(zoneId){
     if(!this.state.unlockedZones.includes(zoneId)){this.notify('该区域尚未解锁','warning');return;}
-    const targetPos=ZONE_MAP_POS[zoneId];
-    const curPos=ZONE_MAP_POS[this.state.currentZone];
     const boat=document.getElementById('zone-boat-global');
+    const route=UIManager._zoneRoute?UIManager._zoneRoute(zoneId):null;
     this.state.currentZone=zoneId;
     AudioManager.sfxButton();
-    if(!boat||!targetPos||!curPos){this.switchScene('fishing');return;}
-    // JS cubic-bezier animation that arcs through open-water hub (56%,38%)
-    // avoids zone blobs which cluster left/right/bottom
-    boat.style.transition='none';
-    const x0=curPos.x+curPos.w/2,   y0=curPos.y+curPos.h/2;
-    const x3=targetPos.x+targetPos.w/2, y3=targetPos.y+targetPos.h/2;
-    const hubX=56, hubY=38; // open water between all zones
-    const cp1x=x0*0.45+hubX*0.55, cp1y=y0*0.45+hubY*0.55;
-    const cp2x=x3*0.45+hubX*0.55, cp2y=y3*0.45+hubY*0.55;
-    const DURATION=2400;
-    const t0=performance.now();
+    if(!boat||!route){this.switchScene('fishing');return;}
+    // Phase 6: the boat leaves the harbour and sails the dotted route to the zone, leaving a wake.
+    const chart=boat.parentElement; chart.classList.add('sailing');
+    chart.querySelector(`.chart-zone[data-zone="${zoneId}"]`)?.classList.add('zc-target');
+    const DURATION=2400, t0=performance.now();
+    let lastWake=0;
     const tick=()=>{
       const raw=Math.min((performance.now()-t0)/DURATION,1);
       const t=raw<0.5?2*raw*raw:(4-2*raw)*raw-1; // ease-in-out
-      const u=1-t;
-      const x=u*u*u*x0+3*u*u*t*cp1x+3*u*t*t*cp2x+t*t*t*x3;
-      const y=u*u*u*y0+3*u*u*t*cp1y+3*u*t*t*cp2y+t*t*t*y3;
-      boat.style.left=`${x}%`; boat.style.top=`${y}%`;
+      const p=route.at(t), q=route.at(Math.min(1,t+0.02));
+      boat.style.left=`${p.x/route.W*100}%`; boat.style.top=`${p.y/route.H*100}%`;
+      boat.classList.toggle('flip', q.x<p.x-0.01);
+      if(raw-lastWake>0.06 && raw<0.95){ lastWake=raw;
+        const w=document.createElement('span'); w.className='zc-wake'; w.style.left=boat.style.left; w.style.top=boat.style.top;
+        chart.appendChild(w); setTimeout(()=>w.remove(),1400); }
       if(raw<1){requestAnimationFrame(tick);}
-      else{setTimeout(()=>this.switchScene('fishing'),80);}
+      else{setTimeout(()=>{ chart.classList.remove('sailing'); this.switchScene('fishing'); },120);}
     };
     requestAnimationFrame(tick);
   },

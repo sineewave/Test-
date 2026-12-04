@@ -39,7 +39,7 @@ const Story = {
   },
   skip() {
     const s = this.s; if (!s) return;
-    s.done = true; s.skipped = true; s.step = 'done'; s.letterRead = true;
+    s.done = true; s.skipped = true; s.step = 'done'; s.letterRead = true; s.doneDay = Clock.state().day;
     this._hide();
     Game.notify('已跳过新手引导，自由探索吧！', 'info');
     Game._requestAutosave?.();
@@ -58,7 +58,7 @@ const Story = {
   },
   complete() {
     const gs = Game.state, s = this.s; if (!s || s.done) return;
-    s.done = true; s.step = 'done';
+    s.done = true; s.step = 'done'; s.doneDay = Clock.state().day; // chapter 2's letter comes the next morning
     gs.coins += STORY_REWARD.coins;
     const inv = gs.inventory || (gs.inventory = {});
     const max = (SHOP_ITEMS.find(i => i.id === STORY_REWARD.item) || {}).maxOwn || 3;
@@ -71,14 +71,14 @@ const Story = {
     Game._autosave?.();
     GameBus.emit('story:chapter', 1);
   },
-  _banner(gotItem) {
+  _banner(gotItem, o = {}) {
     let el = document.getElementById('story-banner');
     if (!el) { el = document.createElement('div'); el.id = 'story-banner'; document.getElementById('game-shell').appendChild(el); }
     el.innerHTML = `<div class="sb-inner">
-      <div class="sb-kicker">第一章 · 初到小镇</div>
-      <div class="sb-title">第一章 完成</div>
-      <div class="sb-sub">水族馆正式开张啦！外公一定会为你骄傲的。</div>
-      <div class="sb-rewards"><span>${icon('coin', 18)}+${STORY_REWARD.coins}</span>${gotItem ? `<span>${icon('bait', 18)}${STORY_REWARD.itemName} ×1</span>` : ''}</div>
+      <div class="sb-kicker">${o.kicker || '第一章 · 初到小镇'}</div>
+      <div class="sb-title">${o.title || '第一章 完成'}</div>
+      <div class="sb-sub">${o.sub || '水族馆正式开张啦！外公一定会为你骄傲的。'}</div>
+      <div class="sb-rewards">${o.rewards || `<span>${icon('coin', 18)}+${STORY_REWARD.coins}</span>${gotItem ? `<span>${icon('bait', 18)}${STORY_REWARD.itemName} ×1</span>` : ''}`}</div>
       <button class="btn btn-primary sb-ok">太好了！</button></div>`;
     el.classList.remove('hidden'); void el.offsetWidth; el.classList.add('show');
     const close = () => { el.classList.remove('show'); setTimeout(() => el.classList.add('hidden'), 400); };
@@ -89,12 +89,18 @@ const Story = {
   /* ---------- per-frame: advance + guide ---------- */
   _tick() {
     this._raf = requestAnimationFrame(() => this._tick());
-    if (!Game.state || !this.active()) { this._hide(); return; }
+    if (!Game.state) { this._hide(); return; }
     const title = document.getElementById('title-screen');
     if (title && !title.classList.contains('hidden')) { this._hide(); return; }
-    this._advance();
-    const g = this.active() ? this._guide() : null;
+    let g = null;
+    if (this.active()) { this._advance(); g = this.active() ? this._guide() : null; }
+    else if (typeof Chapter2 !== 'undefined' && Chapter2.active()) g = Chapter2.guide();       // phase 6
+    if (!g && this._sayG && performance.now() < this._sayG.until && Game.scene === this._sayG.scene) g = this._sayG;
     this._render(g);
+  },
+  /** Phase 6: a short-lived line in the same bubble (NPC chat, the cat's replies). Story guidance wins. */
+  say({ who = 'cat', text, el = null, ms = 3000, mood = 'neutral' }) {
+    this._sayG = { who, text, el, key: 'say' + performance.now(), until: performance.now() + ms, scene: Game.scene, bottom: !el, mood };
   },
   _advance() {
     if (this.step() !== 'watch' || Game.scene !== 'tank') this._watchLast = 0;
@@ -166,8 +172,12 @@ const Story = {
     this._bub.innerHTML = `<div class="stb-av"></div><div class="stb-main"><div class="stb-name"></div><div class="stb-text"></div></div>`;
     shell.appendChild(this._ring); shell.appendChild(this._bub);
     this._catCv = document.createElement('canvas');
-    const cap = document.getElementById('npc-captain-svg');
-    this._capHTML = cap ? cap.outerHTML.replace(/ id="[^"]*"/, '').replace(/class="[^"]*"/, 'class="stb-captain"').replace(/viewBox="[^"]*"/, 'viewBox="10 12 68 76"') : icon('dock', 28);
+  },
+  /** Bubble avatar for a speaker: the cat (canvas) or a town NPC portrait (phase 6). */
+  _avatar(av, who) {
+    if (who === 'cat') { av.appendChild(this._catCv); av.style.background = ''; return; }
+    av.innerHTML = typeof Portraits !== 'undefined' ? Portraits.svg(who, { size: 56, mood: 'talk', cls: 'stb-npc' }) : icon('dock', 28);
+    av.style.background = (typeof Portraits !== 'undefined' && Portraits.BG[who]) || '';
   },
   _hide() { if (this._ring) { this._ring.classList.add('hidden'); this._bub.classList.add('hidden'); } this._lastKey = ''; },
   _render(g) {
@@ -192,8 +202,8 @@ const Story = {
       this._lastKey = key;
       const av = bub.querySelector('.stb-av');
       av.innerHTML = ''; av.className = 'stb-av ' + g.who;
-      if (g.who === 'cat') av.appendChild(this._catCv); else av.innerHTML = this._capHTML;
-      bub.querySelector('.stb-name').textContent = g.who === 'cat' ? (Game.state.player?.name || '团子') : '铁钩船长';
+      this._avatar(av, g.who);
+      bub.querySelector('.stb-name').textContent = g.who === 'cat' ? (Game.state.player?.name || '团子') : ((typeof NPCS !== 'undefined' && NPCS[g.who]?.name) || '铁钩船长');
       bub.querySelector('.stb-text').textContent = g.text;
       bub.classList.remove('hidden'); bub.classList.remove('pop'); void bub.offsetWidth; bub.classList.add('pop');
     }
@@ -202,7 +212,7 @@ const Story = {
       const cv = this._catCv, dpr = devicePixelRatio || 1;
       if (cv.width !== 52 * dpr) { cv.width = 52 * dpr; cv.height = 52 * dpr; cv.style.width = cv.style.height = '52px'; }
       const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, 52, 52);
-      Cat.portrait(c, 26, 28, 40, { t: performance.now() / 1000, mood: g.key === 'watching' ? 'happy' : 'neutral' });
+      Cat.portrait(c, 26, 28, 40, { t: performance.now() / 1000, mood: g.key === 'watching' ? 'happy' : (g.mood || 'neutral') });
     }
     // position: near the target, else above the bottom bar
     const bw = Math.min(380, shell.width - 24), bh = bub.offsetHeight || 80;
@@ -261,4 +271,96 @@ const Story = {
     else setTimeout(() => { if (Game.scene === 'home' && document.getElementById('p5-modal')?.classList.contains('hidden')) Story._openLetter(); }, 700);
   });
   document.addEventListener('DOMContentLoaded', () => Story._tick());
+})();
+
+/* ============================================
+   CHAPTER 2 「生命的奥秘」 hook (phase 6)
+   gs.story.ch2 = { stage, day }   stage: 'invited' → 'visited' → 'done'
+   - The morning after chapter 1 is done (or skipped), a letter from 海獭博士 arrives.
+   - The guide bubble leads to 海洋研究所 (home door → town → the lab building).
+   - In the lab the first dream-fish commission is the easy tutorial one (Lab: any fish of generation ≥ 2),
+     and the doctor explains breeding; in the breeding room he gives a tip while no pair is set up.
+   - Submitting it completes the chapter (banner + reward).
+   ============================================ */
+const CH2_REWARD = { coins: 300, pearls: 3 };
+const P6_OTTER_LETTER = name => `
+  <p class="lt-salute">${_esc(name)}，你好！</p>
+  <p>我是海洋研究所的海獭博士，你外公最好的研究伙伴。听说你的水族馆开张了，真是太好了！</p>
+  <p>你外公一直相信：每一条鱼身上，都藏着一本还没读完的书——<b>基因</b>。两条鱼相遇，就会写出一页全新的故事。</p>
+  <p>我准备了一份很简单的<b>梦想鱼委托</b>给你练手。有空的时候，来镇子东边、海边的<b>海洋研究所</b>找我吧！</p>
+  <p class="lt-sign">海獭博士</p>
+  <p class="lt-ps">P.S. 请带上好奇心。显微镜我这儿有。</p>`;
+
+const Chapter2 = {
+  get s() { const st = Game.state && Game.state.story; return st ? (st.ch2 || null) : null; },
+  stage() { return this.s ? this.s.stage : 'none'; },
+  active() { const g = this.stage(); return g === 'invited' || g === 'visited'; },
+  done() { return this.stage() === 'done'; },
+  /** Morning check: chapter 1 finished on an earlier day → the doctor's letter. */
+  maybeInvite() {
+    const gs = Game.state, st = gs && gs.story;
+    if (!st || !st.done || st.ch2) return false;
+    if (st.doneDay && st.doneDay >= Clock.state().day) return false; // the next morning, not the same day
+    st.ch2 = { stage: 'invited', day: Clock.state().day };
+    setTimeout(() => this.openLetter(), 900);
+    Game._requestAutosave?.();
+    return true;
+  },
+  openLetter() {
+    if (!Game.state) return;
+    const card = UIManager.p5Modal(`
+      <div class="lt-paper p6-otter-letter"><div class="p6-letter-stamp" style="background:${Portraits.BG.otter}">${Portraits.svg('otter', { size: 72, mood: 'happy' })}</div>${P6_OTTER_LETTER(Game.state.player?.name || '团子')}</div>
+      <div class="p5c-actions"><button class="btn btn-primary lt-close">${icon('flask', 18)}去研究所看看</button></div>`, 'p5-letter', { dismissable: true });
+    if (!card) return;
+    card.querySelector('.lt-close').onclick = () => UIManager.p5CloseModal();
+    GameBus.emit('story:letter', 'otter');
+  },
+  visit() {
+    const c = this.s; if (!c || c.stage !== 'invited') return;
+    c.stage = 'visited';
+    if (typeof NPC !== 'undefined') NPC._cur.otter = '你来啦！先试试第一个委托：繁育出任意一条「第2代」的鱼。把一公一母放进繁育室，等它们产卵、孵化，再喂大鱼苗就行！';
+    Game._requestAutosave?.();
+  },
+  complete() {
+    const gs = Game.state, c = this.s; if (!c || c.stage === 'done') return;
+    c.stage = 'done'; c.doneDay = Clock.state().day;
+    gs.coins += CH2_REWARD.coins; gs.pearls = (gs.pearls || 0) + CH2_REWARD.pearls;
+    Story._banner(false, { kicker: '第二章 · 生命的奥秘', title: '第二章 完成', sub: '你培育出了第一条属于自己的鱼。海獭博士的梦想鱼委托，从此每周更新！',
+      rewards: `<span>${icon('coin', 18)}+${CH2_REWARD.coins}</span><span>${icon('pearl', 18)}+${CH2_REWARD.pearls}</span>` });
+    AudioManager.sfxAchievement?.();
+    UIManager.updateHUD(); Game._autosave?.();
+    GameBus.emit('story:chapter', 2);
+  },
+  /** Guide bubble (same ring + bubble as chapter 1). */
+  guide() {
+    const sc = Game.scene, H = Game.home, gs = Game.state;
+    if (UIManager.active) return null;
+    if (!document.getElementById('p5-modal')?.classList.contains('hidden')) return null;
+    if (this.stage() === 'invited') {
+      if (sc === 'lab') { this.visit(); return null; }
+      if (sc === 'home') return { who: 'cat', text: '海獭博士邀请我去海洋研究所！出门去镇上吧。', rect: H && H.targetRect('door'), key: 'c2-door' };
+      if (sc === 'city') return { who: 'cat', text: '研究所在海边，屋顶有个大圆顶的那栋！', el: Story._el('.town-loc[data-loc="lab"]'), key: 'c2-lab' };
+      if (sc === 'fishing') return null;
+      return { who: 'cat', text: '去镇上的海洋研究所找海獭博士吧。', el: Story._tab('city'), key: 'c2-tab' };
+    }
+    // visited: tips only where they help
+    const br = gs.breedRoom || {};
+    if (sc === 'lab') {
+      const q = document.querySelector('.dq-card.dq-tut .dq-go, .dq-card.dq-tut');
+      return q && q.offsetParent ? { who: 'otter', text: '这就是第一个委托！繁育出一条第2代的鱼，就能带来交给我。', el: q, key: 'c2-quest' } : null;
+    }
+    if (sc === 'breed' && !(br.fishA && br.fishB) && !(br.eggs || []).length && !(br.fry || []).length)
+      return { who: 'otter', text: '打开「繁育」面板，选一条雄鱼和一条雌鱼放进来。它们会产卵，鱼苗吃饱丰年虾就长大啦！', el: Story._el('.menu-btn[data-panel="breed"]'), key: 'c2-breed', above: true };
+    return null;
+  },
+};
+(() => {
+  GameBus.on('day:start', () => Chapter2.maybeInvite());
+  // An old save that already finished chapter 1 on an earlier day gets the letter on load, too.
+  const origStart = Game._startGame;
+  Game._startGame = function (...a) {
+    const r = origStart.apply(this, a);
+    setTimeout(() => { if (Game.state && !Story.active()) Chapter2.maybeInvite(); }, 1500);
+    return r;
+  };
 })();

@@ -223,3 +223,254 @@ function getBreedResult(a, b, mutMult=1) {
   // 随父或随母
   return r < 0.55 ? a : b;
 }
+
+/* ============================================
+   PHASE 6 — TOWN: NPCs, dialogue, dream-fish quests, shop tabs, sea chart
+   ============================================ */
+// Lines: {name} = the cat's name. Pools are picked by context in js/npc.js (NPC.line).
+//   first · tod.{morning,noon,evening,night} · wx.{rainy,storm,fog,cloudy,sunny} · season.{spring…}
+//   ch1 (tutorial running) · ch2 (dream-fish chapter running) · friend[level 0..5] · chat
+//   gift.{love,like,ok,done} · catReply (the cat answers sometimes) · levelUp
+const NPCS = {
+  octopus: {
+    id: 'octopus', name: '章鱼店长', role: '商场老板 · 话痨', scene: 'shop', place: '商场',
+    loves: [2, 23], likes: [6, 3, 26], // 小丑鱼 海参 | 蝴蝶鱼 鲳鱼 比目鱼
+    lines: {
+      first: ['哎呀呀！新面孔！你就是老海的外孙{name}吧？八只手都欢迎你！', '欢迎光临！鱼竿鱼饵鱼粮能量棒，八只手同时给你拿！'],
+      tod: {
+        morning: ['早上好！刚进的货还带着露水呢～', '一大早就来啦？早起的猫咪有鱼吃！'],
+        noon: ['中午好！我刚用三只手吃完饭，还有五只手可以招呼你。', '午安～要不要来根能量棒，下午钓鱼更有劲！'],
+        evening: ['傍晚啦，打烊前最后一波优惠……开玩笑的，价格不变！', '晚霞真好看，像我刚喝完的橘子汁。'],
+        night: ['这么晚还没睡？小心船长又要背你回家哦。', '夜猫子！不过你本来就是猫……'],
+      },
+      wx: {
+        rainy: ['下雨天鱼儿爱咬钩，要不要多带点鱼饵？', '雨天生意冷清，陪我聊会儿嘛～'],
+        storm: ['外面打雷了！我把八只手都缩起来了……', '暴风雨天还出海？买根钛合金线吧，安心！'],
+        fog: ['起雾了，我连自己的第八只手都看不见。', '雾天适合宅在店里清点库存……一、二、三、八！'],
+        sunny: ['大晴天！最适合把墨汁晒干了——不是，最适合钓鱼！'],
+        cloudy: ['阴天也不错，太阳太大我会脱水的。'],
+      },
+      season: {
+        spring: ['春天到了，水草都在发芽，鱼缸也要换新装！'], summer: ['夏天好热，我在店里放了一大盆海水，偶尔泡一下。'],
+        autumn: ['秋天鱼儿长得肥，鱼竿要结实一点哦。'], winter: ['冬天冷，我织了八只手套，你要不要一只？'],
+      },
+      ch1: ['先去码头找铁钩船长吧，他教钓鱼可凶了，但人不坏。'],
+      ch2: ['听说海獭博士找你？那家伙整天对着显微镜傻笑。'],
+      friend: [
+        ['看看嘛看看嘛，不买也可以看！'],
+        ['你又来啦！我就知道你会回来的～'],
+        ['今天进了新货，第一个告诉你！'],
+        ['你是我最喜欢的顾客！别告诉其他顾客哦。'],
+        ['我们算是老朋友了吧？用八只手里的四只跟你击掌！'],
+        ['{name}，有你在，这个小镇热闹多了。真心的，八只手发誓！'],
+      ],
+      chat: ['你知道吗？我能同时给八位客人找零！虽然店里从来没有八位客人。', '好鱼竿抛得更远，远处水深，大鱼也多。', '渔轮越顺滑，收线越快，鱼还没反应过来就上岸啦！', '鱼缸里的鱼也要吃饭，鱼粮别忘了囤。', '龟婆婆的市场今天进了什么好鱼？我也想去看看。'],
+      gift: {
+        love: ['哇——这是给我的？！我要把它挂在店门口炫耀三天！', '和我一样爱笑的鱼！谢谢你，{name}！'],
+        like: ['谢谢！我用八只手一起收下啦～', '好漂亮的鱼，我会好好照顾它的。'],
+        ok: ['谢谢你想着我，心意收到啦！'],
+        done: ['今天已经收过你的礼物啦，再收我会不好意思的～'],
+      },
+      catReply: ['（八只手……好厉害）', '店长今天也好有精神喵。', '下次一定买！', '能量棒是什么口味的？'],
+      levelUp: '这是我的私房珍珠，送给你！',
+    },
+  },
+  turtle: {
+    id: 'turtle', name: '龟婆婆', role: '水族市场 · 懂行情', scene: 'aqua', place: '水族市场',
+    loves: [7, 15], likes: [1, 13, 24], // 锦鲤 草金鱼 | 金鱼 孔雀鱼 草海马
+    lines: {
+      first: ['哦哟，是老海家的小猫吧？长得跟你外公说的一模一样。慢慢看，不着急。', '孩子，来市场看鱼啊？婆婆在这儿摆摊五十年了。'],
+      tod: {
+        morning: ['早啊孩子，吃过早饭了吗？', '清早的鱼最精神，挑鱼要趁早。'],
+        noon: ['日头正好，坐下歇歇脚吧。', '中午了，婆婆打个盹……哦，你来啦。'],
+        evening: ['天快黑了，买完早点回家，别让鱼在袋子里闷着。', '傍晚的行情最稳，婆婆不骗人。'],
+        night: ['这么晚了还出来？婆婆给你留了盏灯。', '夜里风凉，多穿点。'],
+      },
+      wx: {
+        rainy: ['下雨了，鱼价要涨咯。', '雨天适合在家看鱼，听雨声。'],
+        storm: ['打雷天别出海，婆婆会担心的。'],
+        fog: ['雾这么大，你外公以前也最爱在雾天出海……'],
+        sunny: ['好天气，鱼缸也要晒晒太阳……隔着窗户就行。'],
+        cloudy: ['阴天不冷不热，最适合鱼儿换水。'],
+      },
+      season: {
+        spring: ['春天是繁殖的季节，鱼儿最容易产卵。'], summer: ['夏天水温高，鱼缸别放太多鱼。'],
+        autumn: ['秋天的锦鲤最好看，红得像枫叶。'], winter: ['冬天鱼儿懒，产卵也慢，不要着急。'],
+      },
+      ch1: ['先把第一条鱼养进缸里，水族馆就算开张啦。'],
+      ch2: ['海獭那孩子找你帮忙？他是个好孩子，就是话说得太快。'],
+      friend: [
+        ['看中哪条就跟婆婆说。'],
+        ['又来看婆婆啦，好孩子。'],
+        ['婆婆给你挑的都是精神的鱼。'],
+        ['你跟你外公一样，看鱼的眼神特别温柔。'],
+        ['你外公年轻时也常坐在这儿，听婆婆唠叨。'],
+        ['{name}，你就像婆婆的亲孙子一样。常来坐坐。'],
+      ],
+      chat: ['行情箭头往上，说明这类鱼最近好卖。', '白化、荧光这些稀罕性状，市场上价钱翻倍。', '鱼和人一样，要慢慢养，急不得。', '鱼苗要喂丰年虾，吃饱五顿就长大了。', '世代越多的鱼，血统越纯，越值钱。'],
+      gift: {
+        love: ['哎呀，这条鱼……跟你外公当年送我的一模一样。谢谢你，孩子。', '好孩子，婆婆最喜欢这种鱼了。'],
+        like: ['真是懂事的孩子，婆婆收下了。'],
+        ok: ['谢谢你惦记婆婆。'],
+        done: ['今天已经收过啦，你自己留着吧。'],
+      },
+      catReply: ['婆婆的眼镜好圆喵。', '谢谢婆婆！', '我会好好照顾它们的。', '婆婆要注意身体哦。'],
+      levelUp: '这颗珍珠婆婆藏了好多年，给你吧。',
+    },
+  },
+  captain: {
+    id: 'captain', name: '铁钩船长', role: '码头 · 钓鱼导师', scene: 'bounty', place: '赏金猎人',
+    loves: [21, 30], likes: [29, 11, 22], // 金枪鱼 旗鱼 | 鲑鱼 鲨鱼 蝠鲼
+    lines: {
+      first: ['哟，小猫！老海那家伙终于舍得让你来了。悬赏令都在板子上，挑一张！', '新来的？看板子上的悬赏，完成了有赏金拿！'],
+      tod: {
+        morning: ['早！潮水正好，今天是出海的好日子！', '太阳刚出来就来看悬赏？有出息！'],
+        noon: ['中午了，鱼都在打瞌睡，你可别也睡着。', '吃饱了才有力气收线！'],
+        evening: ['傍晚出海更累，体力省着点用。', '晚霞红，明天晴。老水手的经验。'],
+        night: ['大半夜还在外面晃？两点前给我回家睡觉！', '夜里的海可不好惹，小猫。'],
+      },
+      wx: {
+        rainy: ['下雨好啊！雨天稀有的鱼更爱冒头。', '一点小雨，算不上天气。'],
+        storm: ['暴风雨！稀有鱼多，但浪也大，自己掂量。', '这种天气出海……我年轻时也干过，哈哈哈！'],
+        fog: ['大雾天稀有鱼最多，可是看不清浮漂，眼睛放亮点。'],
+        sunny: ['大晴天，适合钓些普通的鱼练手。'],
+        cloudy: ['阴天，不好不坏。'],
+      },
+      season: {
+        spring: ['开春了，河川的鱼都醒了。'], summer: ['夏天的海最热闹，热带海域鱼多。'],
+        autumn: ['秋天的鱼最肥！'], winter: ['冬天去极地冰川？带够能量棒。'],
+      },
+      ch1: ['浮漂一沉就提竿！收线时盯着张力条，别进红区！'],
+      ch2: ['海獭博士？那小子晕船，所以只能在岸上研究鱼。哈哈哈！'],
+      friend: [
+        ['哼，悬赏令自己看。'],
+        ['还算有点样子了，小猫。'],
+        ['你钓鱼的架势，越来越像你外公了。'],
+        ['我这条铁钩，是年轻时跟一条大鲨鱼搏斗留下的。只跟你说哦。'],
+        ['有你在码头，老头子我也放心了。'],
+        ['{name}，你是我见过最好的钓手。……别告诉你外公我这么说。'],
+      ],
+      chat: ['悬赏完成后记得回来领钱，别傻站着。', '紧急委托时间有限，有空就去做。', '探索分越高，能去的海域越远。', '体力不够就小憩一下，每次出海一次。', '晚上出海体力消耗是平时的好几倍，别逞强。'],
+      gift: {
+        love: ['好家伙！这么大的鱼！今晚酒馆我请客！', '哈哈哈！你这只小猫，真有本事！'],
+        like: ['不错的鱼！我收下了。'],
+        ok: ['……谢了。'],
+        done: ['今天的已经收过了，留着卖钱吧。'],
+      },
+      catReply: ['船长的钩子好亮喵……', '是，船长！', '我下次会钓更大的！', '船长其实很温柔喵。'],
+      levelUp: '拿着，这是老水手的幸运珍珠。',
+    },
+  },
+  otter: {
+    id: 'otter', name: '海獭博士', role: '海洋研究所 · 基因导师', scene: 'lab', place: '海洋研究所',
+    loves: [12, 20, 24], likes: [23, 26, 9], // 幻彩鱼 翻车鱼 草海马 | 海参 比目鱼 斗鱼
+    lines: {
+      first: ['啊！你来啦！我是海獭博士，研究鱼类遗传学的！你外公是我最好的合作伙伴！', '欢迎来到海洋研究所！小心别踩到我的贝壳收藏。'],
+      tod: {
+        morning: ['早安！昨晚的实验数据……啊，我又熬夜了。', '早上好！显微镜和咖啡都准备好了！'],
+        noon: ['午安！我刚发现孔雀鱼的尾巴有六种形状……啊不对，是五种。', '中午了吗？我还以为是早上。'],
+        evening: ['傍晚了，实验室的灯快要亮起来啦。', '黄昏时的鱼颜色最好看，适合观察。'],
+        night: ['夜深了还在研究所……你和我一样是科学家体质！', '晚上的海面会发光，那是荧光浮游生物哦。'],
+      },
+      wx: {
+        rainy: ['雨天最适合在室内做实验！', '下雨了，我的贝壳收藏要收进来……'],
+        storm: ['打雷！我的显微镜要拔掉插头！', '暴风雨天，深海里的生物会浮上来，很有研究价值。'],
+        fog: ['雾天，听说幽灵性状的鱼更常见……只是传说。'],
+        sunny: ['晴天！适合观察金属性状的鳞片反光！'],
+        cloudy: ['阴天光线柔和，正好给鱼拍照。'],
+      },
+      season: {
+        spring: ['春天繁殖最快，是做育种实验的好季节！'], summer: ['夏天鱼卵孵化得快，要勤看繁育室。'],
+        autumn: ['秋天产卵少一些，适合整理基因笔记。'], winter: ['冬天鱼儿几乎不产卵，耐心点哦。'],
+      },
+      ch1: ['等你的水族馆开张了，再来找我吧！'],
+      ch2: ['第一个委托很简单：繁育出一条第2代的鱼就行！把一公一母放进繁育室吧。', '每条鱼都有两份基因，一份来自爸爸，一份来自妈妈！'],
+      friend: [
+        ['基因是很有趣的东西哦。'],
+        ['你又来了！要不要看看我新画的基因图谱？'],
+        ['你的鱼缸简直就是一座小型基因库！'],
+        ['你外公当年也在这里做过实验……他一直在找一条鱼。'],
+        ['你是我最得力的研究助手！'],
+        ['{name}，也许有一天，我们能一起培育出传说中的幻彩鱼。'],
+      ],
+      chat: ['隐性性状要两份才会显现，比如白化、飘纱、迷你。', '两条都带着隐藏白化基因的鱼，生出白化宝宝的概率是 1/4！', '虎纹和霓纹各有一份时……会变成格纹！', '世代越高，说明这条血统被培育得越久。', '同一窝鱼苗也会长得不一样，因为有微小的多基因差异。', '每周我都会发布新的梦想鱼委托，记得常来看看！'],
+      gift: {
+        love: ['这、这是……！我可以拿它做研究吗？！太感谢了！', '天哪！这是极其珍贵的样本！'],
+        like: ['好样本！我会好好观察记录的。', '谢谢你！我要给它建一份档案。'],
+        ok: ['谢谢！每一条鱼都有研究价值。'],
+        done: ['今天的样本已经够多啦，明天再来吧！'],
+      },
+      catReply: ['博士的眼镜在反光喵。', '基因……听起来好难喵。', '我会努力的！', '1/4 是多少条鱼喵？'],
+      levelUp: '这是研究经费……啊不，是谢礼！收下吧！',
+    },
+  },
+};
+const NPC_HEART_PTS = [0, 3, 8, 15, 25, 40];   // friendship points needed for 0..5 hearts
+const NPC_GIFT_PTS = { love: 5, like: 3, ok: 1 };
+
+/* Dream-fish commissions (海洋研究所). Traits are GENE_TRAIT_LABELS keys (genes.js genomeTraits).
+   tier 1 = dominant / common in the wild · 2 = recessive or uncommon · 3 = rare special or combo */
+const DREAM_TRAITS = {
+  vbars: 1, hstripe: 1, spots: 1, gradient: 1, lyre: 1, fan: 1, metallic: 1,
+  reticulate: 2, marble: 2, calico: 2, veil: 2, giant: 2, mini: 2, white: 2, melanistic: 2, albino: 2,
+  swallow: 3, glow: 3, ghost: 3, grid: 3, stargrad: 3, brocade: 3,
+};
+const DREAM_TRAIT_GROUP = { // at most one trait per group in a commission (never an impossible pair)
+  vbars: 'pt', hstripe: 'pt', spots: 'pt', gradient: 'pt', reticulate: 'pt', marble: 'pt', calico: 'pt', grid: 'pt', stargrad: 'pt', brocade: 'pt',
+  lyre: 'fn', fan: 'fn', veil: 'fn', swallow: 'fn', giant: 'sz', mini: 'sz',
+  metallic: 'sp', albino: 'sp', glow: 'sp', ghost: 'sp', white: 'bc', melanistic: 'bc',
+};
+// Main-colour requirement ("主色为深蓝"): Genetics2.COLORS allele keys
+const DREAM_COLORS = ['r', 'o', 'y', 'g', 'b', 'p', 'k', 't'];
+const DREAM_WEEK_DAYS = 7;
+const DREAM_RARE_ITEMS = ['breed_boost', 'lucky_gene']; // pearl-shop items the doctor sometimes adds
+// Gene encyclopedia text (lab). key → { kind, how }
+const GENE_TRAIT_INFO = {
+  albino: { kind: '特殊', how: '隐性：两份白化基因 A/A 才会显现，身体变成粉白色。' },
+  glow: { kind: '特殊', how: '隐性：F/F 时在黑暗中发出荧光。深海和热带更常见。' },
+  ghost: { kind: '特殊', how: '隐性：H/H 时身体半透明，像幽灵一样。' },
+  dragon: { kind: '特殊', how: '传说中的隐性性状 D/D：鳞片闪着金光，像龙一样。' },
+  metallic: { kind: '特殊', how: '显性：只要有一份 M 就有金属光泽，两份更亮。' },
+  melanistic: { kind: '主色', how: '隐性：两份墨黑 m/m，全身变成深墨色。' },
+  white: { kind: '主色', how: '隐性：两份纯白 w/w，全身雪白。' },
+  veil: { kind: '鳍型', how: '隐性：两份飘纱 v/v，尾鳍长长地飘起来。' },
+  lyre: { kind: '鳍型', how: '显性：有一份长鳍 l 就能看到。' },
+  fan: { kind: '鳍型', how: '显性：扇形的大尾巴。' },
+  swallow: { kind: '鳍型', how: '组合：扇尾 f + 长鳍 l 各一份，变成燕尾！' },
+  giant: { kind: '体格', how: '两份巨型 G/G：个头大一大圈。' },
+  mini: { kind: '体格', how: '隐性：两份迷你 s/s，小小的一只。' },
+  vbars: { kind: '花纹', how: '最强势的花纹：竖条虎纹。' },
+  hstripe: { kind: '花纹', how: '强势：横向的霓虹条纹。' },
+  spots: { kind: '花纹', how: '强势：豹斑点点。' },
+  reticulate: { kind: '花纹', how: '中等：网状的鳞纹。' },
+  marble: { kind: '花纹', how: '中等：大理石般的云纹。' },
+  gradient: { kind: '花纹', how: '弱势：霞光般的渐变。' },
+  calico: { kind: '花纹', how: '共显性：C/C 是三色花斑，只有一份时是淡斑。' },
+  grid: { kind: '组合', how: '虎纹 V + 霓纹 H 各一份 → 格纹。' },
+  stargrad: { kind: '组合', how: '霞染 G + 豹斑 S 各一份 → 星霞。' },
+  brocade: { kind: '组合', how: '三色 C + 云石 R 各一份 → 锦云。' },
+};
+
+/* Shop tabs (商场). Rods / reels / lines are tiers: only the best owned one is active (fishing.js getFishingGear). */
+const SHOP_TABS = [
+  { id: 'feed', name: '饲料', icon: 'food', items: ['fish_food', 'brine_shrimp', 'energy_bar'] },
+  { id: 'gear', name: '钓具', icon: 'fishing', items: ['carbon_rod', 'rare_rod', 'alloy_rod', 'master_rod', 'legend_rod', 'smooth_reel', 'pro_reel', 'braided_line', 'titan_line', 'lucky_bait', 'glow_bait', 'hook_sharp'] },
+  { id: 'tank', name: '鱼缸', icon: 'tank', items: ['tank_light', 'deluxe_tank', 'deco_plant', 'deco_stone', 'deco_coral'] },
+  { id: 'pearl', name: '珍珠', icon: 'pearl', pearl: true },
+];
+const SHOP_TIERS = { // slot → ids from low to high tier (same order as fishing.js _FISHING_GEAR_ITEMS)
+  rod: { name: '鱼竿', ids: ['carbon_rod', 'rare_rod', 'alloy_rod', 'master_rod', 'legend_rod'] },
+  reel: { name: '渔轮', ids: ['smooth_reel', 'pro_reel'] },
+  line: { name: '鱼线', ids: ['braided_line', 'titan_line'] },
+};
+
+/* Sea chart (#zone-view): zone centres in chart units; landscape chart 1000×620, portrait 600×900.
+   Every dotted route starts at the harbour (port). ZONE_MAP_POS above is kept for old callers. */
+const ZONE_CHART = {
+  land: { w: 1000, h: 620, port: { x: 120, y: 500 },
+    pos: { river: { x: 255, y: 250 }, coastal: { x: 400, y: 485 }, mangrove: { x: 470, y: 170 }, ocean: { x: 640, y: 385 },
+      tropical: { x: 800, y: 520 }, polar: { x: 830, y: 135 }, deep: { x: 905, y: 330 } } },
+  port: { w: 600, h: 900, port: { x: 95, y: 820 },
+    pos: { river: { x: 140, y: 600 }, coastal: { x: 400, y: 730 }, mangrove: { x: 160, y: 385 }, ocean: { x: 430, y: 500 },
+      tropical: { x: 450, y: 290 }, polar: { x: 150, y: 165 }, deep: { x: 440, y: 105 } } },
+};
