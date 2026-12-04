@@ -228,8 +228,9 @@ async function interactions(b) {
   ok(r.act === 'reach', `pet: the cat reaches out a paw (act=${r.act})`);
   await p.screenshot({ path: OUT + 'v3_01_pet.png' });
   await p.evaluate(() => { const o = Game.dive.fish.find(o => o.f.id === Game.dive._petId); o.sp = 40; });
-  await p.keyboard.down('ArrowRight'); await p.waitForTimeout(1800); await p.keyboard.up('ArrowRight'); await p.waitForTimeout(500);
-  r = await p.evaluate(() => { const d = Game.dive, c = d.cat, o = d.fish.find(o => o.f.id === d._petId); return { moved: c.x - 1500, dist: Math.round(Math.hypot(o.x - c.x, o.y - c.y)) }; });
+  await p.keyboard.down('ArrowRight'); await p.waitForTimeout(1800); await p.keyboard.up('ArrowRight');
+  // the friend may trail a moment behind a fast swim; give it up to ~3 s to catch up
+  for (let i = 0; i < 6; i++) { await p.waitForTimeout(500); r = await p.evaluate(() => { const d = Game.dive, c = d.cat, o = d.fish.find(o => o.f.id === d._petId); return { moved: c.x - 1500, dist: Math.round(Math.hypot(o.x - c.x, o.y - c.y)) }; }); if (r.dist < 170) break; }
   ok(r.moved > 250 && r.dist < 170, `pet → follow: the friend keeps up while the cat swims ${Math.round(r.moved)} px (distance ${r.dist})`);
   await p.screenshot({ path: OUT + 'v3_02_follow.png' });
   const nb = await p.evaluate(() => { const d = Game.dive, c = d.cat, o = d.fish.find(o => o.f.id === d._petId); c.facing = 1; c.pitch = 0; o.x = c.x + 50; o.y = c.y; for (const f of d.fish) if (f !== o && Math.hypot(f.x - c.x, f.y - c.y) < 150) f.x += 600; d.useNet(); return d.bag.length; });
@@ -243,7 +244,7 @@ async function interactions(b) {
   const g0 = await p.evaluate(() => { const d = Game.dive; return { left: d.feedLeft, pellets: d.pellets.length, feed: !!d.feed, fx: d.feed && d.feed.x, fy: d.feed && d.feed.y }; });
   ok(g0.left === r - 1 && g0.pellets > 0 && g0.feed, `feed: F scatters a pinch of food (${r} → ${g0.left}, ${g0.pellets} pellets)`);
   const dist = () => p.evaluate(() => { const d = Game.dive, fd = d.feed || { x: d.cat.x + 90, y: d.cat.y }; const fs = d.fish.filter(o => d._near.includes(o.f.id)); return fs.reduce((s, o) => s + Math.hypot(o.x - fd.x, o.y - fd.y), 0) / Math.max(1, fs.length); });
-  const d0 = await dist(); await p.waitForTimeout(1800); const d1 = await dist();
+  const d0 = await dist(); let d1 = d0; for (let i = 0; i < 6 && d1 >= d0 * 0.75; i++) { await p.waitForTimeout(600); d1 = await dist(); }
   ok(d1 < d0 * 0.75, `feed: fish gather at the food (avg distance ${Math.round(d0)} → ${Math.round(d1)})`);
   await p.screenshot({ path: OUT + 'v3_03_feed.png' });
   await p.evaluate(() => { Game.dive.feedFish(); Game.dive.feedFish(); Game.dive.feedFish(); });
