@@ -181,7 +181,11 @@ const GoldfishScoop = {
       for (const o of this.fish) { // keep a little personal space (no clumps)
         if (o === f || o.caught) continue;
         const dx = f.x - o.x, dy = f.y - o.y, dd = dx * dx + dy * dy;
-        if (dd < 900 && dd > 0.01) want += Math.sin(Math.atan2(dy, dx) - f.a) * dt * 1.6;
+        if (dd < 2500 && dd > 0.01) {
+          want += Math.sin(Math.atan2(dy, dx) - f.a) * dt * 3;
+          // and a soft positional nudge so fish never stack into one blob
+          if (dd < 1156) { const d = Math.sqrt(dd), push = (34 - d) * 0.5 * Math.min(1, dt * 6); f.x += dx / d * push; f.y += dy / d * push; }
+        }
       }
       f.a = want;
       const v = f.sp * (f.flee > 0 ? 4 : 1) * (f.k === 'black' ? 1.25 : 1);
