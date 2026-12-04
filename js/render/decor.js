@@ -343,3 +343,284 @@ const Decor = {
     },
   },
 };
+
+/* ============================================
+   V3-H — NEW DECORATIONS + 「海港灯塔」 theme
+   沉船 · 彩珊瑚丛 · 海扇 · 红白浮标 · 老船锚 · 小灯塔 · 海龟摆件 · 海盗宝藏 · 发光的大鱼
+   Shop entries / rewards: js/v3h_home.js. Same recipe as above: muted, cool, soft volume,
+   static bodies cached as sprites, only the moving bits per frame.
+   ============================================ */
+DECOR_SETS.harbor = { name: '海港灯塔', color: '#8fc4e8' };
+Object.assign(DECOR_DEFS, {
+  deco_seafan:     { name: '海扇',       beauty: 12, set: 'reef',   plant: 0.4, w: 76,  h: 96 },
+  deco_coralbush:  { name: '彩珊瑚丛',   beauty: 20, set: 'reef',   plant: 0.4, w: 96,  h: 78 },
+  deco_buoy:       { name: '红白浮标',   beauty: 8,  set: 'harbor', plant: 0,   w: 44,  h: 66 },
+  deco_anchor:     { name: '老船锚',     beauty: 16, set: 'harbor', plant: 0,   w: 76,  h: 100 },
+  deco_lighthouse: { name: '小灯塔',     beauty: 36, set: 'harbor', plant: 0,   w: 64,  h: 150 },
+  deco_turtle:     { name: '海龟摆件',   beauty: 24, set: 'harbor', plant: 0,   w: 76,  h: 48 },
+  deco_wreck:      { name: '沉船',       beauty: 50, set: 'wreck',  plant: 0,   w: 210, h: 140 },
+  deco_treasure:   { name: '海盗宝藏',   beauty: 34, set: 'wreck',  plant: 0,   w: 92,  h: 62 },
+  deco_glowfish:   { name: '发光的大鱼', beauty: 60, set: null,     plant: 0,   w: 170, h: 120 },
+});
+(() => {
+  const T = Env.TAU, C = Env.css, M = Env.mix;
+  const wood = (g, x0, y0, x1, y1, a, b) => { const gr = g.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, C(a)); gr.addColorStop(1, C(b)); return gr; };
+  const ROCK = { top: [124, 122, 112], bot: [64, 64, 62], light: [236, 226, 196] };
+  Object.assign(Decor.body, {
+    deco_wreck(g, s, rnd) {
+      g.save(); g.rotate(-0.1);
+      // hull (bow up on the right), planked, a dark breach amidships
+      const hull = () => { g.beginPath(); g.moveTo(-100 * s, 6 * s); g.lineTo(-94 * s, -52 * s); g.quadraticCurveTo(-30 * s, -64 * s, 46 * s, -60 * s); g.lineTo(96 * s, -78 * s); g.quadraticCurveTo(104 * s, -56 * s, 88 * s, -26 * s); g.quadraticCurveTo(64 * s, 6 * s, 30 * s, 10 * s); g.closePath(); };
+      hull(); g.fillStyle = wood(g, 0, -80 * s, 0, 10 * s, [118, 92, 68], [52, 42, 36]); g.fill();
+      g.save(); hull(); g.clip();
+      g.strokeStyle = 'rgba(20,14,10,0.35)'; g.lineWidth = 1.2 * s;
+      for (let i = 1; i < 8; i++) { const y = -60 * s + i * 9 * s; g.beginPath(); g.moveTo(-104 * s, y + 4 * s); g.quadraticCurveTo(0, y - 2 * s, 104 * s, y - 16 * s + i * 2 * s); g.stroke(); }
+      for (let i = 0; i < 9; i++) { const x = -86 * s + i * 22 * s; g.beginPath(); g.moveTo(x, -66 * s); g.lineTo(x + 2 * s, 12 * s); g.stroke(); }
+      // breach
+      g.fillStyle = 'rgb(12,24,30)'; g.beginPath();
+      g.moveTo(-40 * s, -40 * s); g.lineTo(-30 * s, -48 * s); g.lineTo(-18 * s, -42 * s); g.lineTo(-8 * s, -50 * s); g.lineTo(2 * s, -36 * s); g.lineTo(-4 * s, -18 * s); g.lineTo(-22 * s, -12 * s); g.lineTo(-38 * s, -20 * s); g.closePath(); g.fill();
+      // algae and shade
+      const sh = g.createLinearGradient(0, -80 * s, 0, 12 * s); sh.addColorStop(0, 'rgba(236,226,196,0.10)'); sh.addColorStop(1, 'rgba(2,12,18,0.42)');
+      g.fillStyle = sh; g.fillRect(-110 * s, -90 * s, 220 * s, 110 * s);
+      g.fillStyle = 'rgba(96,146,96,0.35)';
+      for (let i = 0; i < 34; i++) { g.beginPath(); g.ellipse((rnd() - 0.5) * 190 * s, -rnd() * 30 * s - 30 * s, (2 + rnd() * 5) * s, (1 + rnd() * 2) * s, 0, 0, T); g.fill(); }
+      g.restore();
+      // portholes (glass lit in the anim)
+      for (const [x, y] of [[22, -40], [46, -44], [70, -52]]) { g.fillStyle = 'rgb(176,134,72)'; g.beginPath(); g.arc(x * s, y * s, 6.5 * s, 0, T); g.fill(); g.fillStyle = 'rgb(20,40,46)'; g.beginPath(); g.arc(x * s, y * s, 4.6 * s, 0, T); g.fill(); }
+      // deck rail + broken mast with a torn sail
+      g.strokeStyle = 'rgb(84,64,48)'; g.lineWidth = 2 * s; g.beginPath(); g.moveTo(-90 * s, -58 * s); g.quadraticCurveTo(-30 * s, -70 * s, 46 * s, -66 * s); g.stroke();
+      for (let i = 0; i < 7; i++) { const x = -82 * s + i * 20 * s; g.beginPath(); g.moveTo(x, -60 * s - i * 0.6 * s); g.lineTo(x, -68 * s - i * 0.6 * s); g.stroke(); }
+      g.strokeStyle = 'rgb(92,70,50)'; g.lineWidth = 6 * s; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(-20 * s, -62 * s); g.lineTo(-46 * s, -138 * s); g.stroke();
+      g.lineWidth = 3.4 * s; g.beginPath(); g.moveTo(-58 * s, -112 * s); g.lineTo(-14 * s, -124 * s); g.stroke();
+      g.fillStyle = 'rgba(214,206,178,0.42)'; g.beginPath();
+      g.moveTo(-54 * s, -110 * s); g.lineTo(-18 * s, -120 * s); g.lineTo(-22 * s, -96 * s); g.lineTo(-30 * s, -100 * s); g.lineTo(-36 * s, -86 * s); g.lineTo(-44 * s, -94 * s); g.closePath(); g.fill();
+      g.restore();
+      // sand drift over the stern and rubble
+      const sd = g.createLinearGradient(0, -22 * s, 0, 4 * s); sd.addColorStop(0, 'rgba(184,166,128,0)'); sd.addColorStop(0.5, 'rgba(184,166,128,0.85)'); sd.addColorStop(1, 'rgba(160,142,108,0.95)');
+      g.fillStyle = sd; g.beginPath(); g.ellipse(-60 * s, 4 * s, 70 * s, 20 * s, 0, Math.PI, T); g.fill();
+      Env.rock(g, 92 * s, 6 * s, 30 * s, 12 * s, rnd, ROCK);
+    },
+    deco_coralbush(g, s, rnd) {
+      Env.rock(g, 0, 5 * s, 80 * s, 16 * s, rnd, ROCK);
+      // brain coral dome (left)
+      const bx = -22 * s, by = -2 * s, br = 20 * s;
+      const bg = g.createRadialGradient(bx - br * 0.3, by - br * 1.2, 1, bx, by - br * 0.6, br * 1.2);
+      bg.addColorStop(0, 'rgb(214,206,140)'); bg.addColorStop(1, 'rgb(130,124,74)');
+      g.fillStyle = bg; g.beginPath(); g.ellipse(bx, by, br, br * 0.9, 0, Math.PI, T); g.fill();
+      g.strokeStyle = 'rgba(90,80,40,0.45)'; g.lineWidth = 1.1 * s;
+      for (let i = 0; i < 7; i++) { g.beginPath(); const yy = by - (i + 1) * 2.4 * s; for (let k = 0; k <= 12; k++) { const x = bx - br * Math.sqrt(Math.max(0, 1 - ((i + 1) / 8) ** 2)) * (1 - 2 * k / 12); const y = yy + Math.sin(k * 1.9 + i) * 1.4 * s; k ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); }
+      // staghorn (centre-right, violet)
+      g.lineCap = 'round';
+      const hue = [186, 120, 176];
+      const branch = (x, y, len, ang, d, w) => {
+        if (d < 0 || len < 3) return;
+        const ex = x + Math.sin(ang) * len, ey = y - Math.cos(ang) * len;
+        g.strokeStyle = C(M([90, 54, 84], hue, 0.5 + (3 - d) * 0.14)); g.lineWidth = w;
+        g.beginPath(); g.moveTo(x, y); g.lineTo(ex, ey); g.stroke();
+        if (d === 0) { g.fillStyle = C(M(hue, [255, 230, 250], 0.4)); g.beginPath(); g.arc(ex, ey, w * 0.55, 0, T); g.fill(); }
+        branch(ex, ey, len * 0.7, ang - 0.45 - rnd() * 0.2, d - 1, w * 0.78);
+        if (rnd() < 0.85) branch(ex, ey, len * 0.66, ang + 0.4 + rnd() * 0.25, d - 1, w * 0.78);
+      };
+      branch(12 * s, -2 * s, 24 * s, 0.15, 3, 6 * s);
+      branch(26 * s, 0, 18 * s, 0.6, 2, 5 * s);
+      // orange tube coral (front)
+      for (let i = 0; i < 6; i++) {
+        const x = (-4 + i * 5) * s + (rnd() - 0.5) * 2 * s, h = (10 + rnd() * 12) * s, w = 3.6 * s;
+        g.fillStyle = wood(g, 0, -h, 0, 0, [236, 150, 96], [150, 76, 52]); g.beginPath(); g.roundRect(x - w / 2, -h, w, h, w / 2); g.fill();
+        g.fillStyle = 'rgb(96,40,30)'; g.beginPath(); g.ellipse(x, -h, w * 0.42, w * 0.25, 0, 0, T); g.fill();
+      }
+    },
+    deco_seafan(g, s, rnd) {
+      Env.rock(g, 0, 4 * s, 40 * s, 12 * s, rnd, ROCK);
+    },
+    deco_anchor(g, s, rnd) {
+      g.save(); g.rotate(0.22);
+      const iron = (w) => { g.strokeStyle = 'rgb(58,60,62)'; g.lineWidth = w + 2.4 * s; g.stroke(); g.strokeStyle = 'rgb(104,96,88)'; g.lineWidth = w; g.stroke(); };
+      g.lineCap = 'round';
+      g.beginPath(); g.moveTo(0, -84 * s); g.lineTo(0, -6 * s); iron(7 * s);                         // shank
+      g.beginPath(); g.moveTo(-20 * s, -70 * s); g.lineTo(20 * s, -70 * s); iron(5.5 * s);           // stock
+      g.beginPath(); g.moveTo(-30 * s, -22 * s); g.quadraticCurveTo(-26 * s, 0, 0, -4 * s); g.quadraticCurveTo(26 * s, 0, 30 * s, -22 * s); iron(6.5 * s); // arms
+      g.fillStyle = 'rgb(84,80,76)';
+      for (const d of [-1, 1]) { g.beginPath(); g.moveTo(d * 30 * s, -22 * s); g.lineTo(d * 37 * s, -32 * s); g.lineTo(d * 24 * s, -26 * s); g.closePath(); g.fill(); }
+      g.lineWidth = 3 * s; g.strokeStyle = 'rgb(88,84,80)'; g.beginPath(); g.arc(0, -90 * s, 6 * s, 0, T); g.stroke();   // ring
+      // rust blooms
+      g.fillStyle = 'rgba(150,84,44,0.45)';
+      for (let i = 0; i < 9; i++) { g.beginPath(); g.ellipse((rnd() - 0.5) * 8 * s, -10 * s - rnd() * 70 * s, (2 + rnd() * 2.5) * s, (1.5 + rnd() * 2) * s, 0, 0, T); g.fill(); }
+      // old rope wound round the shank
+      g.strokeStyle = 'rgb(168,140,96)'; g.lineWidth = 2.6 * s;
+      for (let i = 0; i < 4; i++) { g.beginPath(); g.ellipse(0, (-52 + i * 5) * s, 6.4 * s, 2.2 * s, -0.2, 0, Math.PI); g.stroke(); }
+      g.beginPath(); g.moveTo(5 * s, -38 * s); g.quadraticCurveTo(18 * s, -20 * s, 12 * s, 2 * s); g.stroke();
+      g.restore();
+      Env.rock(g, -14 * s, 4 * s, 34 * s, 9 * s, rnd, ROCK);
+    },
+    deco_lighthouse(g, s, rnd) {
+      Env.rock(g, 0, 6 * s, 64 * s, 22 * s, rnd, ROCK);
+      // tapered tower, red / white bands
+      const yb = -14 * s, yt = -112 * s, wb = 18 * s, wt = 11 * s;
+      const at = y => wb + (wt - wb) * ((y - yb) / (yt - yb));
+      g.save();
+      g.beginPath(); g.moveTo(-wb, yb); g.lineTo(-wt, yt); g.lineTo(wt, yt); g.lineTo(wb, yb); g.closePath(); g.clip();
+      for (let i = 0; i < 5; i++) { const y0 = yb + (yt - yb) * i / 5, y1 = yb + (yt - yb) * (i + 1) / 5; g.fillStyle = i % 2 ? 'rgb(206,92,84)' : 'rgb(226,222,212)'; g.fillRect(-wb, y1, wb * 2, y0 - y1); }
+      const sh = g.createLinearGradient(-wb, 0, wb, 0); sh.addColorStop(0, 'rgba(236,226,196,0.18)'); sh.addColorStop(0.55, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(2,12,18,0.38)');
+      g.fillStyle = sh; g.fillRect(-wb, yt, wb * 2, yb - yt);
+      g.fillStyle = 'rgba(28,40,46,0.7)'; g.beginPath(); g.roundRect(-3 * s, -64 * s, 6 * s, 10 * s, [3 * s, 3 * s, 0, 0]); g.fill();
+      g.restore();
+      // gallery + lantern room frame + roof
+      g.fillStyle = 'rgb(60,62,66)'; g.fillRect(-16 * s, yt - 3 * s, 32 * s, 4 * s);
+      g.strokeStyle = 'rgb(60,62,66)'; g.lineWidth = 1.4 * s; g.beginPath(); g.moveTo(-16 * s, yt - 3 * s); g.lineTo(-16 * s, yt - 9 * s); g.lineTo(16 * s, yt - 9 * s); g.lineTo(16 * s, yt - 3 * s); g.stroke();
+      g.fillStyle = 'rgba(60,62,66,0.9)'; g.fillRect(-10 * s, yt - 22 * s, 2 * s, 19 * s); g.fillRect(8 * s, yt - 22 * s, 2 * s, 19 * s);
+      g.fillStyle = 'rgb(180,72,66)'; g.beginPath(); g.moveTo(-13 * s, yt - 22 * s); g.lineTo(0, yt - 34 * s); g.lineTo(13 * s, yt - 22 * s); g.closePath(); g.fill();
+      g.fillStyle = 'rgb(60,62,66)'; g.beginPath(); g.arc(0, yt - 35 * s, 2 * s, 0, T); g.fill();
+      // a few barnacles and algae at the foot
+      g.fillStyle = 'rgba(96,146,96,0.45)';
+      for (let i = 0; i < 16; i++) { g.beginPath(); g.ellipse((rnd() - 0.5) * 34 * s, yb - rnd() * 16 * s, (1.5 + rnd() * 3) * s, (1 + rnd() * 1.5) * s, 0, 0, T); g.fill(); }
+    },
+    deco_turtle(g, s, rnd) {
+      Env.rock(g, 0, 5 * s, 66 * s, 12 * s, rnd, ROCK);
+      // a glazed celadon sea turtle figurine
+      const jade = (x, y, rx, ry, rot) => { const gr = g.createRadialGradient(x - rx * 0.3, y - ry * 0.6, 1, x, y, Math.max(rx, ry) * 1.2); gr.addColorStop(0, 'rgb(170,214,180)'); gr.addColorStop(1, 'rgb(72,126,100)'); g.fillStyle = gr; g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, T); g.fill(); };
+      jade(-24 * s, -8 * s, 11 * s, 4 * s, -0.5); jade(24 * s, -8 * s, 11 * s, 4 * s, 0.5);    // front flippers
+      jade(-17 * s, -4 * s, 7 * s, 3 * s, 0.4); jade(17 * s, -4 * s, 7 * s, 3 * s, -0.4);       // back flippers
+      jade(30 * s, -16 * s, 8 * s, 6.5 * s, 0);                                                  // head
+      g.fillStyle = 'rgb(30,52,44)'; g.beginPath(); g.arc(33 * s, -18 * s, 1.4 * s, 0, T); g.fill();
+      // shell dome with plates
+      const sg = g.createRadialGradient(-6 * s, -26 * s, 1, 0, -12 * s, 28 * s);
+      sg.addColorStop(0, 'rgb(156,204,168)'); sg.addColorStop(0.6, 'rgb(94,150,118)'); sg.addColorStop(1, 'rgb(54,96,76)');
+      g.fillStyle = sg; g.beginPath(); g.ellipse(0, -8 * s, 24 * s, 17 * s, 0, Math.PI, T); g.closePath(); g.fill();
+      g.strokeStyle = 'rgba(34,70,54,0.55)'; g.lineWidth = 1.2 * s;
+      g.beginPath(); g.moveTo(-8 * s, -24 * s); g.lineTo(8 * s, -24 * s); g.lineTo(12 * s, -14 * s); g.lineTo(0, -9 * s); g.lineTo(-12 * s, -14 * s); g.closePath(); g.stroke();
+      for (const [a, b, c2, d] of [[-8, -24, -18, -18], [8, -24, 18, -18], [-12, -14, -22, -9], [12, -14, 22, -9], [0, -9, 0, -8]]) { g.beginPath(); g.moveTo(a * s, b * s); g.lineTo(c2 * s, d * s); g.stroke(); }
+      g.fillStyle = 'rgba(255,255,255,0.28)'; g.beginPath(); g.ellipse(-8 * s, -20 * s, 6 * s, 2.5 * s, -0.3, 0, T); g.fill();
+      g.fillStyle = 'rgb(46,84,66)'; g.fillRect(-24 * s, -9 * s, 48 * s, 2 * s);
+    },
+    deco_treasure(g, s, rnd) {
+      // spilled coins on the sand
+      for (let i = 0; i < 16; i++) { const x = (rnd() - 0.5) * 80 * s, y = (rnd() - 0.2) * 5 * s; g.fillStyle = i % 3 ? 'rgb(214,170,72)' : 'rgb(240,206,110)'; g.beginPath(); g.ellipse(x, y, 3.6 * s, 1.6 * s, 0, 0, T); g.fill(); }
+      // chest body
+      g.fillStyle = wood(g, 0, -34 * s, 0, 0, [130, 84, 48], [66, 40, 26]); g.beginPath(); g.roundRect(-34 * s, -32 * s, 68 * s, 32 * s, 3 * s); g.fill();
+      g.fillStyle = 'rgb(178,136,64)'; g.fillRect(-34 * s, -32 * s, 5 * s, 32 * s); g.fillRect(29 * s, -32 * s, 5 * s, 32 * s); g.fillRect(-34 * s, -14 * s, 68 * s, 3 * s);
+      // open lid leaning back
+      g.save(); g.translate(0, -32 * s); g.rotate(-0.08);
+      g.fillStyle = wood(g, 0, -30 * s, 0, 0, [110, 72, 42], [70, 44, 28]); g.beginPath(); g.moveTo(-35 * s, 0); g.lineTo(-33 * s, -26 * s); g.quadraticCurveTo(0, -34 * s, 33 * s, -26 * s); g.lineTo(35 * s, 0); g.closePath(); g.fill();
+      g.fillStyle = 'rgb(40,24,16)'; g.beginPath(); g.moveTo(-30 * s, -2 * s); g.lineTo(-29 * s, -22 * s); g.quadraticCurveTo(0, -28 * s, 29 * s, -22 * s); g.lineTo(30 * s, -2 * s); g.closePath(); g.fill();
+      g.restore();
+      // the heap of gold, gems and a pearl string
+      const heap = g.createRadialGradient(-6 * s, -44 * s, 1, 0, -34 * s, 34 * s); heap.addColorStop(0, 'rgb(255,226,128)'); heap.addColorStop(1, 'rgb(176,124,40)');
+      g.fillStyle = heap; g.beginPath(); g.ellipse(0, -32 * s, 32 * s, 12 * s, 0, Math.PI, T); g.fill();
+      for (let i = 0; i < 22; i++) { g.strokeStyle = 'rgba(140,96,30,0.5)'; g.lineWidth = 0.8 * s; g.beginPath(); g.ellipse((rnd() - 0.5) * 52 * s, -34 * s - rnd() * 9 * s, 3 * s, 1.3 * s, 0, 0, T); g.stroke(); }
+      for (const [x, y, c] of [[-12, -38, [210, 70, 90]], [8, -41, [70, 150, 210]], [18, -35, [90, 190, 120]]]) { g.fillStyle = C(c); g.beginPath(); g.moveTo(x * s, (y - 3) * s); g.lineTo((x + 3) * s, y * s); g.lineTo(x * s, (y + 3) * s); g.lineTo((x - 3) * s, y * s); g.closePath(); g.fill(); }
+      g.fillStyle = 'rgb(236,232,226)';
+      for (let i = 0; i < 12; i++) { const u = i / 11; g.beginPath(); g.arc((-30 + u * 26) * s, (-30 + Math.sin(u * Math.PI) * 14) * s, 1.8 * s, 0, T); g.fill(); }
+    },
+    deco_glowfish(g, s, rnd) {
+      Env.rock(g, 0, 6 * s, 120 * s, 26 * s, rnd, { top: [96, 104, 118], bot: [40, 44, 56], light: [200, 220, 240] });
+      // dark stone stand
+      g.fillStyle = wood(g, 0, -40 * s, 0, 0, [70, 78, 92], [36, 40, 52]); g.beginPath(); g.moveTo(-6 * s, -14 * s); g.lineTo(-3 * s, -52 * s); g.lineTo(3 * s, -52 * s); g.lineTo(6 * s, -14 * s); g.closePath(); g.fill();
+    },
+  });
+  Object.assign(Decor.anim, {
+    deco_wreck(ctx, s, t, light) {
+      const a = 0.25 + light * 0.6;
+      ctx.save(); ctx.rotate(-0.1);
+      [[22, -40], [46, -44], [70, -52]].forEach(([x, y], i) => {
+        const k = 0.6 + 0.4 * Math.sin(t * 1.2 + i * 1.7);
+        ctx.fillStyle = `rgba(255,214,140,${a * k})`; ctx.beginPath(); ctx.arc(x * s, y * s, 4.6 * s, 0, T); ctx.fill();
+        if (light > 0.2) drawGlow(ctx, x * s, y * s, 16 * s, 'rgb(255,200,120)', 0.4 * light * k);
+      });
+      // bubbles escape the breach
+      for (let i = 0; i < 4; i++) { const p = (t * 0.32 + i / 4) % 1; Env.drawBubble(ctx, (-20 + Math.sin(p * 7 + i) * 6) * s, (-40 - p * 90) * s, (1.4 + p * 2) * s, (1 - p) * 0.75); }
+      ctx.globalAlpha = 1;
+      // the torn sail flutters
+      ctx.fillStyle = 'rgba(214,206,178,0.3)'; ctx.beginPath();
+      const f = Math.sin(t * 1.4) * 4 * s;
+      ctx.moveTo(-22 * s, -96 * s); ctx.quadraticCurveTo(-16 * s + f, -88 * s, -20 * s + f, -78 * s); ctx.lineTo(-28 * s, -88 * s); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    },
+    deco_seafan(ctx, s, t) {
+      // a violet gorgonian fan: radiating stems + net, swaying as one
+      ctx.save(); ctx.translate(0, -4 * s);
+      const sw = Math.sin(t * 0.8) * 0.06;
+      ctx.transform(1, 0, sw, 1, 0, 0);
+      const N = 9, stems = [];
+      for (let i = 0; i < N; i++) {
+        const a = -Math.PI / 2 + (i / (N - 1) - 0.5) * 1.7, L = (70 + (i % 3) * 8 - Math.abs(i - 4) * 4) * s;
+        const pts = []; for (let k = 0; k <= 6; k++) { const u = k / 6; pts.push([Math.cos(a) * L * u + Math.sin(u * 5 + i) * 2 * s, Math.sin(a) * L * u * (0.9 + 0.1 * u)]); }
+        stems.push(pts);
+      }
+      ctx.strokeStyle = 'rgba(176,106,184,0.55)'; ctx.lineWidth = 0.9 * s; ctx.beginPath();
+      for (let k = 1; k <= 6; k++) for (let i = 0; i < N - 1; i++) { ctx.moveTo(stems[i][k][0], stems[i][k][1]); ctx.lineTo(stems[i + 1][k][0], stems[i + 1][k][1]); }
+      ctx.stroke();
+      ctx.strokeStyle = 'rgb(150,80,160)'; ctx.lineCap = 'round';
+      stems.forEach((pts, i) => { ctx.lineWidth = (2.6 - Math.abs(i - 4) * 0.2) * s; ctx.beginPath(); pts.forEach(([x, y], k) => k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); });
+      ctx.restore();
+    },
+    deco_buoy(ctx, s, t) {
+      // tethered to a chain, nodding in the current
+      const rot = -0.35 + Math.sin(t * 0.9) * 0.08;
+      ctx.strokeStyle = 'rgb(70,70,70)'; ctx.lineWidth = 1.6 * s;
+      for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.ellipse((6 + i * 4) * s, (-2 - i * 1.5) * s, 2.4 * s, 1.4 * s, 0.5, 0, T); ctx.stroke(); }
+      ctx.save(); ctx.translate(-2 * s, -6 * s); ctx.rotate(rot);
+      ctx.beginPath(); ctx.ellipse(0, -24 * s, 14 * s, 24 * s, 0, 0, T); ctx.save(); ctx.clip();
+      for (let i = 0; i < 4; i++) { ctx.fillStyle = i % 2 ? 'rgb(222,218,208)' : 'rgb(196,76,70)'; ctx.fillRect(-15 * s, -48 * s + i * 12 * s, 30 * s, 12 * s); }
+      const sh = ctx.createLinearGradient(-14 * s, 0, 14 * s, 0); sh.addColorStop(0, 'rgba(236,226,196,0.22)'); sh.addColorStop(1, 'rgba(2,12,18,0.4)');
+      ctx.fillStyle = sh; ctx.fillRect(-15 * s, -50 * s, 30 * s, 52 * s);
+      ctx.restore();
+      ctx.fillStyle = 'rgb(66,66,70)'; ctx.fillRect(-2 * s, -56 * s, 4 * s, 8 * s); ctx.beginPath(); ctx.arc(0, -58 * s, 3 * s, 0, T); ctx.fill();
+      ctx.restore();
+    },
+    deco_lighthouse(ctx, s, t, light) {
+      const yt = -112 * s, cy = yt - 13 * s, k = 0.75 + 0.25 * Math.sin(t * 2.2);
+      // lamp
+      ctx.fillStyle = `rgba(255,232,160,${0.55 + 0.35 * light})`; ctx.fillRect(-8 * s, yt - 21 * s, 16 * s, 17 * s);
+      drawGlow(ctx, 0, cy, (26 + light * 30) * s, 'rgb(255,220,140)', (0.45 + light * 0.45) * k);
+      // a slow sweeping beam
+      const ang = Math.sin(t * 0.5) * 1.2, L = (90 + light * 80) * s, wv = 0.16;
+      ctx.save(); ctx.translate(0, cy); ctx.rotate(ang);
+      const gr = ctx.createLinearGradient(0, 0, L, 0); gr.addColorStop(0, `rgba(255,236,170,${0.28 + light * 0.3})`); gr.addColorStop(1, 'rgba(255,236,170,0)');
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(0, -3 * s); ctx.lineTo(L, -L * wv); ctx.lineTo(L, L * wv); ctx.lineTo(0, 3 * s); ctx.closePath(); ctx.fill();
+      ctx.scale(-1, 1); ctx.globalAlpha = 0.5; ctx.fill(); ctx.globalAlpha = 1;
+      ctx.restore();
+    },
+    deco_turtle(ctx, s, t) {
+      // a glint travels over the glaze
+      const p = (t * 0.25) % 1; if (p > 0.3) return;
+      const x = (-18 + p / 0.3 * 30) * s;
+      ctx.fillStyle = `rgba(255,255,255,${0.5 * Math.sin(p / 0.3 * Math.PI)})`; ctx.beginPath(); ctx.ellipse(x, -18 * s, 1.6 * s, 3.4 * s, 0.6, 0, T); ctx.fill();
+    },
+    deco_treasure(ctx, s, t, light) {
+      for (let i = 0; i < 4; i++) {
+        const p = (t * 0.6 + i * 0.27) % 1; if (p > 0.25) continue;
+        const x = [-14, 6, 20, -24][i] * s, y = [-42, -44, -36, -34][i] * s, a = Math.sin(p / 0.25 * Math.PI);
+        ctx.strokeStyle = `rgba(255,250,220,${a})`; ctx.lineWidth = 1.2 * s;
+        ctx.beginPath(); ctx.moveTo(x - 4 * s * a, y); ctx.lineTo(x + 4 * s * a, y); ctx.moveTo(x, y - 4 * s * a); ctx.lineTo(x, y + 4 * s * a); ctx.stroke();
+      }
+      drawGlow(ctx, 0, -38 * s, 34 * s, 'rgb(255,210,110)', 0.18 + light * 0.25);
+    },
+    deco_glowfish(ctx, s, t, light) {
+      // the glowing big fish: a silver ribbon with a red crest, looping round its stand
+      const N = 34, pts = [];
+      for (let i = 0; i < N; i++) {
+        const u = i / (N - 1), a = u * 4.4 + t * 0.35;
+        pts.push([Math.cos(a) * (58 - u * 18) * s + Math.sin(t * 1.4 - u * 7) * 4 * s, -64 * s + Math.sin(a) * (22 - u * 6) * s - u * 18 * s + Math.cos(t * 1.1 - u * 6) * 4 * s]);
+      }
+      drawGlow(ctx, 0, -66 * s, (70 + light * 30) * s, 'rgb(150,220,255)', 0.3 + light * 0.4);
+      ctx.lineCap = 'round';
+      for (let i = N - 2; i >= 0; i--) {
+        const u = i / (N - 1), w = (6.5 - u * 4.5) * s, [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+        ctx.strokeStyle = `rgba(${226 - u * 30},${234 - u * 20},${246},${0.95 - u * 0.3})`; ctx.lineWidth = w;
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+        const nx = x1 - x0, ny = y1 - y0, nl = Math.hypot(nx, ny) || 1;
+        ctx.strokeStyle = `rgba(224,40,58,${0.8 - u * 0.4})`; ctx.lineWidth = Math.max(0.8, w * 0.28);
+        ctx.beginPath(); ctx.moveTo(x0 - ny / nl * w * 0.5, y0 + nx / nl * w * 0.5); ctx.lineTo(x0 - ny / nl * w * 1.1, y0 + nx / nl * w * 1.1); ctx.stroke();
+      }
+      const [hx, hy] = pts[0];
+      ctx.fillStyle = 'rgb(236,242,250)'; ctx.beginPath(); ctx.arc(hx, hy, 5 * s, 0, T); ctx.fill();
+      ctx.fillStyle = 'rgb(26,36,54)'; ctx.beginPath(); ctx.arc(hx + 1.5 * s, hy - 1 * s, 1.3 * s, 0, T); ctx.fill();
+      ctx.strokeStyle = 'rgb(224,40,58)'; ctx.lineWidth = 1.6 * s;
+      for (let k = 0; k < 4; k++) { const a = -1.9 + k * 0.25 + Math.sin(t * 3 + k) * 0.1; ctx.beginPath(); ctx.moveTo(hx, hy - 3 * s); ctx.lineTo(hx + Math.cos(a) * (12 + k * 2) * s, hy + Math.sin(a) * (12 + k * 2) * s); ctx.stroke(); }
+      // lantern-fish sparks drifting up
+      for (let i = 0; i < 5; i++) { const p = (t * 0.2 + i / 5) % 1; ctx.fillStyle = `rgba(160,230,255,${(1 - p) * (0.5 + light * 0.4)})`; ctx.beginPath(); ctx.arc((Math.sin(i * 2.3) * 40 + Math.sin(t + i) * 4) * s, (-30 - p * 80) * s, 1.6 * s, 0, T); ctx.fill(); }
+    },
+  });
+})();

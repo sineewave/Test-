@@ -492,4 +492,7 @@ const STORY_CHAPTERS = [
   { n: 4, num: '第四章', title: '深蓝' },
   { n: 5, num: '第五章', title: '评比之夜' },
   { n: 6, num: '第六章', title: '传说之鱼' },
+  // V3-H (js/chapters78.js)
+  { n: 7, num: '第七章', title: '外公的航海日志' },
+  { n: 8, num: '第八章', title: '深海之光' },
 ];
