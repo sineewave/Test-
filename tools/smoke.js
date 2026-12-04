@@ -22,7 +22,7 @@ const VIEWPORTS = {
   phone: { ...devices['iPhone 13'] },
 };
 
-const SCENES = ['tank', 'city', 'zones', 'shop', 'aqua', 'bounty', 'lab', 'breed', 'fishing'];
+const SCENES = ['tank', 'city', 'zones', 'shop', 'aqua', 'bounty', 'lab', 'breed', 'fishing', 'dive'];
 const PANELS = ['basket', 'breed', 'codex', 'library', 'settings', 'save'];
 
 async function tour(name) {
@@ -48,7 +48,7 @@ async function tour(name) {
   let i = 1;
   for (const s of SCENES) {
     await page.evaluate(s => Game.switchScene(s), s);
-    await page.waitForTimeout(s === 'fishing' ? 2000 : 1000);
+    await page.waitForTimeout(s === 'fishing' || s === 'dive' ? 2000 : 1000);
     await shot(`${String(i++).padStart(2, '0')}_scene_${s}`);
   }
   await page.evaluate(() => Game.switchScene('tank'));

@@ -2480,3 +2480,99 @@ body.obs-mode .p7-hud { display: none !important; }
   .am-row { grid-template-columns: 6em 1fr 2.2em; gap: var(--sp-2); }
 }
 /* ===== END PHASE 9A AUDIO ===== */
+/* ===== PHASE 8 ===== */
+/* Diving: HUD over the dive canvas (#dive-hud), sea-chart 钓鱼/潜水 pills, diary fragment card */
+.dive-hud { position: absolute; inset: 0; z-index: 6; pointer-events: none; font-family: var(--font); color: var(--text-100); }
+.dive-hud button { pointer-events: auto; }
+.dv-top { position: absolute; top: var(--sp-3); left: var(--sp-3); display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; max-width: calc(100% - 220px); }
+.dv-o2, .dv-chip { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 10px; border-radius: var(--r-pill);
+  background: var(--glass); border: 1px solid var(--glass-border); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: 0 8px 24px rgba(0,8,16,.35); }
+.dv-ic { display: grid; place-items: center; color: var(--water-100); }
+.dv-o2-track { width: 170px; height: 12px; border-radius: var(--r-pill); background: rgba(168,224,227,.14); overflow: hidden; box-shadow: inset 0 1px 3px rgba(0,8,16,.5); }
+.dv-o2-fill { height: 100%; width: 100%; border-radius: inherit; background: linear-gradient(90deg, #5fb3c4, #a8e0e3); transition: width 120ms linear; }
+.dv-o2-t { min-width: 34px; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; }
+.dv-o2.low { border-color: rgba(255,138,107,.6); animation: dvLow 0.9s ease-in-out infinite; }
+.dv-o2.low .dv-o2-fill { background: linear-gradient(90deg, #ff6b6b, #ff8a6b); }
+.dv-o2.low .dv-ic { color: var(--coral-400); }
+@keyframes dvLow { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,138,107,0); } 50% { box-shadow: 0 0 0 6px rgba(255,138,107,.28); } }
+.dv-chip { gap: 6px; padding: 0 12px; font-size: 14px; color: var(--text-300); }
+.dv-chip b { color: var(--text-100); font-size: 16px; font-variant-numeric: tabular-nums; min-width: 22px; text-align: right; }
+.dv-chip small { font-size: 12px; }
+.dv-depth .ico { color: var(--water-300); }
+.dv-net .ico { color: var(--sand-200); }
+.dv-slots { display: flex; gap: 4px; }
+.dv-slots i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1.5px dashed rgba(168,224,227,.35); }
+.dv-slots i.on { border: 1.5px solid currentColor; background: rgba(255,255,255,.08); }
+.dv-net.full { border-color: rgba(255,184,107,.7); }
+.dv-warn { position: absolute; bottom: 132px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 10px 18px; border-radius: var(--r-pill);
+  background: rgba(70,18,28,.82); border: 1px solid rgba(255,138,107,.55); color: #ffe3d6; font-size: 15px; font-weight: 700; text-align: center;
+  box-shadow: 0 8px 24px rgba(0,8,16,.35); animation: dvWarn 1s ease-in-out infinite; }
+@keyframes dvWarn { 0%, 100% { opacity: 1; } 50% { opacity: .72; } }
+.dv-photo { position: absolute; top: var(--sp-3); right: var(--sp-3); width: 188px; padding: 10px 10px 8px; border-radius: 6px; background: #fbf6ea; color: #4a3628;
+  box-shadow: 0 10px 28px rgba(0,8,16,.5); transform: translateX(240px) rotate(4deg); opacity: 0; transition: transform 320ms var(--ease), opacity 320ms var(--ease); display: flex; flex-direction: column; gap: 4px; }
+.dv-photo.show { transform: translateX(0) rotate(-3deg); opacity: 1; }
+.dv-photo-pic { border-radius: 2px; overflow: hidden; line-height: 0; }
+.dv-photo canvas { width: 168px; height: 112px; }
+.dv-photo b { font-size: 15px; font-family: "Kaiti SC", "STKaiti", "KaiTi", var(--font); }
+.dv-photo small { font-size: 12px; color: #8a6a48; }
+.dv-photo.new small { color: #c0602c; font-weight: 800; }
+.dv-surface { position: absolute; bottom: var(--sp-5); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 14px;
+  border-radius: var(--r-card); background: var(--glass); border: 1px solid var(--glass-border); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  box-shadow: 0 8px 24px rgba(0,8,16,.35); pointer-events: auto; max-width: calc(100% - 24px); }
+.dv-surface-txt { font-size: 14px; color: var(--text-300); text-align: center; }
+.dv-surface-txt b { color: var(--sun-200); }
+.dv-surface-btns { display: flex; gap: 8px; }
+.dv-surface-btns .btn { min-height: 40px; display: inline-flex; align-items: center; gap: 6px; }
+.dv-actions { position: absolute; right: calc(var(--sp-4) + env(safe-area-inset-right, 0px)); bottom: var(--sp-4); display: flex; gap: 14px; align-items: flex-end; }
+.dv-btn { position: relative; width: 78px; height: 78px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  color: var(--text-100); background: radial-gradient(circle at 35% 30%, rgba(95,179,196,.55), rgba(10,28,44,.85) 70%); border: 2px solid rgba(168,224,227,.45);
+  box-shadow: 0 8px 24px rgba(0,8,16,.45), inset 0 2px 6px rgba(255,255,255,.12); font-size: 13px; font-weight: 800; letter-spacing: .1em; font-family: var(--font);
+  -webkit-tap-highlight-color: transparent; touch-action: none; user-select: none; transition: transform 140ms var(--ease), box-shadow 140ms var(--ease); cursor: pointer; }
+.dv-btn-net { width: 92px; height: 92px; background: radial-gradient(circle at 35% 30%, rgba(255,184,107,.6), rgba(60,34,18,.86) 72%); border-color: rgba(255,227,163,.55); }
+.dv-btn:active { transform: scale(.94); }
+.dv-btn.pulse { animation: dvPulse 260ms var(--ease); }
+@keyframes dvPulse { 0% { transform: scale(.9); } 60% { transform: scale(1.06); } 100% { transform: scale(1); } }
+.dv-btn.on { border-color: var(--sun-200); box-shadow: 0 0 0 4px rgba(255,227,163,.28), 0 8px 24px rgba(0,8,16,.45); background: radial-gradient(circle at 35% 30%, rgba(255,227,163,.5), rgba(20,40,60,.9) 70%); }
+.dv-btn kbd { position: absolute; top: -4px; right: -2px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 6px; font: 700 11px/20px var(--font);
+  background: var(--ink-800); color: var(--text-300); border: 1px solid var(--glass-border); }
+.dive-hud.at-surface .dv-actions { opacity: .7; }
+@media (pointer: coarse) { .dv-btn kbd { display: none; } }
+@media (prefers-reduced-motion: reduce) { .dv-o2.low, .dv-warn, .dv-btn.pulse { animation: none; } }
+@media (max-width: 640px) {
+  .dv-top { top: var(--sp-2); left: var(--sp-2); gap: 6px; max-width: calc(100% - 16px); }
+  .dv-o2, .dv-chip { height: 36px; }
+  .dv-o2-track { width: 64px; }
+  .dv-o2, .dv-chip { padding: 0 10px 0 8px; gap: 5px; }
+  .dv-slots i { width: 18px; height: 18px; }
+  .dv-depth .ico { display: none; }
+  .dv-photo { top: 52px; width: 150px; padding: 8px 8px 6px; }
+  .dv-photo canvas { width: 134px; height: 89px; }
+  .dv-warn { top: 54px; bottom: auto; font-size: 13px; padding: 8px 14px; border-radius: var(--r-card); }
+  body #game-shell[data-scene="dive"] #notification-area { top: calc(var(--top-bar-h) + var(--safe-t) + 118px); }
+  .dv-surface { top: 52px; bottom: auto; }
+  .dv-actions { right: var(--sp-3); bottom: var(--sp-3); flex-direction: column-reverse; align-items: center; gap: 12px; }
+  .dv-btn { width: 70px; height: 70px; }
+  .dv-btn-net { width: 84px; height: 84px; }
+}
+#game-shell[data-scene="dive"] #notification-area { top: calc(var(--top-bar-h) + var(--safe-t) + 64px); }
+#game-shell[data-scene="dive"] #viewport #game-canvas { cursor: crosshair; touch-action: none; }
+
+/* sea chart: 钓鱼 / 潜水 pills under each unlocked area (fill changes only, never a transform on SVG groups) */
+.zone-chart-svg .zc-act { cursor: pointer; outline: none; }
+.zone-chart-svg .zc-act-bg { fill: #fff4dc; stroke: #6b4f3a; stroke-width: 1.6; transition: fill 160ms var(--ease); }
+.zone-chart-svg .zc-act-t { font-weight: 800; letter-spacing: .12em; fill: #4a3426; }
+.zone-chart-svg .zc-act-fish { color: #a0472f; }
+.zone-chart-svg .zc-act-dive { color: #fff4dc; }
+.zone-chart-svg .zc-act-dive .zc-act-bg { fill: #2f6f86; stroke: #1d4255; }
+.zone-chart-svg .zc-act-dive .zc-act-t { fill: #fff4dc; }
+.zone-chart-svg .zc-act-fish:hover .zc-act-bg, .zone-chart-svg .zc-act-fish:focus-visible .zc-act-bg { fill: #ffe3a3; }
+.zone-chart-svg .zc-act-dive:hover .zc-act-bg, .zone-chart-svg .zc-act-dive:focus-visible .zc-act-bg { fill: #3f8aa6; }
+.zone-chart-svg .zc-act:focus-visible .zc-act-bg { stroke-width: 3; }
+.zone-chart.sailing .zc-act { pointer-events: none; opacity: .5; }
+
+/* grandpa's diary fragment card + chapter 4 intro */
+.dv-frag-kicker { display: flex; align-items: center; gap: 6px; font-size: 13px; letter-spacing: .12em; color: #8a6a48; text-indent: 0; margin-bottom: 4px; }
+.dv-frag-title { font-size: 22px; color: #4a3426; margin: 2px 0 10px; text-indent: 0; }
+.dv-frag-card .p5c-actions { gap: 10px; }
+.ch4-intro { padding-top: 40px; }
+/* ===== END PHASE 8 ===== */

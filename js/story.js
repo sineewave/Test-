@@ -95,6 +95,7 @@ const Story = {
     let g = null;
     if (this.active()) { this._advance(); g = this.active() ? this._guide() : null; }
     else if (typeof Chapter2 !== 'undefined' && Chapter2.active()) g = Chapter2.guide();       // phase 6
+    else if (typeof Chapter4 !== 'undefined' && Chapter4.active()) g = Chapter4.guide();       // phase 8
     if (!g && this._sayG && performance.now() < this._sayG.until && Game.scene === this._sayG.scene) g = this._sayG;
     this._render(g);
   },
@@ -361,6 +362,96 @@ const Chapter2 = {
   Game._startGame = function (...a) {
     const r = origStart.apply(this, a);
     setTimeout(() => { if (Game.state && !Story.active()) Chapter2.maybeInvite(); }, 1500);
+    return r;
+  };
+})();
+
+/* ============================================
+   CHAPTER 4 「深蓝」 (phase 8: diving)
+   gs.story.ch4 = { stage, day }   stage: 'invited' → 'done'
+   - Unlocks once 3 sea areas are unlocked, or after chapter 2 (checked on load, each morning and
+     whenever the sea chart opens). 铁钩船长 hands over grandpa's old dive set with a short intro.
+   - The guide bubble points at a 潜水 pill on the sea chart.
+   - Finding the first diary fragment (外公的日记, js/scenes/dive.js) completes the chapter.
+   ============================================ */
+const CH4_REWARD = { coins: 500, pearls: 3 };
+const Chapter4 = {
+  get s() { const st = Game.state && Game.state.story; return st ? (st.ch4 || null) : null; },
+  stage() { return this.s ? this.s.stage : 'none'; },
+  active() { return this.stage() === 'invited'; },
+  done() { return this.stage() === 'done'; },
+  ready() {
+    const gs = Game.state, st = gs && gs.story;
+    if (!st || !st.done || st.ch4) return false;
+    return (gs.unlockedZones || []).length >= 3 || (typeof Chapter2 !== 'undefined' && Chapter2.done());
+  },
+  maybeStart() {
+    if (!this.ready() || Story.active()) return false;
+    const gs = Game.state, inv = gs.inventory || (gs.inventory = {});
+    gs.story.ch4 = { stage: 'invited', day: Clock.state().day };
+    const gift = !(inv.dive_basic > 0);
+    if (gift) inv.dive_basic = 1;
+    Game._requestAutosave?.();
+    setTimeout(() => this.intro(gift), 700);
+    // found a page before the chapter even started? finish right after the intro
+    if ((gs.story.dive?.frags || []).length) setTimeout(() => this.complete(), 1600);
+    return true;
+  },
+  intro(gift) {
+    if (!Game.state) return;
+    const n = Game.state.player?.name || '团子';
+    const card = UIManager.p5Modal(`
+      <div class="lt-paper ch4-intro"><div class="p6-letter-stamp" style="background:${Portraits.BG.captain}">${Portraits.svg('captain', { size: 72, mood: 'happy' })}</div>
+        <div class="dv-frag-kicker">第四章 · 深蓝</div>
+        <p>「${_esc(n)}，你的水族馆越来越像样了！今天给你看样东西。」</p>
+        <p>铁钩船长从船舱里拖出一只旧木箱：一副面镜、一只黄色的小气瓶，还有一双磨旧了的脚蹼。</p>
+        <p>「这是你外公的潜水装备。他年轻时天天往海里钻，说海底藏着他的<b>日记</b>——写着那条幻彩鱼的线索。一页一页，装在铁皮盒子里，丢在了七片海的深处。」</p>
+        <p>「海图上点<b>潜水</b>就能下水。盯紧氧气，别逞强。去把老伙计的日记找回来吧！」</p></div>
+      <div class="p5c-actions"><button class="btn btn-primary lt-close">${icon('mask', 18)}${gift ? '收下装备' : '好，出发！'}</button></div>`, 'p5-letter', { dismissable: true });
+    if (!card) return;
+    card.querySelector('.lt-close').onclick = () => UIManager.p5CloseModal();
+    GameBus.emit('story:letter', 'captain');
+  },
+  onFragment() {
+    const st = Game.state && Game.state.story; if (!st || this.done()) return;
+    if (!st.ch4) st.ch4 = { stage: 'invited', day: Clock.state().day };
+    this.complete();
+  },
+  complete() {
+    const gs = Game.state, c = this.s; if (!c || c.stage === 'done') return;
+    c.stage = 'done'; c.doneDay = Clock.state().day;
+    gs.coins += CH4_REWARD.coins; gs.pearls = (gs.pearls || 0) + CH4_REWARD.pearls;
+    const show = () => {
+      Story._banner(false, { kicker: '第四章 · 深蓝', title: '第四章 完成', sub: '你找回了外公日记的第一页。剩下的，还沉在更深、更远的海里……',
+        rewards: `<span>${icon('coin', 18)}+${CH4_REWARD.coins}</span><span>${icon('pearl', 18)}+${CH4_REWARD.pearls}</span>` });
+      AudioManager.sfxAchievement?.();
+      UIManager.updateHUD();
+    };
+    // the banner waits until the fragment card is put away
+    const wait = () => { const m = document.getElementById('p5-modal'); if (m && !m.classList.contains('hidden')) setTimeout(wait, 400); else show(); };
+    setTimeout(wait, 300);
+    Game._autosave?.();
+    GameBus.emit('story:chapter', 4);
+  },
+  guide() {
+    const sc = Game.scene, H = Game.home;
+    if (UIManager.active) return null;
+    if (!document.getElementById('p5-modal')?.classList.contains('hidden')) return null;
+    if (sc === 'zones') return { who: 'captain', text: '点「潜水」下水！外公的铁皮盒子就藏在海底。', el: Story._el('.zc-dive-btn[data-zone="river"]') || Story._el('.zc-dive-btn'), key: 'c4-dive' };
+    if (sc === 'city') return { who: 'captain', text: '来码头！带你去潜水。', el: Story._el('.map-pin[onclick*="zones"]'), key: 'c4-dock' };
+    if (sc === 'home') return { who: 'cat', text: '船长说要带我去潜水！出门去码头吧。', rect: H && H.targetRect('door'), key: 'c4-door' };
+    if (sc === 'dive' || sc === 'fishing') return null;
+    return { who: 'cat', text: '去码头，潜水找外公的日记！', el: Story._tab('city'), key: 'c4-tab' };
+  },
+};
+(() => {
+  GameBus.on('day:start', () => setTimeout(() => Chapter4.maybeStart(), 2500));
+  GameBus.on('scene', sc => { if (sc === 'zones') setTimeout(() => { if (Game.scene === 'zones') Chapter4.maybeStart(); }, 400); });
+  GameBus.on('dive:fragment', () => Chapter4.onFragment());
+  const origStart = Game._startGame;
+  Game._startGame = function (...a) {
+    const r = origStart.apply(this, a);
+    setTimeout(() => { if (Game.state && !Story.active()) Chapter4.maybeStart(); }, 2600);
     return r;
   };
 })();

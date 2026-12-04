@@ -115,6 +115,9 @@
            the backing store from its CSS box × devicePixelRatio. -->
       <canvas id="game-canvas"></canvas>
 
+      <!-- Phase 8: dive HUD (oxygen, depth, net, 网 / 拍照 buttons). Filled by js/scenes/dive.js. -->
+      <div id="dive-hud" class="dive-hud hidden"></div>
+
       <!-- Unified feed FAB (tank + breed scenes) -->
       <div id="feed-fab" class="feed-fab hidden">
         <button class="feed-fab-btn" id="feed-fab-btn" aria-label="喂食" onclick="UIManager.toggleFeedMenu()" title="喂食" data-icon="feed" data-icon-size="28"></button>
@@ -710,6 +713,9 @@
 <script src="js/story.js"></script>
 <script src="js/npc.js"></script>
 <script src="js/lab.js"></script>
+<script src="js/dive_sfx.js"></script>
+<script src="js/scenes/dive_env.js"></script>
+<script src="js/scenes/dive.js"></script>
 <script src="js/title.js"></script>
 </body>
 </html>

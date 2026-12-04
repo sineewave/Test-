@@ -67,8 +67,8 @@ Object.assign(Game, {
   /** Top-tab navigation (UIManager binds the tabs here). 捕捞 opens the dock map unless already out on the water. */
   navTab(s) {
     if (this._p5Busy || this._sleeping) return;
-    if (s === 'fishing') { if (this.scene !== 'fishing') this.switchScene('zones'); return; }
-    if (this.scene === 'fishing' && this._onTrip) { this.goHome(['home', 'tank', 'breed'].includes(s) ? s : 'city'); return; }
+    if (s === 'fishing') { if (this.scene === 'dive' && this._onTrip) this.switchScene('fishing'); else if (this.scene !== 'fishing') this.switchScene('zones'); return; }
+    if ((this.scene === 'fishing' || this.scene === 'dive') && this._onTrip) { this.goHome(['home', 'tank', 'breed'].includes(s) ? s : 'city'); return; }
     this.switchScene(s);
   },
   /** Leave the house (door → town, arch → aquarium). */
@@ -237,7 +237,7 @@ GameBus.on('clock:weather', w => { if (w !== 'night' && Game.state) Game.notify(
 (() => {
   const orig = Game.goToZone;
   Game.goToZone = function (zoneId) {
-    if (!this.state.unlockedZones.includes(zoneId) || this._p5Busy || this._sleeping || this.scene === 'fishing') return orig.call(this, zoneId);
+    if (!this.state.unlockedZones.includes(zoneId) || this._p5Busy || this._sleeping || this.scene === 'fishing' || this.scene === 'dive') return orig.call(this, zoneId);
     this.state.napUsedThisTrip = false; // a new trip: one nap available again
     this._p5Busy = true;
     UIManager.p5Travel(true, '出海中…', P5_TRAVEL_MIN, true);
@@ -250,7 +250,7 @@ GameBus.on('clock:weather', w => { if (w !== 'night' && Game.state) Game.notify(
   Game.switchScene = function (s) {
     const trip = this._onTrip;
     const r = origSwitch.call(this, s);
-    if (s === 'fishing' && trip) this._onTrip = true; // switchScene(fishing) keeps the trip going
+    if ((s === 'fishing' || s === 'dive') && trip) this._onTrip = true; // fishing / diving (phase 8) keep the trip going
     GameBus.emit('scene', s);
     return r;
   };
