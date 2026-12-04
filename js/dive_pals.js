@@ -448,7 +448,7 @@ if (typeof DiveScene !== 'undefined') Object.assign(DiveScene.prototype, {
   /** Hiding: a few swaying blades drawn over the cat (or dark roots); rocks just shade it. */
   _drawHideCover(ctx, h) {
     const c = this.cat, t = this.t, k = c.hideK;
-    if (h.rock || k < 0.05) return;
+    if (h.rock || h.wreck || k < 0.05) return;
     const root = !!h.root, kind = h.plant && h.plant.kind;
     const col = root ? ['#5a4630', '#2e2418'] : kind === 'reed' ? ['#7a9a50', '#3a5228'] : ['#3f8a5f', '#1f4a32'];
     ctx.save(); ctx.globalAlpha = 0.88 * k;
