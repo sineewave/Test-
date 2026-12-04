@@ -383,6 +383,8 @@ const Chapter4 = {
   ready() {
     const gs = Game.state, st = gs && gs.story;
     if (!st || !st.done || st.ch4) return false;
+    // Story order: 小鲸号 must be repaired (chapter 3) before the captain teaches diving in the open sea.
+    if (typeof Chapter3 !== 'undefined' && typeof Chapter3.done === 'function') return Chapter3.done();
     return (gs.unlockedZones || []).length >= 3 || (typeof Chapter2 !== 'undefined' && Chapter2.done());
   },
   maybeStart() {

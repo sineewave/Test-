@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# AquaWorld full regression: unit tests, smoke tour, click audits, and gameplay playtests.
+# Usage: bash tools/run_tests.sh        (takes ~15 minutes; screenshots land in .smoke/)
+cd "$(dirname "$0")/.." || exit 1
+fail=0
+run() { # name, command...
+  local name=$1; shift
+  local log=".smoke/logs/$name.log"; mkdir -p .smoke/logs
+  if "$@" > "$log" 2>&1 && ! grep -qE '(^|\s)FAIL\b|TypeError|ReferenceError|Timeout [0-9]+ms exceeded' "$log"; then
+    echo "PASS  $name"
+  else
+    echo "FAIL  $name   (see $log)"; fail=1
+  fi
+}
+run genetics      node tools/test_genetics2.js
+run smoke         node tools/smoke.js .smoke/smoke
+run click-desktop node tools/click_audit.js
+run click-phone   node tools/click_audit.js --phone
+run fishing       node tools/playtests/fishing/playtest.js desktop
+run day           node tools/playtests/day/playtest5.js desktop
+run town          node tools/playtests/town/p6test.js
+run aquarium-care node tools/playtests/aquarium/t2.js
+run breeding-days node tools/playtests/aquarium/t5.js
+run dive          node tools/playtests/dive/playtest.js
+run story         node tools/playtests/story/playtest.js
+echo; [ $fail = 0 ] && echo "ALL TESTS PASSED" || echo "SOME TESTS FAILED"
+exit $fail

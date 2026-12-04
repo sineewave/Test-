@@ -55,6 +55,7 @@ const QuestLog = {
         if (typeof Chapter4.done === 'function' && Chapter4.done()) return { ...base, status: 'done', doneDay: Chapter4.s?.doneDay, objective: '潜入了深蓝。' };
         if (typeof Chapter4.active === 'function' && Chapter4.active()) return { ...base, status: 'active', objective: '跟着船长学潜水，寻找外公的日记。' };
       } catch (e) { console.warn('quest log ch4', e); }
+      if (typeof Chapter4.ready === 'function' && Chapter4.ready()) return { ...base, status: 'waiting', objective: '小鲸号修好啦！船长说要教你潜水——去码头的海图看看，或者等明天早上他来找你。' };
       return { ...base, status: 'locked', objective: '修好小鲸号之后，船长会教你潜水。' };
     }
     return { ...base, status: 'locked', objective: '潜水篇即将开放。' };
@@ -62,7 +63,8 @@ const QuestLog = {
   all() { return [1, 2, 3, 4, 5, 6].map(n => this.info(n)); },
   /** The chapter to show on top: the first active one, else the first waiting one. */
   current(list = this.all()) {
-    return list.find(i => i.status === 'active') || list.find(i => i.status === 'waiting') || null;
+    // "all done" only when literally every chapter is done; otherwise surface the next unfinished one
+    return list.find(i => i.status === 'active') || list.find(i => i.status === 'waiting') || list.find(i => i.status !== 'done') || null;
   },
 
   /* ---------- markup ---------- */
