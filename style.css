@@ -1220,7 +1220,7 @@ body.obs-mode .hint-overlay { bottom: calc(var(--safe-b) + 72px); }
   background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   border-bottom: 1px solid var(--glass-border);
 }
-.sub-scene-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-16); font-weight: 600; color: var(--text-100); letter-spacing: 0.06em; }
+.sub-scene-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-16); font-weight: 600; color: var(--text-100); letter-spacing: 0.06em; white-space: nowrap; }
 .sub-scene-title .ico { width: 32px; height: 32px; padding: 6px; border-radius: 10px; background: var(--surface-2); color: var(--sun-200); }
 .scene-timer {
   display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
@@ -1400,6 +1400,7 @@ body.obs-mode .hint-overlay { bottom: calc(var(--safe-b) + 72px); }
   font-size: 13px; color: var(--text-100);
 }
 .market-row .cat-ic { color: var(--water-300); display: inline-flex; }
+.market-row > span { white-space: nowrap; }
 .market-row .trend { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .trend-up { color: var(--coral-400); }
 .trend-down { color: var(--kelp-300); }
@@ -1625,7 +1626,8 @@ body.obs-mode .hint-overlay { bottom: calc(var(--safe-b) + 72px); }
 
   /* Aqua */
   .aqua-market-board { padding: var(--sp-2) var(--sp-3); }
-  .market-row { flex-basis: 100px; padding: 0 var(--sp-2); gap: 4px; }
+  .market-row { flex-basis: 100px; min-width: 0; padding: 0 var(--sp-2); gap: 3px; font-size: 12px; }
+  .market-row .cat-ic { display: none; }
   .aqua-floor { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); padding: var(--sp-3); gap: var(--sp-2); }
 
   /* Bounty: captain becomes a compact header; posters stack */
