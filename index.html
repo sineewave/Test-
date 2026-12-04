@@ -556,6 +556,10 @@
         <span class="mbtn-icon" data-icon="library" data-icon-size="22"></span>
         <span class="mbtn-label">鱼库</span>
       </button>
+      <button class="menu-btn" data-panel="quest" title="任务">
+        <span class="mbtn-icon" data-icon="quest" data-icon-size="22"><span class="mbtn-badge" id="hud-quest-dot"></span></span>
+        <span class="mbtn-label">任务</span>
+      </button>
       <span class="menu-sep" aria-hidden="true"></span>
       <button class="menu-btn" data-panel="save" title="存档">
         <span class="mbtn-icon" data-icon="save" data-icon-size="22"></span>
@@ -619,6 +623,15 @@
     <div id="panel-settings" class="panel hidden">
       <div class="panel-header">
         <h2 class="panel-title" data-icon="settings">设置</h2>
+        <button class="panel-close" onclick="UIManager.closePanel()" aria-label="关闭" data-icon="close"></button>
+      </div>
+      <div class="panel-content"></div>
+    </div>
+
+    <!-- =================== PANEL: QUEST LOG (phase 9b, js/questlog.js) =================== -->
+    <div id="panel-quest" class="panel hidden">
+      <div class="panel-header">
+        <h2 class="panel-title" data-icon="quest">任务</h2>
         <button class="panel-close" onclick="UIManager.closePanel()" aria-label="关闭" data-icon="close"></button>
       </div>
       <div class="panel-content"></div>
@@ -710,6 +723,9 @@
 <script src="js/story.js"></script>
 <script src="js/npc.js"></script>
 <script src="js/lab.js"></script>
+<script src="js/chapters.js"></script>
+<script src="js/contest.js"></script>
+<script src="js/questlog.js"></script>
 <script src="js/title.js"></script>
 </body>
 </html>

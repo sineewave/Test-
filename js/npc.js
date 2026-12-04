@@ -41,10 +41,11 @@ const NPC = {
     const b = a.length > 1 ? a.filter(x => x !== avoid) : a;
     return b[Math.floor(Math.random() * b.length)];
   },
-  _ch() { // story context: 1 = tutorial running, 2 = dream-fish chapter running, 0 = none
+  _ch() { // story context: 1 = tutorial running, 2 = dream-fish chapter running, 3/5/6 = phase-9b chapters, 0 = none
     const st = Game.state?.story;
     if (st && !st.done) return 1;
     if (typeof Chapter2 !== 'undefined' && Chapter2.active()) return 2;
+    if (typeof StoryChapters !== 'undefined') return StoryChapters.npcContext() || 0; // phase 9b (js/chapters.js)
     return 0;
   },
   /** A line from a context pool: 'greet' (on arrival) or 'talk' (chat button). */

@@ -4,6 +4,7 @@
    PORTRAITS  (town NPCs, drawn to match js/render/cat.js)
    Portraits.svg(id, { mood, size, cls }) → inline SVG string (head-and-shoulders bust, 120×120 box)
      id    'octopus' 章鱼店长 · 'turtle' 龟婆婆 · 'captain' 铁钩船长 · 'otter' 海獭博士
+           'shark' 鲨老板 · 'mayor' 兔子镇长 (phase 9b: rival and contest judge)
      mood  'neutral' | 'happy' (^ ^ eyes) | 'talk' (open mouth)
    Portraits.cat(canvas, size, mood) draws the white cat's portrait (Cat.portrait) into a canvas.
    Same recipe as the cat: chibi proportions (head ≈ 60% of the bust), soft radial fills lit from the
@@ -157,8 +158,67 @@ const Portraits = (() => {
       ${whiskers(60, 70, 30, '#8f7466')}`;
   }
 
-  const DRAW = { octopus, turtle, captain, otter };
-  const BG = { octopus: '#ffe6da', turtle: '#e6f1dc', captain: '#f3e3c8', otter: '#e9eef5', cat: '#e9f3f6' };
+  /* ---------- 鲨老板 · smug-but-fair shark in a sharp pinstripe suit (phase 9b) ---------- */
+  function shark(p, mood) {
+    const L = '#4d6a85';
+    const smug = mood === 'neutral';
+    const grin = mood === 'talk'
+      ? `<path d="M44 68 Q60 84 76 68 Q60 74 44 68 Z" fill="#7d3a4c" stroke="#3d5670" stroke-width="1.4" stroke-linejoin="round"/>
+         <path d="M46 69 l2.6 3.4 l2.6 -2.6 l2.6 3 l2.6 -2.6 l2.6 3 l2.6 -2.6 l2.6 3 l2.6 -2.6 l2.6 3 l2.6 -3.6" fill="#fff" stroke="#c9d6e2" stroke-width=".6" stroke-linejoin="round"/>`
+      : `<path d="M41 66 Q60 ${mood === 'happy' ? 82 : 78} 81 63" fill="none" stroke="#3d5670" stroke-width="1.9" stroke-linecap="round"/>
+         <path d="M47 69.2 l2.2 3 l2.2 -2.2 M55 71.6 l2.2 3 l2.2 -2.4 M63 71.6 l2.2 2.8 l2.2 -2.6 M71 69.4 l2.2 2.6 l2 -2.8" fill="#fff" stroke="#9fb3c6" stroke-width=".7" stroke-linejoin="round"/>`;
+    const eyeO = { mood: mood === 'happy' ? 'happy' : 'neutral', s: 0.9, open: smug ? 0.62 : 0.9, pupil: '#1b2638', px: smug ? 1.2 : 0 };
+    const lid = (x, y) => smug ? `<path d="M${x - 5.6} ${y - 2.6} Q${x} ${y - 5.2} ${x + 5.6} ${y - 2.6}" fill="none" stroke="${L}" stroke-width="2.2" stroke-linecap="round"/>` : '';
+    return `<defs>${radial(p + 'b', '#d9e7f2', '#97b6cd', '#6b8fab')}${vgrad(p + 'ir', '#28466a', '#7fb4d6')}${vgrad(p + 'suit', '#36405f', '#1d2338')}${vgrad(p + 'tie', '#ff6b6b', '#c73a4b')}</defs>
+      <ellipse cx="60" cy="117" rx="42" ry="5" fill="rgba(10,20,40,.16)"/>
+      <path d="M12 118 C12 92 30 80 60 80 C90 80 108 92 108 118 Z" fill="url(#${p}suit)" stroke="#141a2c" stroke-width="${LINE_W}"/>
+      <path d="M26 94 L22 118 M38 86 L35 118 M82 86 L85 118 M94 94 L98 118" stroke="#8b93b3" stroke-width=".8" opacity=".35"/>
+      <path d="M48 82 L60 104 L72 82 Z" fill="#fbfcff" stroke="#b9c3d6" stroke-width="1.2" stroke-linejoin="round"/>
+      <path d="M44 82 L56 108 L46 112 L36 90 Z M76 82 L64 108 L74 112 L84 90 Z" fill="#283152" stroke="#141a2c" stroke-width="1.3" stroke-linejoin="round"/>
+      <path d="M57 86 L63 86 L64.6 91 L66 108 L60 115 L54 108 L55.4 91 Z" fill="url(#${p}tie)" stroke="#8e2738" stroke-width="1.1" stroke-linejoin="round"/>
+      <rect x="55.6" y="85" width="8.8" height="5.4" rx="1.6" fill="#e2485a" stroke="#8e2738" stroke-width="1"/>
+      <rect x="53" y="97" width="14" height="2.4" rx="1" fill="#ffcf5a" stroke="#b8862e" stroke-width=".7"/>
+      <path d="M86 96 l9 -1 l-2 5 Z" fill="#ffe69a" stroke="#c8963a" stroke-width=".9" stroke-linejoin="round"/>
+      <path d="M50 20 Q60 -3 76 5 Q68 11 70 21 Z" fill="url(#${p}b)" stroke="${L}" stroke-width="${LINE_W}" stroke-linejoin="round"/>
+      <path d="M60 14 C85 14 99 32 99 54 C99 74 83 87 60 87 C37 87 21 74 21 54 C21 32 35 14 60 14 Z" fill="url(#${p}b)" stroke="${L}" stroke-width="${LINE_W}"/>
+      <path d="M30 60 C34 79 47 87 60 87 C73 87 86 79 90 60 C82 69 71 72 60 72 C49 72 38 69 30 60 Z" fill="#f4f8fc" stroke="#a9bfd2" stroke-width="1.2"/>
+      <path d="M38 22 Q50 14 62 15" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".5"/>
+      <path d="M25.5 54 q3.4 5 1.4 11 M29.5 52 q3.4 5 1.4 11 M94.5 54 q-3.4 5 -1.4 11 M90.5 52 q-3.4 5 -1.4 11" fill="none" stroke="${L}" stroke-width="1.2" stroke-linecap="round" opacity=".6"/>
+      ${blush(36, 84, 61, 'rgba(255,140,165,.3)')}
+      ${eye(p, 45, 49, eyeO)}${eye(p, 75, 49, eyeO)}${lid(45, 49)}${lid(75, 49)}
+      <path d="M37 ${smug ? 39.5 : 38} q7 -2.4 14 ${smug ? 0.4 : -1} M69 ${smug ? 36 : 38} q7 ${smug ? -5 : -2.4} 14 ${smug ? -0.6 : 1}" fill="none" stroke="${L}" stroke-width="2.2" stroke-linecap="round"/>
+      <circle cx="56" cy="58" r="1.2" fill="${L}"/><circle cx="64" cy="58" r="1.2" fill="${L}"/>
+      ${grin}`;
+  }
+
+  /* ---------- 兔子镇长 · contest head judge: long ears, monocle, mayor's sash (phase 9b) ---------- */
+  function mayor(p, mood) {
+    const L = '#9a8a8e';
+    const ear = (sx) => `<g transform="translate(60 0) scale(${sx} 1) translate(-60 0)"><path d="M42 40 C30 18 32 0 41 1 C50 2 54 20 53 38 Z" fill="url(#${p}b)" stroke="${L}" stroke-width="${LINE_W}" stroke-linejoin="round"/><path d="M44 34 C37 18 38 7 42 7 C47 8 49 20 49 33 Z" fill="#ffc9d3"/></g>`;
+    const m = mood === 'talk'
+      ? `<path d="M60 66 v2 M54.5 68 Q57 72 60 68 Q63 72 65.5 68" fill="none" stroke="#7a5a62" stroke-width="1.4" stroke-linecap="round"/><ellipse cx="60" cy="73.5" rx="3.6" ry="3" fill="#c2546f" stroke="#7a5a62" stroke-width="1.1"/><rect x="57.7" y="69.2" width="4.6" height="3.6" rx=".8" fill="#fff" stroke="#c9bfc4" stroke-width=".6"/>`
+      : `<path d="M60 66 v2.6 M54.5 68.4 Q57 72.4 60 68.6 Q63 72.4 65.5 68.4" fill="none" stroke="#7a5a62" stroke-width="1.5" stroke-linecap="round"/>`;
+    return `<defs>${radial(p + 'b', '#ffffff', '#f2eef0', '#d8d0d4')}${vgrad(p + 'ir', '#6a3b52', '#c47a98')}${vgrad(p + 'coat', '#4f7a63', '#30543f')}${vgrad(p + 'sash', '#ff7a7a', '#d84a5a')}</defs>
+      <ellipse cx="60" cy="117" rx="42" ry="5" fill="rgba(10,20,40,.16)"/>
+      ${ear(1)}${ear(-1)}
+      <path d="M14 118 C14 92 32 82 60 82 C88 82 106 92 106 118 Z" fill="url(#${p}coat)" stroke="#24402f" stroke-width="${LINE_W}"/>
+      <path d="M50 84 L60 98 L70 84 Z" fill="#fffaf2" stroke="#cfc3b2" stroke-width="1.1"/>
+      <path d="M54 86 L60 92 L66 86 L60 89.5 Z" fill="#3b4f86"/>
+      <path d="M30 88 L90 118 L78 118 L24 94 Z" fill="url(#${p}sash)" stroke="#9e3242" stroke-width="1.2" stroke-linejoin="round"/>
+      <g transform="translate(63 106)"><circle r="6.4" fill="#ffcf5a" stroke="#b8862e" stroke-width="1.2"/><path d="M0 -3.6 L1.1 -1.1 L3.6 -1 L1.6 .7 L2.3 3.3 L0 1.9 L-2.3 3.3 L-1.6 .7 L-3.6 -1 L-1.1 -1.1 Z" fill="#fff4c8"/></g>
+      <ellipse cx="60" cy="58" rx="29" ry="27" fill="url(#${p}b)" stroke="${L}" stroke-width="${LINE_W}"/>
+      <path d="M40 40 Q50 33 62 34" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".8"/>
+      ${blush(40, 80, 66)}
+      ${eye(p, 48, 56, { mood, s: 0.9, pupil: '#2b1a26' })}${eye(p, 72, 56, { mood, s: 0.9, pupil: '#2b1a26' })}
+      <circle cx="72" cy="56" r="9" fill="rgba(220,240,255,.14)" stroke="#c8963a" stroke-width="1.6"/>
+      <path d="M81 57 Q88 70 84 84" fill="none" stroke="#c8963a" stroke-width="1.1" stroke-dasharray="1.6 1.6"/>
+      <path d="M57 63.5 Q60 61.5 63 63.5 Q61.5 66 60 66 Q58.5 66 57 63.5 Z" fill="#e88a9e"/>
+      ${m}
+      ${whiskers(60, 67, 28, '#b3a6aa')}`;
+  }
+
+  const DRAW = { octopus, turtle, captain, otter, shark, mayor };
+  const BG = { octopus: '#ffe6da', turtle: '#e6f1dc', captain: '#f3e3c8', otter: '#e9eef5', shark: '#dfe7f1', mayor: '#f6e9ee', cat: '#e9f3f6' };
 
   /** Inline SVG portrait. */
   function svg(id, opts = {}) {
