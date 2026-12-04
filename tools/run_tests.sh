@@ -24,5 +24,6 @@ run aquarium-care node tools/playtests/aquarium/t2.js
 run breeding-days node tools/playtests/aquarium/t5.js
 run dive          node tools/playtests/dive/playtest.js
 run story         node tools/playtests/story/playtest.js
+run events        node tools/playtests/events/playtest.js
 echo; [ $fail = 0 ] && echo "ALL TESTS PASSED" || echo "SOME TESTS FAILED"
 exit $fail

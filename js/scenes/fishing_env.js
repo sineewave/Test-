@@ -437,7 +437,7 @@ class FishingEnv {
 
   /** Water surface height at x (logical px). */
   waveY(x, t) {
-    const amp = this.weather === 'storm' ? 2.2 : this.weather === 'rainy' ? 1.5 : 1;
+    const amp = (this.weather === 'storm' ? 2.2 : this.weather === 'rainy' ? 1.5 : 1) * (this.ice ? 0.2 : 1); // V3-G: still water in an ice hole
     return this.L.waterY + (Math.sin(x * 0.021 + t * 1.3) * 2.4 + Math.sin(x * 0.047 - t * 0.9) * 1.3) * amp;
   }
 
