@@ -221,7 +221,9 @@ class Trolling {
     if (lp.y - G.waterY < 46) { const wy = this.env.waveY(lp.x, sc.t); sc._splash(lp.x, wy, 14, 1.2); sc._ripple(lp.x, wy, 30, 0, 1); }
     else for (let i = 0; i < 8; i++) this.bubbles.push({ x: lp.x + (Math.random() - 0.5) * 20, y: lp.y, vy: -40 - Math.random() * 50, r: 1 + Math.random() * 2.5, life: 1 });
     sc._shake(4, 0.25);
-    sc._floater('竿响了！', this.rodTip(rod, G).tip.x, this.rodTip(rod, G).tip.y - 30, '#ffb86b', 22, 1.1, 'bang');
+    // rod tips sit close together: stack the labels when several rods go off at once
+    const lift = (this.rods.filter(r => r !== rod && r.st === 'strike').length) * 30;
+    sc._floater(`${rod.i + 1} 号竿响了！`, this.rodTip(rod, G).tip.x, this.rodTip(rod, G).tip.y - 30 - lift, '#ffb86b', 22, 1.1, 'bang');
     AudioManager.sfxBiteAlarm?.();
     // double hookup: the school is right there — another lure may go off too
     const near = this.signAt(lp.x, G);
