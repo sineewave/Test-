@@ -202,7 +202,7 @@ class Trolling {
   _startChase(rod, def, G, delay = 0) {
     const sc = this.sc, lp = this.lurePos(rod, G), near = this.signAt(lp.x, G);
     const f = sc._makeFish(def, rod.lure.dist);
-    f.birthScale = Math.min(0.95, 0.42 + Math.random() * 0.38 + (near ? 0.08 : 0));
+    f.birthScale = Math.min(0.95, 0.42 + Math.random() * 0.42 + (near ? 0.08 : 0)); // ≥ 0.79 = a trophy → 巨物 fight (js/boss.js)
     f._prof = fishFightProfile(def);
     f.x = lp.x + (120 + Math.random() * 150) * G.vs; f.y = Math.min(G.floorY - 30, lp.y + 40 + Math.random() * 70);
     f.baseY = f.y; f.facing = f.targetFacing = -1; f.flipT = 1; f._st = 'chase'; f._rot = 0;
@@ -384,6 +384,7 @@ class Trolling {
     if (sc.biter) sc._drawFishAt(ctx, sc.biter, dt, G, sc.biter._rot || 0);
     if (sc.hooked && st === 'fight') {
       sc._drawUnderLine(ctx, G);
+      if (sc.fight && sc.fight.boss && typeof BossFight !== 'undefined') BossFight.drawUnder(ctx, sc, G); // V3-F 巨物 visuals
       sc._drawFishAt(ctx, sc.hooked, dt, G, sc.hooked._rot || 0);
       sc._drawFightFishFx(ctx, G);
     }
@@ -404,6 +405,7 @@ class Trolling {
     sc._drawHUD(ctx, G);
     if (st === 'idle' || st === 'fight') this._drawRodBadges(ctx, G);
     if (st === 'reveal') sc._drawReveal(ctx, G, dt);
+    if (sc._boss && typeof BossFight !== 'undefined') BossFight.drawOverlay(ctx, sc, G, dt); // V3-F: boss bar, intro, result show
     _checkTimeTransition();
     TrollHud.sync(this);
   }
@@ -623,7 +625,7 @@ class Trolling {
   _drawCat(ctx, G) {
     if (typeof Cat === 'undefined') return;
     const sc = this.sc, st = sc.state, t = sc.t;
-    if (st === 'reveal') return;
+    if (st === 'reveal' || st === 'bossshow') return;
     if (st === 'lost') this._sadUntil = t + 2;
     const cs = G.catSpot, y = G.deckY - 5 * G.k, scl = 0.92 * G.k;
     const strike = this.rods.some(r => r.st === 'strike');

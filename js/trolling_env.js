@@ -94,7 +94,7 @@ class TrollEnv {
   /** The sea surface seen in perspective, horizon → near waterline. */
   _buildSea() {
     const { W, horizonY, waterY } = this.L, h = waterY - horizonY + 14;
-    const [c, x] = this._canvas(W, h); this.sea = c;
+    const [c, x] = this._canvas(W, h); this.sea = c; this.seaTop = Math.floor(horizonY * this.dpr) / this.dpr; // device-px aligned
     const g = x.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, _envCss(this.seaFar)); g.addColorStop(0.55, _envCss(_envMix(this.seaFar, this.seaNear, 0.6))); g.addColorStop(1, _envCss(this.seaNear));
     x.fillStyle = g; x.fillRect(0, 0, W, h);
@@ -103,8 +103,8 @@ class TrollEnv {
   }
 
   _buildUnder() {
-    const { W, H, waterY } = this.L, h = H - waterY + 10;
-    const [c, x] = this._canvas(W, h); this.under = c; this.underTop = waterY - 8;
+    const { W, H, waterY } = this.L, top = Math.floor((waterY - 8) * this.dpr) / this.dpr, h = H - top + 2; // device-px aligned → 1:1 blit
+    const [c, x] = this._canvas(W, h); this.under = c; this.underTop = top;
     const g = x.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, _envCss(this.wTop)); g.addColorStop(0.35, _envCss(this.wMid)); g.addColorStop(1, _envCss(this.wDeep));
     x.fillStyle = g; x.fillRect(0, 0, W, h);
@@ -211,7 +211,8 @@ class TrollEnv {
     const { W, horizonY, waterY } = this.L, d = this.dpr, cut = waterY - 11;
     ctx.save();
     // (no clip: clipping the whole band to the wave path was the most expensive thing on phones)
-    ctx.drawImage(this.sea, 0, 0, this.sea.width, Math.round((cut - horizonY) * d), 0, horizonY, W, cut - horizonY);
+    const sh = Math.round((cut - this.seaTop) * d);
+    ctx.drawImage(this.sea, 0, 0, this.sea.width, sh, 0, this.seaTop, this.sea.width / d, sh / d);
     ctx.fillStyle = _envCss(this.seaNear);
     ctx.beginPath(); ctx.moveTo(-10, cut);
     for (let px = -10; px <= W + 12; px += 12) ctx.lineTo(px, this.waveY(px, t));
@@ -219,7 +220,7 @@ class TrollEnv {
     // swell rows (baked strips, parallax-scrolled)
     for (const r of this.rows) {
       const off = (this.scroll * (0.12 + 0.88 * r.f) + r.ph + t * 6) % r.sp;
-      ctx.drawImage(r.strip, off - r.sp * 2, r.y - r.strip._h * 0.62, r.strip.width / d, r.strip._h);
+      ctx.drawImage(r.strip, Math.round((off - r.sp * 2) * d) / d, Math.round((r.y - r.strip._h * 0.62) * d) / d, r.strip.width / d, r.strip.height / d);
     }
     // sun / moon glitter path on the water
     if (this.sunVis > 0.2) {

@@ -158,7 +158,7 @@ async function run(kind) {
   ok((dist.out['0/1'][54] || 0) > (dist.out['2/1'][54] || 0), `slow + jig favours 锤头鲨 (${dist.out['0/1'][54] || 0} vs fast ${dist.out['2/1'][54] || 0})`);
 
   // ── 4. a double strike → 抢竿 by tapping the rod button → the normal fight → reveal ──
-  await E(page, () => { const T = Game.fishing._troll, G = T.geo(); Game.fishing.debugSpecies = null; T._startChase(T.rods[0], FISH_TYPES[51], G); T._startChase(T.rods[1], FISH_TYPES[56], G, 0.2); });
+  await E(page, () => { const T = Game.fishing._troll, G = T.geo(); Game.fishing.debugSpecies = null; T._startChase(T.rods[0], FISH_TYPES[51], G); T._startChase(T.rods[1], FISH_TYPES[56], G, 0.2); T.rods[0].fish._refuse = T.rods[1].fish._refuse = false; });
   ok(await waitFor(page, () => Game.fishing._troll.rods.filter(r => r.st === 'strike').length === 2, 5000), 'double strike: two rods go off');
   await page.waitForTimeout(250);
   s = await S(page);
@@ -180,7 +180,7 @@ async function run(kind) {
   if (res !== 'land' && res !== 'reveal') { // one retry with an easy fish so the rest of the test runs
     console.log('  (fight result ' + res + ', retrying)');
     await waitFor(page, () => Game.fishing.state === 'idle', 4000);
-    await E(page, () => { const T = Game.fishing._troll, G = T.geo(); for (const r of T.rods) if (r.st === 'strike' || r.st === 'hooked') T._miss(r); T.rods[0].st = 'set'; T._startChase(T.rods[0], FISH_TYPES[51], G); });
+    await E(page, () => { const T = Game.fishing._troll, G = T.geo(); for (const r of T.rods) if (r.st === 'strike' || r.st === 'hooked') T._miss(r); T.rods[0].st = 'set'; T._startChase(T.rods[0], FISH_TYPES[51], G); T.rods[0].fish._refuse = false; });
     await waitFor(page, () => Game.fishing._troll.rods[0].st === 'strike', 5000);
     await E(page, () => Game.fishing._troll.grabIdx(0));
     res = await fight(t, 0.62);
@@ -219,11 +219,32 @@ async function run(kind) {
   await waitFor(page, () => Game.fishing.state === 'idle', 4000);
 
   // ── 5. a missed strike: the fish gets away ──
-  await E(page, () => { const T = Game.fishing._troll, G = T.geo(); const r = T.rods[2]; r.st = 'set'; T._startChase(r, FISH_TYPES[52], G); });
+  await E(page, () => { const T = Game.fishing._troll, G = T.geo(); const r = T.rods[2]; r.st = 'set'; T._startChase(r, FISH_TYPES[52], G); r.fish._refuse = false; });
   await waitFor(page, () => Game.fishing._troll.rods[2].st === 'strike', 5000);
   const missed0 = await E(page, () => Game.fishing._troll.run.missed);
   ok(await waitFor(page, () => Game.fishing._troll.rods[2].st === 'reset', 6000), 'too slow: the fish throws the lure, the rod resets');
   ok(await E(page, m => Game.fishing._troll.run.missed === m + 1, missed0), 'missed strike counted');
+
+  // ── 5b. a 巨物 on the line: 蓝鳍金枪鱼 goes through the shared fight path as a boss (js/boss.js) ──
+  if (await E(page, () => typeof BossFight !== 'undefined')) {
+    await E(page, () => { const T = Game.fishing._troll, G = T.geo(), r = T.rods[2]; r.st = 'set'; T._startChase(r, FISH_TYPES[53], G); r.fish._refuse = false; });
+    await waitFor(page, () => Game.fishing._troll.rods[2].st === 'strike', 5000);
+    await E(page, () => Game.fishing._troll.grabIdx(2));
+    ok(await E(page, () => Game.fishing.state === 'fight' && !!(Game.fishing.fight && Game.fishing.fight.boss)), 'a 蓝鳍金枪鱼 strike becomes a 巨物 boss fight');
+    await page.waitForTimeout(1800);
+    await page.screenshot({ path: OUT + `${K}_4b_boss.png` });
+    res = await fight(t, 0.6);
+    let shown = false;
+    for (let i = 0; i < 60; i++) {
+      const st = await E(page, () => Game.fishing.state);
+      if (st === 'idle') break;
+      if (st === 'bossshow') { await page.waitForTimeout(1500); if (!shown) { shown = true; await page.screenshot({ path: OUT + `${K}_5b_boss_show.png` }); } await page.keyboard.press('Enter'); }
+      else if (st === 'reveal') { await page.waitForTimeout(300); await page.keyboard.press('Escape'); }
+      await page.waitForTimeout(250);
+    }
+    ok(await waitFor(page, () => Game.fishing.state === 'idle', 3000), `boss fight resolved back to trolling (${res}${shown ? ', result show' : ''})`);
+    await E(page, () => { const T = Game.fishing._troll; for (const r of T.rods) if (['chase', 'strike', 'hooked'].includes(r.st)) T._miss(r); });
+  }
 
   // ── 6. natural bites: birds pass over the lures ──
   await E(page, () => { TROLL_BITE.base = 0.25; const T = Game.fishing._troll; T.speed = 1; T._spawnSign(T.geo()); T.signs[T.signs.length - 1].x = T.geo().W * 0.5; T.fuel = 1; });
