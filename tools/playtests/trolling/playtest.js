@@ -147,16 +147,17 @@ async function run(kind) {
 
   // ── 3. species model ──
   const dist = await E(page, () => {
-    const T = Game.fishing._troll, G = T.geo(), out = {}, keep = T.speed;
-    for (const sp of [0, 2]) for (const ri of [1, 2]) { T.speed = sp; const c = {}; for (let i = 0; i < 1500; i++) { const d = T.pickSpecies(T.rods[ri], G); const k = d ? d.id : 0; c[k] = (c[k] || 0) + 1; } out[`${sp}/${ri}`] = c; }
-    T.speed = keep;
+    const T = Game.fishing._troll, G = T.geo(), out = {}, keep = T.speed, signs = T.signs; T.signs = [];
+    for (const sp of [0, 2]) for (const ri of [1, 2]) { T.speed = sp; const c = {}; for (let i = 0; i < 3000; i++) { const d = T.pickSpecies(T.rods[ri], G); const k = d ? d.id : 0; c[k] = (c[k] || 0) + 1; } out[`${sp}/${ri}`] = c; }
+    T.speed = keep; T.signs = signs;
     return { out, pool: FISHING_ZONES.find(z => z.id === 'offshore').fishPool, zonesOk: FISHING_ZONES.find(z => z.id === 'offshore').fishPool.every(id => FISH_INFO[id].zones.includes('offshore')) };
   });
   const ids = Object.values(dist.out).flatMap(c => Object.keys(c).map(Number)).filter(Boolean);
   ok(ids.every(id => dist.pool.includes(id)), 'every trolled species is in the offshore fishPool');
   ok(dist.zonesOk, 'FISH_INFO zones include offshore for the whole pool');
   ok((dist.out['2/2'][30] || 0) > (dist.out['0/2'][30] || 0) * 2, `fast + big plug favours 旗鱼 (${dist.out['2/2'][30] || 0} vs slow ${dist.out['0/2'][30] || 0})`);
-  ok((dist.out['0/1'][54] || 0) > (dist.out['2/1'][54] || 0), `slow + jig favours 锤头鲨 (${dist.out['0/1'][54] || 0} vs fast ${dist.out['2/1'][54] || 0})`);
+  const ratio = k => ((dist.out[k][54] || 0) + 1) / ((dist.out[k][30] || 0) + (dist.out[k][55] || 0) + 1);
+  ok(ratio('0/1') > ratio('2/1') * 2, `slow + jig: 锤头鲨 over 旗鱼/剑鱼 (${ratio('0/1').toFixed(2)} vs fast ${ratio('2/1').toFixed(2)})`);
 
   // ── 4. a double strike → 抢竿 by tapping the rod button → the normal fight → reveal ──
   await E(page, () => { const T = Game.fishing._troll, G = T.geo(); Game.fishing.debugSpecies = null; T._startChase(T.rods[0], FISH_TYPES[51], G); T._startChase(T.rods[1], FISH_TYPES[56], G, 0.2); T.rods[0].fish._refuse = T.rods[1].fish._refuse = false; });
@@ -267,8 +268,14 @@ async function run(kind) {
     ok(await E(page, () => /台风/.test(document.querySelector('#troll-hud .tr-last')?.textContent || '') && document.querySelector('#troll-hud .tr-go').classList.contains('tr-closed')), 'typhoon: the start card shows why the sea is closed');
     await E(page, () => Game.fishing._troll.startRun());
     ok(await E(page, () => !Game.fishing._troll.running && window.__n.some(m => /台风/.test(m))), 'typhoon: a run cannot start (reason shown)');
-    const pick = await E(page, () => { const o = GameEvents.biteBonus; GameEvents.biteBonus = (z, id) => (z === 'offshore' && id === 54 ? 60 : 1); const T = Game.fishing._troll, G = T.geo(); T.speed = 1; let n = 0; for (let i = 0; i < 400; i++) { const d = T.pickSpecies(T.rods[1], G); if (d && d.id === 54) n++; } GameEvents.biteBonus = o; return n; });
-    ok(pick > 200, `GameEvents.biteBonus steers the trolling pick (锤头鲨 ${pick}/400)`);
+    const pick = await E(page, () => {
+      const o = GameEvents.biteBonus, T = Game.fishing._troll, G = T.geo(); T.speed = 1; T.signs = [];
+      const count = () => { let n = 0; for (let i = 0; i < 400; i++) { const d = T.pickSpecies(T.rods[1], G); if (d && d.id === 54) n++; } return n; };
+      GameEvents.biteBonus = () => 1; const base = count();
+      GameEvents.biteBonus = (z, id) => (z === 'offshore' && id === 54 ? 60 : 1); const boosted = count();
+      GameEvents.biteBonus = o; return { base, boosted };
+    });
+    ok(pick.boosted > 150 && pick.boosted > pick.base * 3, `GameEvents.biteBonus steers the trolling pick (锤头鲨 ${pick.base} → ${pick.boosted} of 400)`);
     await E(page, () => GameEvents.debug.typhoon(false));
   }
 

@@ -221,9 +221,9 @@ async function desktop(b) {
   // --- typhoon ---
   await p.evaluate(() => { GameEvents.debug.season('summer', 20); GameEvents.debug.typhoon(true); Game.switchScene('city'); Game.switchScene('zones'); GameEvents.hideBanner(); });
   await W(p, 900);
-  const ty = await p.evaluate(() => ({ t: GameEvents.today().typhoon, ocean: !!GameEvents.zoneClosed('ocean'), deep: !!GameEvents.zoneClosed('deep'), river: !!GameEvents.zoneClosed('river'), marks: document.querySelectorAll('.evg-mk-closed').length }));
+  const ty = await p.evaluate(() => ({ t: GameEvents.today().typhoon, ocean: !!GameEvents.zoneClosed('ocean'), deep: !!GameEvents.zoneClosed('deep'), river: !!GameEvents.zoneClosed('river'), marks: document.querySelectorAll('.evg-mk-closed').length, want: GameEvents.today().closed.filter(z => document.querySelector(`#zone-view .chart-zone[data-zone="${z}"]`)).length }));
   ok(ty.t && ty.ocean && ty.deep && !ty.river, 'typhoon: ocean + deep closed, river open');
-  ok(ty.marks === 2, `typhoon: sea chart marks ${ty.marks} closed zones`);
+  ok(ty.marks >= 2 && ty.marks === ty.want, `typhoon: sea chart marks ${ty.marks} closed zones (ocean, deep${ty.want > 2 ? ', 远洋渔场' : ''})`); // V3-E: offshore closes too
   const hit = await realClick(p, '.zc-act-fish[data-zone="ocean"]');
   await W(p, 1200);
   const ty2 = await p.evaluate(() => ({ scene: Game.scene }));
