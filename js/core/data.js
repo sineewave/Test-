@@ -92,9 +92,9 @@ function getGrowthStage(ageSec) {
 }
 
 const MARKET_CATS = {
-  freshwater: { name:'淡水鱼', icon:'🌿', ids:new Set([1,7,8,9,13,14,15,16,17,19,28,29]) },
-  marine:     { name:'海水鱼', icon:'🐡', ids:new Set([2,3,4,5,6,10,11,18,21,22,24,25,26,30]) },
-  deep:       { name:'深海鱼', icon:'🔦', ids:new Set([23,27]) },
+  freshwater: { name:'淡水鱼', icon:'🌿', ids:new Set([1,7,8,9,13,14,15,16,17,19,28,29,31,32,33,34,35,36,37,38]) },
+  marine:     { name:'海水鱼', icon:'🐡', ids:new Set([2,3,4,5,6,10,11,18,21,22,24,25,26,30,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,60]) },
+  deep:       { name:'深海鱼', icon:'🔦', ids:new Set([23,27,57,58,59]) },
 };
 function getMarketCatFactor(catKey) {
   const s = new Date().toDateString() + catKey;
@@ -126,7 +126,7 @@ function getSellPrice(fish) {
 }
 
 /* ============================================
-   FISH TYPE DEFINITIONS  (20种)
+   FISH TYPE DEFINITIONS  (60种：1–30 v2，31–60 V3)
    tankable: false = 只能卖，不能放鱼缸（普通鱼）
    shape: 对应下方外形库的 key
    ============================================ */
@@ -166,4 +166,35 @@ const FISH_TYPES = {
   28: { id:28, name:'弓箭鱼',   rarity:'uncommon',  desc:'能用水柱射击猎物，红树林的神射手',     catchRate:0.18,  size:{w:76,h:40},  tankable:true,  basePrice:36,  body:'#c8c060', fin:'#1a1a10', eye:'#333',    glow:'rgba(200,192,96,0.45)', speed:1.5, shape:'oval',     catchable:true  },
   29: { id:29, name:'鲑鱼',     rarity:'uncommon',  desc:'洄游勇士，逆流而上完成使命',           catchRate:0.12,  size:{w:112,h:46}, tankable:false, basePrice:30,  body:'#c87858', fin:'#7a4030', eye:'#333',    glow:'rgba(200,120,88,0.45)', speed:1.4, shape:'torpedo',  catchable:true  },
   30: { id:30, name:'旗鱼',     rarity:'rare',      desc:'海中最快的鱼，背鳍如帆般高耸',         catchRate:0.022, size:{w:155,h:58}, tankable:false, basePrice:115, body:'#1a3a6a', fin:'#3a80c0', eye:'#a0c8e8', glow:'rgba(26,58,106,0.65)',  speed:2.5, shape:'arowana',  catchable:true  },
+  // ── V3 新鱼种 31–60（外形见 js/render/species3.js，栖息条件见 js/core/fishinfo.js） ──
+  31: { id:31, name:'鳜鱼', rarity:'uncommon', desc:'桂花鱼，大嘴埋伏的淡水猎手', catchRate:0.03, size:{w:92,h:46}, tankable:true, basePrice:34, body:'#b9a25e', fin:'#ab925a', eye:'#d8b040', glow:'rgba(185,162,94,0.5)', speed:1.2, shape:'oval', catchable:true },
+  32: { id:32, name:'鲶鱼', rarity:'common', desc:'长须大嘴，夜里在河底巡游', catchRate:0.35, size:{w:105,h:44}, tankable:true, basePrice:6, body:'#4a4a3a', fin:'#4a4636', eye:'#b0a060', glow:'rgba(74,74,58,0.4)', speed:1.0, shape:'koi', catchable:true },
+  33: { id:33, name:'鲈鱼', rarity:'common', desc:'银身黑点，河口和近海的常客', catchRate:0.4, size:{w:96,h:40}, tankable:false, basePrice:6, body:'#7d8c8a', fin:'#8a9898', eye:'#e0d8b0', glow:'rgba(125,140,138,0.4)', speed:1.4, shape:'torpedo', catchable:true },
+  34: { id:34, name:'鳗鲡', rarity:'uncommon', desc:'夜行的河鳗，能远渡重洋去产卵', catchRate:0.05, size:{w:130,h:26}, tankable:true, basePrice:40, body:'#4d5a2e', fin:'#5a6030', eye:'#c8c080', glow:'rgba(77,90,46,0.5)', speed:1.2, shape:'eel', catchable:true },
+  35: { id:35, name:'虹鳟', rarity:'uncommon', desc:'冷水里的彩虹，体侧一道粉色光带', catchRate:0.06, size:{w:100,h:40}, tankable:false, basePrice:32, body:'#6e8a5a', fin:'#8a8a6a', eye:'#d8d0a0', glow:'rgba(110,138,90,0.5)', speed:1.5, shape:'torpedo', catchable:true },
+  36: { id:36, name:'霓虹灯鱼', rarity:'common', desc:'小小的身体亮着一条蓝色霓虹', catchRate:0.5, size:{w:44,h:24}, tankable:true, basePrice:6, body:'#8a96a8', fin:'#20c8ff', eye:'#4ae0ff', glow:'rgba(138,150,168,0.4)', speed:1.8, shape:'oval', catchable:true },
+  37: { id:37, name:'地图鱼', rarity:'uncommon', desc:'黑底橙纹像一张地图，认得主人', catchRate:0.07, size:{w:88,h:66}, tankable:true, basePrice:36, body:'#2e2c24', fin:'#e8642a', eye:'#e85020', glow:'rgba(46,44,36,0.5)', speed:1.0, shape:'oval', catchable:true },
+  38: { id:38, name:'中华鲟', rarity:'legendary', desc:'长江的活化石，秋天才会洄游归来', catchRate:0.03, size:{w:160,h:40}, tankable:false, basePrice:520, body:'#5a6878', fin:'#5a6878', eye:'#2a3a40', glow:'rgba(90,104,120,0.75)', speed:0.9, shape:'arowana', catchable:true },
+  39: { id:39, name:'河豚', rarity:'uncommon', desc:'受惊会鼓成一个刺球', catchRate:0.04, size:{w:72,h:56}, tankable:true, basePrice:38, body:'#6c6a40', fin:'#d8c070', eye:'#d8e060', glow:'rgba(108,106,64,0.5)', speed:0.8, shape:'round', catchable:true },
+  40: { id:40, name:'狮子鱼', rarity:'rare', desc:'华丽的毒棘像舞狮的鬃毛', catchRate:0.015, size:{w:86,h:70}, tankable:true, basePrice:88, body:'#f3e4da', fin:'#8c2416', eye:'#c83020', glow:'rgba(243,228,218,0.62)', speed:0.7, shape:'tall', catchable:true },
+  41: { id:41, name:'鹦嘴鱼', rarity:'uncommon', desc:'用鸟喙般的牙啃珊瑚，排出白沙', catchRate:0.05, size:{w:92,h:52}, tankable:true, basePrice:36, body:'#2bb39b', fin:'#e8689c', eye:'#f0d040', glow:'rgba(43,179,155,0.5)', speed:1.2, shape:'parrot', catchable:true },
+  42: { id:42, name:'苏眉', rarity:'rare', desc:'额头高高隆起的珊瑚礁巨人', catchRate:0.01, size:{w:130,h:70}, tankable:true, basePrice:112, body:'#2f8f8a', fin:'#2a7e7a', eye:'#e8c040', glow:'rgba(47,143,138,0.62)', speed:0.9, shape:'parrot', catchable:true },
+  43: { id:43, name:'皇帝神仙', rarity:'rare', desc:'蓝底金纹，礁石里的贵族', catchRate:0.012, size:{w:80,h:76}, tankable:true, basePrice:95, body:'#1c3fa0', fin:'#f6d43a', eye:'#202838', glow:'rgba(28,63,160,0.62)', speed:1.0, shape:'disc', catchable:true },
+  44: { id:44, name:'黄金吊', rarity:'uncommon', desc:'一身柠檬黄，尾柄藏着白色小刀', catchRate:0.05, size:{w:70,h:64}, tankable:true, basePrice:34, body:'#ffd21a', fin:'#ffd21a', eye:'#202020', glow:'rgba(255,210,26,0.5)', speed:1.6, shape:'disc', catchable:true },
+  45: { id:45, name:'炮弹鱼', rarity:'uncommon', desc:'背鳍能像扳机一样锁住', catchRate:0.04, size:{w:80,h:62}, tankable:true, basePrice:40, body:'#16181e', fin:'#e8b830', eye:'#f0b820', glow:'rgba(22,24,30,0.5)', speed:1.0, shape:'disc', catchable:true },
+  46: { id:46, name:'石斑鱼', rarity:'uncommon', desc:'礁洞里的大嘴伏击者', catchRate:0.04, size:{w:105,h:52}, tankable:true, basePrice:42, body:'#8a6a40', fin:'#7a5a34', eye:'#c8a040', glow:'rgba(138,106,64,0.5)', speed:0.9, shape:'oval', catchable:true },
+  47: { id:47, name:'真鲷', rarity:'uncommon', desc:'粉红身体缀着天蓝小点，喜庆的鱼', catchRate:0.05, size:{w:92,h:56}, tankable:false, basePrice:34, body:'#e86878', fin:'#f08090', eye:'#e8c080', glow:'rgba(232,104,120,0.5)', speed:1.3, shape:'oval', catchable:true },
+  48: { id:48, name:'大黄鱼', rarity:'uncommon', desc:'金黄的肚皮，会咕咕叫的鱼', catchRate:0.05, size:{w:96,h:40}, tankable:false, basePrice:36, body:'#b8963c', fin:'#e8b830', eye:'#e8d090', glow:'rgba(184,150,60,0.5)', speed:1.1, shape:'torpedo', catchable:true },
+  49: { id:49, name:'带鱼', rarity:'common', desc:'银光闪闪的长带子，夜里浮上来', catchRate:0.2, size:{w:150,h:22}, tankable:false, basePrice:8, body:'#cdd6e2', fin:'#dfe6f0', eye:'#f0d050', glow:'rgba(205,214,226,0.4)', speed:1.3, shape:'eel', catchable:true },
+  50: { id:50, name:'秋刀鱼', rarity:'common', desc:'秋天的味道，细长如刀', catchRate:0.25, size:{w:86,h:22}, tankable:false, basePrice:6, body:'#25467e', fin:'#2a4a7a', eye:'#202838', glow:'rgba(37,70,126,0.4)', speed:1.9, shape:'torpedo', catchable:true },
+  51: { id:51, name:'鬼头刀', rarity:'rare', desc:'金绿蓝渐变的远洋战士，方额头', catchRate:0.02, size:{w:140,h:58}, tankable:true, basePrice:108, body:'#e2c22e', fin:'#1a5ec8', eye:'#202020', glow:'rgba(226,194,46,0.62)', speed:2.0, shape:'torpedo', catchable:true },
+  52: { id:52, name:'黄鳍金枪鱼', rarity:'rare', desc:'金色长鳍划开海面的速度之王', catchRate:0.015, size:{w:150,h:58}, tankable:false, basePrice:122, body:'#1b2f5e', fin:'#f2c21a', eye:'#c8d8e8', glow:'rgba(27,47,94,0.62)', speed:2.3, shape:'torpedo', catchable:true },
+  53: { id:53, name:'蓝鳍金枪鱼', rarity:'rare', desc:'巨物！大洋里最强壮的金枪鱼', catchRate:0.006, size:{w:210,h:84}, tankable:false, basePrice:160, body:'#101c36', fin:'#f0c428', eye:'#d0d8e4', glow:'rgba(16,28,54,0.62)', speed:2.0, shape:'torpedo', catchable:true },
+  54: { id:54, name:'锤头鲨', rarity:'rare', desc:'锤子一样的头，眼睛长在两端', catchRate:0.012, size:{w:180,h:60}, tankable:false, basePrice:125, body:'#7d8a90', fin:'#7d8a90', eye:'#d8c880', glow:'rgba(125,138,144,0.62)', speed:1.6, shape:'torpedo', catchable:true },
+  55: { id:55, name:'剑鱼', rarity:'rare', desc:'一柄长剑劈开深蓝', catchRate:0.012, size:{w:190,h:52}, tankable:false, basePrice:128, body:'#3c3448', fin:'#3c3448', eye:'#4a7ad8', glow:'rgba(60,52,72,0.62)', speed:2.4, shape:'arowana', catchable:true },
+  56: { id:56, name:'鲭鱼', rarity:'common', desc:'青背波纹，成群结队的小快艇', catchRate:0.25, size:{w:82,h:28}, tankable:false, basePrice:7, body:'#2c7a78', fin:'#5a8a88', eye:'#d0d8e0', glow:'rgba(44,122,120,0.4)', speed:1.8, shape:'torpedo', catchable:true },
+  57: { id:57, name:'灯笼鱼', rarity:'uncommon', desc:'身上一排排小灯，夜里会上浮', catchRate:0.03, size:{w:50,h:24}, tankable:true, basePrice:30, body:'#26344e', fin:'#3a4a68', eye:'#c8d8f0', glow:'rgba(38,52,78,0.5)', speed:1.4, shape:'oval', catchable:true },
+  58: { id:58, name:'皇带鱼', rarity:'legendary', desc:'银色长带配红冠，传说中的海龙王', catchRate:0.01, size:{w:280,h:36}, tankable:false, basePrice:600, body:'#d6dce6', fin:'#e0283a', eye:'#d8e0f0', glow:'rgba(214,220,230,0.75)', speed:0.7, shape:'eel', catchable:true },
+  59: { id:59, name:'腔棘鱼', rarity:'legendary', desc:'四亿年前的活化石，鳍像小手', catchRate:0.004, size:{w:120,h:52}, tankable:false, basePrice:560, body:'#2a3c5c', fin:'#2c3e60', eye:'#7ae0c8', glow:'rgba(42,60,92,0.75)', speed:0.6, shape:'arowana', catchable:true },
+  60: { id:60, name:'鲸鲨', rarity:'legendary', desc:'世界上最大的鱼，只能潜水时遇见', catchRate:0, size:{w:260,h:72}, tankable:false, basePrice:800, body:'#3e5f7e', fin:'#3e5f7e', eye:'#2a3038', glow:'rgba(62,95,126,0.75)', speed:0.6, shape:'torpedo', catchable:false },
 };

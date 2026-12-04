@@ -13,6 +13,7 @@ run() { # name, command...
   fi
 }
 run genetics      node tools/test_genetics2.js
+run species-v3    node tools/test_species_v3.js
 run smoke         node tools/smoke.js .smoke/smoke
 run click-desktop node tools/click_audit.js
 run click-phone   node tools/click_audit.js --phone

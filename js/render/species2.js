@@ -1,7 +1,8 @@
 'use strict';
 // AquaWorld — Fish 2.0 species templates + genes → phenotype adapter
 //
-// SPECIES2[typeId] describes how each of the 30 FISH_TYPES looks under Fish 2.0 (see fish2.js normalize()).
+// SPECIES2[typeId] describes how each of the FISH_TYPES looks under Fish 2.0 (see fish2.js normalize()).
+// Species 1–30 live here; 31–60 (V3) are merged in by species3.js.
 // Units: fin heights `h` are × body depth; tail `len` × body length, `spread` × half-depth; eye `r` × body depth.
 // Body length is derived from def.size.w (so on-screen size stays close to v1 and hit-testing still fits).
 //
@@ -265,7 +266,7 @@ const Fish2Genes = (() => {
     p.eye = Object.assign({}, p.eye); p.mouth = Object.assign({}, p.mouth);
     p.pattern = Object.assign({ type: 'none' }, p.pattern);
     p.special = Object.assign({}, p.special);
-    const plan = p.plan || 'fish', lock = GENE_LOCK_PLANS.has(plan);
+    const plan = p.plan || 'fish', lock = GENE_LOCK_PLANS.has(plan) || !!T.lockBody; // V3: templates can lock their silhouette
     const tail = p.tail || (p.tail = {}), tt = tail.type || 'fork', pelagic = tt === 'lunate' || tt === 'shark';
 
     // ── Genetics 2.0 ──
