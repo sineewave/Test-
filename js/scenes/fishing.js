@@ -310,7 +310,11 @@ class FishingScene {
   }
   _release() { if (this.state === 'charge') this._cast(); }
 
-  _setState(s) { this.state = s; this.stateT = 0; }
+  _setState(s) {
+    this.state = s; this.stateT = 0;
+    // V3-I: while the catch card is up, toasts drop below it and the 小憩 / 回家 dock steps aside (style.css)
+    try { document.body.classList.toggle('fish-reveal', s === 'reveal'); } catch (e) { /* no DOM in tools */ }
+  }
 
   /* ---------- species picking (existing rarity / catchRate / weather logic) ---------- */
   _pickSpecies(df) {
@@ -337,7 +341,10 @@ class FishingScene {
     for (const f of eligible) { r -= w(f); if (r <= 0) { def = f; break; } }
     // rare fish only show up some of the time, more often on deep casts
     if ((def.rarity === 'rare' || def.rarity === 'legendary') && !(ev && ev.biteBonus(zone.id, def.id) >= 2) && Math.random() > 0.3 + 0.35 * df) { // V3-G: a boosted species is not re-rolled away
-      const commons = eligible.filter(f => f.rarity === 'common');
+      // V3-I: a pool with no commons (深海) falls back to its uncommons — before, every rare bite there stuck
+      // (~55 % rares, 2.2× the coins per stamina of the zone before it)
+      let commons = eligible.filter(f => f.rarity === 'common');
+      if (!commons.length) commons = eligible.filter(f => f.rarity === 'uncommon');
       if (commons.length) def = commons[Math.floor(Math.random() * commons.length)];
     }
     return def;

@@ -325,7 +325,9 @@ class Trolling {
         if (this.running && this.fuel > 0 && st === 'idle' && this.v > 0.3 && r.cool <= 0) {
           const near = this.signAt(lp.x, G);
           const evWait = typeof GameEvents !== 'undefined' ? GameEvents.biteSpeed(TROLL_ZONE) : 1; // V3-G: < 1 = bites come sooner
-          const rate = TROLL_BITE.base / gear.biteSpeed / Math.max(0.2, evWait) * (near ? 1 + (TROLL_BITE.sign - 1) * near.k : 1) * (0.7 + 0.3 * Math.min(1.4, this.v));
+          // V3-I: baits act through √biteSpeed here — a run's length is set by fuel, so the full bait bonus (×2 with
+          // 幸运鱼饵 ×3 + 夜光鱼饵) doubled the fish per run and made trolling ~3× dock fishing per stamina (sim_economy)
+          const rate = TROLL_BITE.base / Math.sqrt(gear.biteSpeed) / Math.max(0.2, evWait) * (near ? 1 + (TROLL_BITE.sign - 1) * near.k : 1) * (0.7 + 0.3 * Math.min(1.4, this.v));
           if (Math.random() < rate * dt) {
             const def = this.pickSpecies(r, G);
             if (def) this._startChase(r, def, G);
