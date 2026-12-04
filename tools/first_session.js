@@ -1,18 +1,21 @@
 // AquaWorld — first-session playthrough (phase 9C): a brand-new player on iPhone 13, real taps only.
 // title → name the cat → letter → tutorial (door → town → dock → river → cast → catch → tank) → town → shop → sleep.
 // Each step follows the on-screen guide ring (#story-ring) like a new player would; screenshots + timings.
-// Usage: node tools/first_session.js [outDir]
+// V3-I: --desktop plays the same session on a 1440×900 desktop (mouse clicks); after the first night it also
+// looks at the v3 surfaces a new player meets on day 2 (morning banners, sea chart, codex book, achievements).
+// Usage: node tools/first_session.js [outDir] [--desktop]
 'use strict';
 const path = require('path');
 const fs = require('fs');
 const { chromium, devices } = require('playwright');
 const ROOT = path.resolve(__dirname, '..');
-const OUT = process.argv[2] || path.join(ROOT, '.smoke', 'first_session');
+const DESKTOP = process.argv.includes('--desktop');
+const OUT = process.argv.slice(2).find(a => !a.startsWith('--')) || path.join(ROOT, '.smoke', DESKTOP ? 'first_session_desktop' : 'first_session');
 fs.mkdirSync(OUT, { recursive: true });
 
 (async () => {
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ ...devices['iPhone 13'] });
+  const ctx = await browser.newContext(DESKTOP ? { viewport: { width: 1440, height: 900 } } : { ...devices['iPhone 13'] });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -36,13 +39,14 @@ fs.mkdirSync(OUT, { recursive: true });
     log.push({ n, name, sec, ...s });
     console.log(`${String(n).padStart(2)} ${name.padEnd(16)} t=${sec}s  clock=${s.min != null ? Math.floor(s.min / 60) + ':' + String(s.min % 60).padStart(2, '0') : '-'}  step=${s.step}  scene=${s.scene}  bubble="${s.bubble}"`);
   };
-  const tapSel = async sel => { const el = page.locator(sel).first(); await el.waitFor({ state: 'visible', timeout: 15000 }); await el.tap(); };
+  const tapAt = (x, y) => (DESKTOP ? page.mouse.click(x, y) : page.touchscreen.tap(x, y));
+  const tapSel = async sel => { const el = page.locator(sel).first(); await el.waitFor({ state: 'visible', timeout: 15000 }); if (DESKTOP) await el.click(); else await el.tap(); };
   /** Tap the centre of the guide ring (what a new player is told to tap). */
   const tapRing = async (timeout = 15000) => {
     const t = Date.now();
     while (Date.now() - t < timeout) {
       const r = await page.evaluate(() => { const e = document.getElementById('story-ring'); if (!e || e.classList.contains('hidden')) return null; const b = e.getBoundingClientRect(); return b.width ? { x: b.left + b.width / 2, y: b.top + b.height / 2 } : null; });
-      if (r) { await page.touchscreen.tap(r.x, r.y); return true; }
+      if (r) { await tapAt(r.x, r.y); return true; }
       await W(150);
     }
     return false;
@@ -114,15 +118,34 @@ fs.mkdirSync(OUT, { recursive: true });
   await tapSel('.scene-tab[data-scene="city"]'); await W(1500); await shot('town_after');
   await tapSel('.town-label[data-for="shop"]'); await W(1500); await shot('shop');
   const buy = page.locator('#scene-shop button:not([disabled])', { hasText: '购买' }).first();
-  if (await buy.count()) { await buy.tap(); await W(700); await shot('shop_bought'); }
+  if (await buy.count()) { if (DESKTOP) await buy.click(); else await buy.tap(); await W(700); await shot('shop_bought'); }
   // 8. home → bed → sleep → day summary
   await tapSel('.scene-tab[data-scene="home"]'); await W(1500); await shot('home_evening');
   const bed = await page.evaluate(() => { const r = Game.home.targetRect('bed'), c = Game.canvas.getBoundingClientRect(); return r ? { x: c.left + r.x + r.w / 2, y: c.top + r.y + r.h / 2 } : null; });
   await page.evaluate(() => { Game.home.cam.manualT = 6; Game.home.cam.tx = 0; }); await W(900); // pan to the bed like a player swiping left
   const bed2 = await page.evaluate(() => { const r = Game.home.targetRect('bed'), c = Game.canvas.getBoundingClientRect(); return r ? { x: c.left + r.x + r.w / 2, y: c.top + r.y + r.h / 2 } : null; });
-  if (bed2) { await page.touchscreen.tap(bed2.x, bed2.y); await until(() => !document.getElementById('p5-modal')?.classList.contains('hidden'), 8000); await W(500); await shot('sleep_ask'); }
+  if (bed2) { await tapAt(bed2.x, bed2.y); await until(() => !document.getElementById('p5-modal')?.classList.contains('hidden'), 8000); await W(500); await shot('sleep_ask'); }
   const ok = page.locator('#p5-modal button', { hasText: '睡觉' }).first();
-  if (await ok.count()) { await ok.tap(); await until(() => !!document.querySelector('.p5-summary'), 10000); await W(1200); await shot('day_summary'); }
+  if (await ok.count()) { if (DESKTOP) await ok.click(); else await ok.tap(); await until(() => !!document.querySelector('.p5-summary'), 10000); await W(1200); await shot('day_summary'); }
+  // 9. (v3) day 2: close the summary, the morning (event banners / tips), the sea chart, the codex book, achievements
+  const closeBtn = page.locator('#p5-modal:not(.hidden) .p5c-actions button').last();
+  if (await closeBtn.count()) { if (DESKTOP) await closeBtn.click(); else await closeBtn.tap(); }
+  await until(() => !Game._sleeping && document.getElementById('p5-modal')?.classList.contains('hidden'), 15000); await W(2500); await shot('day2_morning');
+  // the morning letter (if any) first — a new player reads it and taps its button
+  for (let i = 0; i < 3; i++) {
+    const lb = page.locator('#p5-modal.show .p5c-actions button').last();
+    if (!(await lb.count())) break;
+    await page.evaluate(() => UIManager.p5CloseModal?.()); await W(1200);
+  }
+  await shot('day2_after_letter');
+  const banner = page.locator('.evg-banner:visible button, #story-banner:not(.hidden) .sb-ok').first();
+  if (await banner.count()) { await banner.click({ timeout: 5000 }).catch(() => {}); await W(800); }
+  await page.evaluate(() => { Game.switchScene('city'); }); await W(1200);
+  await page.evaluate(() => { Game.switchScene('zones'); }); await W(1500); await shot('day2_sea_chart');
+  await page.evaluate(() => { Game.switchScene('home'); UIManager.openPanel('codex'); }); await W(1500); await shot('codex_home');
+  await page.evaluate(() => { const id = Object.keys(Game.state.collection)[0]; if (id) UIManager._codexDetail(Number(id)); }); await W(1500); await shot('codex_species');
+  await page.evaluate(() => { UIManager.closePanel?.(); if (typeof V3HAch !== 'undefined') UIManager.openPanel('ach'); }); await W(1200); await shot('achievements');
+  await page.evaluate(() => UIManager.closePanel?.()); await W(400);
   console.log('\nfirst catch at', firstCatch.sec, 's real,', firstCatch.min - 360, 'game minutes after 06:00');
   console.log('missed guide taps (tapped the ring, nothing happened):', misses.join(', ') || 'none');
   console.log('page errors:', errors.length ? errors.join('\n') : 'none');
