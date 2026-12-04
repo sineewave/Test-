@@ -196,13 +196,14 @@ const Game = {
     const frame=()=>{
       this.raf=requestAnimationFrame(frame);
       const now=performance.now(), dt=Math.min((now-this.last)/1000,0.05); this.last=now;
-      if(this.scene==='tank'||this.scene==='fishing'||this.scene==='breed'||this.scene==='home'){
+      if(this.scene==='tank'||this.scene==='fishing'||this.scene==='breed'||this.scene==='home'||this.scene==='dive'){
         Viewport.fit(this.canvas); // cheap when unchanged; also re-applies the DPR transform
         const {W,H}=viewSize(this.canvas);
         this.ctx.clearRect(0,0,W,H);
         if(this.scene==='tank')       this.tank?.render(dt);
         else if(this.scene==='breed') this.breeding?.render(dt);
         else if(this.scene==='home')  this.home?.render(dt);
+        else if(this.scene==='dive')  this.dive?.render(dt); // phase 8 (js/scenes/dive.js)
         else                          this.fishing?.render(dt);
       }
     };
@@ -212,13 +213,14 @@ const Game = {
   switchScene(s){
     if(s!=='aqua') UIManager._stopAquaPreview();
     // (phase 5: 小憩 resets per boat trip in Game.goToZone; a trip ends when you leave the water)
-    if(s!=='fishing') this._onTrip=false;
+    if(s!=='fishing'&&s!=='dive') this._onTrip=false;
     this.scene=s; this.tank.active=s==='tank'; this.fishing.active=s==='fishing';
     if(this.home) this.home.active=s==='home';
     if(this.breeding) this.breeding.active=s==='breed';
+    if(this.dive) this.dive.active=s==='dive'; // phase 8: created on first use by js/scenes/dive.js
     document.getElementById('game-shell').dataset.scene=s;
     // Canvas visibility
-    this.canvas.style.display=(s==='tank'||s==='fishing'||s==='breed'||s==='home')?'':'none';
+    this.canvas.style.display=(s==='tank'||s==='fishing'||s==='breed'||s==='home'||s==='dive')?'':'none';
     // HTML scenes
     const htmlScenes={city:'city-view',zones:'zone-view',shop:'scene-shop',aqua:'scene-aqua',bounty:'scene-bounty',lab:'scene-lab'};
     for(const [k,id] of Object.entries(htmlScenes)){

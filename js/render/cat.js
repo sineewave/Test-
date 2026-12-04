@@ -4,7 +4,8 @@
    CAT  (the protagonist: a chubby white cat)
    Cat.draw(ctx, x, y, { pose, t, scale, facing, mood, light, grip, tension, phase })
      x,y     ground point under the cat (canvas coords)
-     pose    'sit' | 'walk' | 'sleep' | 'yawn' | 'hop' | 'fish' | 'run'
+     pose    'sit' | 'walk' | 'sleep' | 'yawn' | 'hop' | 'fish' | 'run' | 'swim'
+             ('swim': x,y is the body centre; extra opts pitch, paddle, hurt, surface — phase 8 diving)
      t       seconds (drives blinks, tail, breathing; pass a steady clock)
      scale   1 ≈ 64 px tall sitting cat
      facing  1 = right, -1 = left
@@ -395,7 +396,107 @@ const Cat = (() => {
   }
   function rot(x, y, a) { const c = Math.cos(a), s = Math.sin(a); return [x * c - y * s, x * s + y * c]; }
 
-  const POSES = { sit: poseSit, idle: poseSit, yawn: poseYawn, hop: poseHop, walk: (c, o) => poseWalk(c, o, false), run: (c, o) => poseWalk(c, o, true), sleep: poseSleep, fish: poseFish };
+  /* ---------- swim (phase 8: diving) ----------
+     Horizontal doggy-paddle with a little diving mask, a yellow air tank on the back and a
+     regulator hose. Drawn around the body centre (draw() shifts y so callers pass the centre).
+     o.pitch  radians (+ = nose down), o.paddle 0..1 stroke strength, o.hurt 0..1 (squeezed eyes),
+     o.surface true = head above water (calmer kick), o.mood as usual. */
+  const SWIM_LIFT = 40; // local units the swim drawing is raised by (keeps it inside the tint buffer box)
+  const TANK = { a: '#ffd76a', b: '#f0a43a', c: '#b8741f', strap: '#2f6f86', strapD: '#1f4f63', rim: '#2b4256', glass: 'rgba(190,236,255,0.32)', hose: '#3b5568' };
+  function poseSwim(ctx, o) {
+    const t = o.t, pd = clamp(o.paddle ?? 0.5, 0, 1), mood = o.mood || 'neutral';
+    const kf = 5 + pd * 7, ph = (o.phase ?? t * kf);               // stroke frequency follows speed
+    const amp = 0.35 + pd * 0.65;
+    ctx.save(); ctx.translate(0, -SWIM_LIFT); ctx.rotate(clamp(o.pitch || 0, -0.9, 0.9));
+    const bob = Math.sin(ph * 0.5) * 1.2;
+    ctx.translate(0, bob);
+    // far back leg + far front leg (behind the body, darker)
+    const kick = s => Math.sin(ph + s) * 7 * amp;
+    limb(ctx, [[-16, 5], [-26, 7 + kick(Math.PI) * 0.4], [-33, 6 + kick(Math.PI)]], 5.4, C.fur3);
+    paw(ctx, -34.5, 6 + kick(Math.PI), 3, C.fur2);
+    const paddleF = s => [Math.cos(ph + s) * 6 * amp, Math.sin(ph + s) * 5 * amp];
+    const pf2 = paddleF(Math.PI);
+    limb(ctx, [[12, 6], [19 + pf2[0] * 0.5, 11], [24 + pf2[0], 13 + pf2[1]]], 5.4, C.fur3);
+    paw(ctx, 25 + pf2[0], 13.5 + pf2[1], 3, C.fur2);
+    // tail trailing, undulating
+    const w1 = Math.sin(ph * 0.7) * 4 * (0.5 + amp), w2 = Math.sin(ph * 0.7 - 1.2) * 6 * (0.5 + amp);
+    const tp = [[-21, -3], [-33, -4 + w1 * 0.5], [-41, -9 + w1], [-47, -17 + w2]];
+    limb(ctx, tp, 6.2, C.fur2);
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(tp[0][0], tp[0][1] - 1.5);
+    ctx.bezierCurveTo(tp[1][0], tp[1][1] - 1.5, tp[2][0], tp[2][1] - 1.5, tp[3][0], tp[3][1] - 1); ctx.stroke();
+    // body: a soft horizontal loaf
+    ctx.beginPath();
+    ctx.moveTo(-24, 0);
+    ctx.bezierCurveTo(-25, -12, -12, -15.5, 2, -15);
+    ctx.bezierCurveTo(14, -14.5, 22, -9, 21.5, 0);
+    ctx.bezierCurveTo(21, 9, 12, 13, 0, 13);
+    ctx.bezierCurveTo(-13, 13, -23, 10, -24, 0);
+    ctx.closePath();
+    ctx.fillStyle = fur(ctx, -2, -4, 22); ctx.fill(); ctx.strokeStyle = C.line; ctx.lineWidth = 1.3; ctx.stroke();
+    ctx.fillStyle = 'rgba(203,197,219,0.4)'; ctx.beginPath(); ctx.ellipse(-1, 9, 16, 3.2, 0, 0, TAU); ctx.fill();
+    // harness strap around the chest
+    ctx.save(); ctx.beginPath(); ctx.moveTo(-24, 0); ctx.bezierCurveTo(-25, -12, -12, -15.5, 2, -15); ctx.bezierCurveTo(14, -14.5, 22, -9, 21.5, 0);
+    ctx.bezierCurveTo(21, 9, 12, 13, 0, 13); ctx.bezierCurveTo(-13, 13, -23, 10, -24, 0); ctx.closePath(); ctx.clip();
+    ctx.fillStyle = TANK.strap; ctx.beginPath(); ctx.moveTo(2, -16); ctx.lineTo(7, -16); ctx.lineTo(4, 14); ctx.lineTo(-1, 14); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(2.5, -14, 1.4, 26);
+    ctx.restore();
+    // air tank strapped on the back
+    ctx.save(); ctx.translate(-5, -17.5); ctx.rotate(-0.06);
+    const tg = ctx.createLinearGradient(0, -6, 0, 6); tg.addColorStop(0, TANK.a); tg.addColorStop(0.55, TANK.b); tg.addColorStop(1, TANK.c);
+    ctx.beginPath(); ctx.moveTo(-15, -5.6); ctx.lineTo(10, -5.6); ctx.quadraticCurveTo(15, -5.6, 15, 0); ctx.quadraticCurveTo(15, 5.6, 10, 5.6); ctx.lineTo(-15, 5.6);
+    ctx.quadraticCurveTo(-19, 5.6, -19, 0); ctx.quadraticCurveTo(-19, -5.6, -15, -5.6); ctx.closePath();
+    ctx.fillStyle = tg; ctx.fill(); ctx.strokeStyle = '#8a5a26'; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.beginPath(); ctx.ellipse(-3, -3, 10, 1.3, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = TANK.strapD; ctx.fillRect(-9, -6.4, 3, 12.8); ctx.fillRect(4, -6.4, 3, 12.8);
+    // valve
+    ctx.fillStyle = '#7f8d99'; ctx.strokeStyle = '#46525e'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.rect(14.5, -2.6, 4, 5.2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(19.5, -3.5, 2.2, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.restore();
+    // near back leg (kicking)
+    limb(ctx, [[-14, 7], [-24, 10 + kick(0) * 0.4], [-32, 10 + kick(0)]], 6, C.fur1);
+    paw(ctx, -33.5, 10 + kick(0), 3.3);
+    // head + mask
+    const hx = 27, hy = -7;
+    const hurt = o.hurt || 0;
+    let f = faceFor(mood, t, { sweat: mood === 'tense' });
+    if (hurt > 0.2) f = { eye: { squeeze: 1 }, mouth: 'o', earDroop: 0.3 };
+    else if (mood === 'happy') f = { eye: { open: 1, happy: true }, mouth: 'w', earDroop: 0 };
+    head(ctx, hx, hy, { t, look: 3, ...f, mouth: o.surface ? f.mouth : 'o', tilt: 0.06 + Math.sin(ph * 0.5) * 0.03, earL: earTwitch(t, 1.7) * -1, earR: earTwitch(t, 2.9) });
+    ctx.save(); ctx.translate(hx, hy); ctx.rotate(0.06 + Math.sin(ph * 0.5) * 0.03);
+    // mask strap round the back of the head
+    ctx.strokeStyle = TANK.strapD; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-11, -2.5); ctx.quadraticCurveTo(-16, -5, -18.5, -1.5); ctx.stroke();
+    // mask: one rounded window over both eyes
+    const mx0 = -12, mx1 = 19.5, my0 = -6.2, my1 = 6.6, mr = 5.2;
+    const rr = () => { ctx.beginPath(); ctx.moveTo(mx0 + mr, my0); ctx.lineTo(mx1 - mr, my0); ctx.quadraticCurveTo(mx1, my0, mx1, my0 + mr);
+      ctx.lineTo(mx1, my1 - mr); ctx.quadraticCurveTo(mx1, my1, mx1 - mr, my1); ctx.lineTo(6.6, my1); ctx.quadraticCurveTo(4.6, my1 - 2.2, 2.6, my1);
+      ctx.lineTo(mx0 + mr, my1); ctx.quadraticCurveTo(mx0, my1, mx0, my1 - mr); ctx.lineTo(mx0, my0 + mr); ctx.quadraticCurveTo(mx0, my0, mx0 + mr, my0); ctx.closePath(); };
+    rr(); ctx.fillStyle = TANK.glass; ctx.fill();
+    ctx.lineWidth = 2.6; ctx.strokeStyle = TANK.rim; ctx.stroke();
+    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(120,200,230,0.8)'; ctx.stroke();
+    ctx.save(); rr(); ctx.clip();
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.beginPath(); ctx.moveTo(mx0 + 3, my0 + 1); ctx.lineTo(mx0 + 8, my0 + 1); ctx.lineTo(mx0 + 1, my1 - 2); ctx.lineTo(mx0 - 1, my1 - 4); ctx.fill();
+    ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.moveTo(mx0 + 11, my0 + 1); ctx.lineTo(mx0 + 13, my0 + 1); ctx.lineTo(mx0 + 7, my1 - 1); ctx.lineTo(mx0 + 5, my1 - 1); ctx.fill();
+    ctx.restore();
+    // regulator in the mouth + hose back to the tank valve
+    if (!o.surface) {
+      ctx.strokeStyle = TANK.hose; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(1, 11); ctx.bezierCurveTo(-6, 18, -18, 12, -21, 0); ctx.stroke();
+      ctx.fillStyle = '#3f4f5e'; ctx.strokeStyle = '#26323e'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.ellipse(3.4, 10.6, 3.4, 2.4, 0.2, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffd76a'; ctx.beginPath(); ctx.arc(4.4, 10.4, 1, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+    // near front paw paddling in front of the chest
+    const pf = paddleF(0);
+    limb(ctx, [[14, 7], [21 + pf[0] * 0.5, 12], [27 + pf[0], 14 + pf[1]]], 6, C.fur1);
+    paw(ctx, 28 + pf[0], 14.5 + pf[1], 3.3);
+    ctx.restore();
+  }
+
+  const POSES = { sit: poseSit, idle: poseSit, yawn: poseYawn, hop: poseHop, walk: (c, o) => poseWalk(c, o, false), run: (c, o) => poseWalk(c, o, true), sleep: poseSleep, fish: poseFish, swim: poseSwim };
 
   /* ---------- public ---------- */
   let buf = null;
@@ -404,6 +505,7 @@ const Cat = (() => {
   function draw(ctx, x, y, opts = {}) {
     const o = { pose: 'sit', t: 0, scale: 1, facing: 1, mood: 'neutral', light: 1, ...opts };
     const s = o.scale, fc = o.facing < 0 ? -1 : 1;
+    if (o.pose === 'swim') y += SWIM_LIFT * s; // swim: callers pass the body centre
     if (o.grip) o._gripLocal = { x: (o.grip.x - x) / s * fc, y: (o.grip.y - y) / s };
     const fn = POSES[o.pose] || poseSit;
     const light = clamp(o.light, 0, 1);

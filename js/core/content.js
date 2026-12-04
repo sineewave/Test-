@@ -488,3 +488,66 @@ const ZONE_CHART = {
     pos: { river: { x: 140, y: 600 }, coastal: { x: 400, y: 730 }, mangrove: { x: 160, y: 385 }, ocean: { x: 430, y: 500 },
       tropical: { x: 450, y: 290 }, polar: { x: 150, y: 165 }, deep: { x: 440, y: 105 } } },
 };
+
+/* ============================================
+   PHASE 8 — DIVING (潜水)
+   Gear lives in the shop category 'dive' (shop tab 潜水). Suits are tiers (SHOP_TIERS.suit):
+   only the best owned one counts. Depth is world px / 40 = metres (js/scenes/dive.js).
+   ============================================ */
+SHOP_ITEMS.push(
+  { id:'dive_basic', name:'潜水装备',   icon:'🤿', category:'dive', desc:'面镜、气瓶和脚蹼：可以去潜水了（氧气 60 秒，深 37 米）', price:300,  maxOwn:1 },
+  { id:'dive_suit1', name:'轻便潜水服', icon:'🤿', category:'dive', desc:'氧气 +20 秒，可下潜到 50 米',              price:600,  maxOwn:1 },
+  { id:'dive_suit2', name:'专业潜水服', icon:'🤿', category:'dive', desc:'氧气 +40 秒，可下潜到 62 米',              price:2800, maxOwn:1 },
+  { id:'dive_suit3', name:'深渊潜水服', icon:'🤿', category:'dive', desc:'氧气 +70 秒，再深的海沟也去得了',          price:9000, maxOwn:1 },
+  { id:'big_net',    name:'大号渔网',   icon:'🥅', category:'dive', desc:'潜水网兜能装 5 条鱼（原来 3 条）',         price:1500, maxOwn:1 },
+  { id:'dive_lamp',  name:'潜水灯',     icon:'🔦', category:'dive', desc:'照亮深海和夜潜：没有它，深处几乎一片漆黑', price:1200, maxOwn:1 },
+);
+SHOP_TABS.splice(SHOP_TABS.findIndex(t => t.id === 'pearl'), 0, { id: 'dive', name: '潜水', icon: 'mask', category: 'dive' });
+SHOP_TIERS.suit = { name: '潜水服', ids: ['dive_suit1', 'dive_suit2', 'dive_suit3'] };
+
+/** Suit tiers: oxygen seconds and the deepest world y reachable (px; /40 = m). Index 0 = the basic set. */
+const DIVE_SUITS = [
+  { id: 'dive_basic', o2: 60,  depth: 1500 },
+  { id: 'dive_suit1', o2: 80,  depth: 2000 },
+  { id: 'dive_suit2', o2: 100, depth: 2500 },
+  { id: 'dive_suit3', o2: 130, depth: 99999 },
+];
+const DIVE_COST = { stamina: 15, minutes: 45, blackoutStamina: 10 };
+
+/* Per-zone dive sites. w / floor: world size in px (floor = deepest point). net: species the net can catch
+   (common / uncommon, small or medium). photo: large or rare creatures (camera only). jelly / eel: hazard
+   counts. predator: a huge shadow passes now and then. currents: drift regions. school: [body, fin] colours. */
+const DIVE_ZONES = {
+  river:    { w: 3800, floor: 1250, net: [1, 13, 15, 14],       photo: [19, 7],           jelly: 0, eel: 1, predator: false, currents: 3, schools: 1, plant: 'reed',  school: ['#c9d6a0', '#7a8a5a'] },
+  coastal:  { w: 4400, floor: 1500, net: [2, 3, 4, 26, 25],     photo: [22, 24],          jelly: 4, eel: 1, predator: false, currents: 2, schools: 2, plant: 'grass', school: ['#d9eef5', '#6aa0b8'] },
+  mangrove: { w: 4000, floor: 1300, net: [13, 15, 16, 17, 28],  photo: [19, 7],           jelly: 2, eel: 2, predator: false, currents: 2, schools: 2, plant: 'root',  school: ['#e6e0a8', '#7f8a4a'] },
+  tropical: { w: 4800, floor: 1750, net: [2, 4, 6, 5, 16],      photo: [22, 8, 24, 18],   jelly: 4, eel: 2, predator: false, currents: 2, schools: 3, plant: 'coral', school: ['#ffd45a', '#3f7fd8'] },
+  ocean:    { w: 5200, floor: 2300, net: [3, 29, 5, 26],        photo: [11, 21, 30, 22],  jelly: 6, eel: 2, predator: true,  currents: 3, schools: 2, plant: 'kelp',  school: ['#cfe2f2', '#5a7f9f'] },
+  polar:    { w: 4600, floor: 2100, net: [25, 26, 29],          photo: [9, 21, 11],       jelly: 4, eel: 1, predator: true,  currents: 2, schools: 2, plant: 'kelp',  school: ['#e8f6ff', '#7fa8c8'] },
+  deep:     { w: 5400, floor: 2900, net: [23, 28, 26],          photo: [22, 30, 27, 10, 20], jelly: 8, eel: 3, predator: true, currents: 2, schools: 1, plant: 'tube',  school: ['#8fe8ff', '#2f6f8f'] },
+};
+
+/* 外公的日记 (grandpa's diary) fragments, hidden in old tin boxes at the dive sites.
+   fx: x as a fraction of the site width; y: world depth (px, /40 = m). js/scenes/dive.js adds them to the diary tab. */
+const DIVE_DIARY = [
+  { id: 'd1', zone: 'river', fx: 0.30, y: 760, title: '第一次潜水',
+    body: '今天第一次戴上面镜钻进河里。阳光一条一条地落下来，水草里有一道七彩的光一闪就不见了。老船长笑我眼花——可我知道我看见了。镇上的老人管它叫「幻彩鱼」。' },
+  { id: 'd2', zone: 'coastal', fx: 0.55, y: 1180, title: '渔民的传说',
+    body: '浅滩的老渔民说，幻彩鱼的鳞片会跟着心情变颜色：开心是金色，害怕是灰蓝。他说它从来不咬钩，「要找它，得先学会等」。' },
+  { id: 'd3', zone: 'mangrove', fx: 0.62, y: 980, title: '根须间的鱼苗',
+    body: '红树林的根须底下藏满了小鱼苗。原来小鱼要有地方躲，才敢慢慢长大。回家把鱼缸里的水草种密一点吧——心情好的鱼，才肯产卵。' },
+  { id: 'd4', zone: 'tropical', fx: 0.24, y: 900, title: '颜色的秘密',
+    body: '两条普普通通的红鱼，竟然生出了一条粉白的小鱼！海獭说，颜色会藏在看不见的地方，要两份才露出来。也许幻彩鱼也不是「钓」来的，而是一代一代「养」出来的？' },
+  { id: 'd5', zone: 'tropical', fx: 0.78, y: 1520, title: '花纹的脾气',
+    body: '和海獭对着显微镜看了一整夜：竖条纹总是比斑点更「霸道」，斑点又比渐变更霸道。弱的花纹不会消失，只是在等一个和它一样的伴。' },
+  { id: 'd6', zone: 'ocean', fx: 0.40, y: 1380, title: '风暴那一夜',
+    body: '那年的大风暴，船翻了。是铁钩一把把我拽上了他的船，他的手也是那晚伤的。他从来不提这件事。替我谢谢他，好吗？——还有，别告诉他我写了这个。' },
+  { id: 'd7', zone: 'ocean', fx: 0.82, y: 2100, title: '另一个寻找者',
+    body: '隔壁城那家连锁水族馆的老板也在找幻彩鱼。他想把它关进最大的展缸，卖最贵的门票。可鱼不是奖杯啊。等他来比水族馆的那天，要让他看看，一个好的水族馆是什么样子。' },
+  { id: 'd8', zone: 'polar', fx: 0.50, y: 1900, title: '冰下的光',
+    body: '冰层底下，有鱼在黑暗里自己发光。荧光、幽灵那样的性状都很害羞，要爸爸妈妈各给一份才会显现。我把它们的样子画在了下一页。' },
+  { id: 'd9', zone: 'deep', fx: 0.36, y: 2200, title: '深渊的血脉',
+    body: '深海的鱼身上带着别处没有的基因。把深渊里的鱼和浅海的鱼配成一对，小鱼就会继承那片黑暗里的光。七片海，七种颜色……我好像摸到线索了。' },
+  { id: 'd10', zone: 'deep', fx: 0.74, y: 2750, title: '最后一页（未完）',
+    body: '我想我终于明白了：幻彩鱼不是被钓上来的，是被「等」出来的。集齐七片海的颜色，让它们在同一个家里慢慢相遇——等你读到这里，就去问问海獭博士吧。后面的字，被海水晕开了……' },
+];

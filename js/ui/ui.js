@@ -1149,7 +1149,7 @@ const UIManager = {
         ${sub?`<text class="zc-sub${locked?' lk':''}" y="${fs*0.95}" font-size="${(fs*0.66).toFixed(1)}">${_esc(sub)}</text>`:''}
       </g>`;
     };
-    const routes=[], zones=[];
+    const routes=[], zones=[], acts=[];
     for(const z of FISHING_ZONES){
       const p=C.pos[z.id]; if(!p) continue;
       const unlocked=!z.locked&&gs.unlockedZones.includes(z.id), cur=unlocked&&z.id===gs.currentZone;
@@ -1163,8 +1163,23 @@ const UIManager = {
         ${cur?'<circle class="zc-cur" r="60"/>':''}
         <g class="zc-art" transform="scale(${sc})">${this._ZONE_ART[z.id]||''}</g>
         ${unlocked?'':`<g class="zc-lock" transform="translate(0 -6)"><circle r="17" fill="#fff4dc" stroke="${ink}" stroke-width="1.8"/><path d="M-6 -1 V-6 a6 6 0 0 1 12 0 V-1" fill="none" stroke="${ink}" stroke-width="2.2"/><rect x="-8.5" y="-2" width="17" height="13" rx="3" fill="#c9a24a" stroke="${ink}" stroke-width="1.8"/></g>`}
-        ${ribbon(0,62,z.name,sub,!unlocked)}
+        ${ribbon(0,62,z.name,unlocked?'':sub,!unlocked)}
       </g>`);
+      // Phase 8: 钓鱼 / 潜水 pills (outside the zone group so a pill click never also sails to fishing;
+      // no CSS transforms on these groups — a transform would replace their translate())
+      if(unlocked){
+        const ph=fs*1.45, pw=fs*3.7, gap=fs*0.4, hit=Math.max(ph,fs*2);
+        let py=p.y+62+fs*0.9+ph/2, px=p.x; if(py+ph/2>H-24){ py=p.y; px=p.x-62-pw-gap; } // no room below: to the left of the art
+        const pill=(cls,x,label,on,aria,ic)=>`<g class="zc-act ${cls}" data-zone="${z.id}" onclick="${on}" role="button" tabindex="0" aria-label="${aria}" transform="translate(${(x).toFixed(1)} ${py.toFixed(1)})">
+          <rect class="zc-act-hit" x="${-pw/2-2}" y="${-hit/2}" width="${pw+4}" height="${hit}" fill="transparent"/>
+          <rect class="zc-act-bg" x="${-pw/2}" y="${-ph/2}" width="${pw}" height="${ph}" rx="${ph/2}"/>
+          <g transform="translate(${(-pw/2+ph*0.6).toFixed(1)} 0) scale(${(fs*0.042).toFixed(3)})">${ic}</g>
+          <text class="zc-act-t" x="${(ph*0.38).toFixed(1)}" y="${(fs*0.29).toFixed(1)}" font-size="${(fs*0.74).toFixed(1)}" text-anchor="middle">${label}</text></g>`;
+        const fishIc=`<path d="M-9 4 C-4 -6 6 -6 10 0 C6 6 -4 6 -9 -4 Z" fill="currentColor" opacity=".9"/><circle cx="5" cy="-1" r="1.3" fill="#fff4dc"/>`;
+        const diveIc=`<path d="M-11 -3 a4 4 0 0 1 4-4h13a4 4 0 0 1 4 4v3a4 4 0 0 1-4 4h-4l-2.5-2.5-2.5 2.5h-4a4 4 0 0 1-4-4z" fill="currentColor" opacity=".9"/><path d="M12 -5 v9 a3 3 0 0 1-3 3" fill="none" stroke="currentColor" stroke-width="2"/>`;
+        acts.push(pill('zc-act-fish',px-pw/2-gap/2,'钓鱼',`Game.goToZone('${z.id}')`,`在${_esc(z.name)}钓鱼`,fishIc));
+        acts.push(pill('zc-act-dive zc-dive-btn',px+pw/2+gap/2,'潜水',`Game.goDive('${z.id}')`,`在${_esc(z.name)}潜水`,diveIc));
+      }
     }
     const P=C.port, cx=mode==='port'?W-70:W-80, cy=mode==='port'?H-150:H-90;
     chart.innerHTML=`<svg class="zone-chart-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
@@ -1196,6 +1211,7 @@ const UIManager = {
       <!-- whale doodle + sea serpent of old charts -->
       <g transform="translate(${mode==='port'?300:560} ${mode==='port'?620:560}) scale(.8)" class="zc-doodle"><path d="M-30 0 q10 -16 34 -12 q18 4 22 14 q-28 8 -56 -2 z" fill="none" stroke="${ink}" stroke-width="1.6"/><path d="M26 2 l10 -8 l-2 10 l8 4 l-12 0" fill="none" stroke="${ink}" stroke-width="1.6"/><path d="M-6 -14 q-2 -8 -6 -10 M-6 -14 q2 -8 6 -10" fill="none" stroke="${ink}" stroke-width="1.3"/><circle cx="-20" cy="-3" r="1.4" fill="${ink}"/></g>
       ${zones.join('')}
+      <g class="zc-acts">${acts.join('')}</g>
       <!-- compass rose -->
       <g transform="translate(${cx} ${cy})" class="zc-compass">
         <circle r="46" fill="none" stroke="${ink}" stroke-width="1.2" opacity=".6"/><circle r="38" fill="none" stroke="${ink}" stroke-width="1" stroke-dasharray="2 4" opacity=".6"/>
@@ -1217,7 +1233,7 @@ const UIManager = {
     // boat waits at the harbour
     const boat=chart.querySelector('#zone-boat-global');
     boat.style.left=`${P.x/W*100}%`; boat.style.top=`${P.y/H*100}%`;
-    chart.querySelectorAll('.chart-zone').forEach(g=>g.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); g.dispatchEvent(new MouseEvent('click',{bubbles:true})); } }));
+    chart.querySelectorAll('.chart-zone,.zc-act').forEach(g=>g.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); g.dispatchEvent(new MouseEvent('click',{bubbles:true})); } }));
     if(!this._zoneResizeHooked){ this._zoneResizeHooked=true;
       window.addEventListener('resize',()=>{ if(Game.scene==='zones'&&Game.state&&!Game._p5Busy) this._refreshZoneView(Game.state); }); }
   },
@@ -1276,9 +1292,10 @@ const UIManager = {
     const top=shelves.scrollTop;
     if(tab.pearl) shelves.innerHTML=`<div class="shelf-grid">${SHOP_ITEMS_PEARL.map(pearlItemHTML).join('')}</div>`;
     else {
-      const items=tab.items.map(id=>SHOP_ITEMS.find(x=>x.id===id)).filter(Boolean);
+      // a tab lists its items, or (phase 8) takes a whole category, e.g. { id:'dive', category:'dive' }
+      const items=tab.category?SHOP_ITEMS.filter(x=>x.category===tab.category):tab.items.map(id=>SHOP_ITEMS.find(x=>x.id===id)).filter(Boolean);
       // anything in SHOP_ITEMS not listed in a tab (future items) lands in 钓具
-      if(tab.id==='gear') for(const it of SHOP_ITEMS) if(!SHOP_TABS.some(t=>t.items&&t.items.includes(it.id))) items.push(it);
+      if(tab.id==='gear') for(const it of SHOP_ITEMS) if(!SHOP_TABS.some(t=>(t.items&&t.items.includes(it.id))||(t.category&&t.category===it.category))) items.push(it);
       shelves.innerHTML=`<div class="shelf-grid">${items.map(itemHTML).join('')}</div>`;
     }
     shelves.scrollTop=top;
