@@ -235,7 +235,8 @@ const GameEvents = {
     const w = Clock.baseWeather(), wx = Clock.state().wx || {};
     return w === 'rainy' || w === 'storm' || wx.today === 'rainy' || wx.today === 'storm';
   },
-  isNight() { return getCurrentTimeOfDay() === 'night'; },
+  /** The night-fishing window: 19:00 → dawn (nocturnal fish wake up at dusk; chapter 7's 夜钓 objective reads this too). */
+  isNight() { const m = Clock.state().minute; return m >= 1140 || m < CLOCK_DAY_START; },
 
   /* ----- fish runs ----- */
   /** Roll today's 鱼汛 once per day (new day, or lazily after a load). */
