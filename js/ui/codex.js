@@ -740,7 +740,8 @@ const Codex = (() => {
     const fl = Codex.like(id, null, 'normal');
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let W = 0, H = 0, dpr = 1;
-    const size = () => { const r = cv.getBoundingClientRect(); W = Math.max(1, Math.round(r.width)); H = Math.max(1, Math.round(r.height)); dpr = Codex.DPR(); cv.width = W * dpr; cv.height = H * dpr; };
+    // V3-I: the animated hero follows the 画质 DPR cap (中 1.75 / 低 1.25; 高 keeps 2)
+    const size = () => { const r = cv.getBoundingClientRect(); W = Math.max(1, Math.round(r.width)); H = Math.max(1, Math.round(r.height)); dpr = Math.min(Codex.DPR(), typeof Quality !== 'undefined' ? Quality.dprCap() : 2); cv.width = W * dpr; cv.height = H * dpr; };
     size();
     const t0 = performance.now();
     let silC = null;

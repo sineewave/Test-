@@ -1,14 +1,15 @@
 // AquaWorld — phone frame-time benchmark (phase 9C).
 // iPhone 13 profile + CDP CPU throttling ×4. Sets up each heavy scene, then records requestAnimationFrame
 // intervals and main-thread time (CDP Performance metrics) for a few seconds.
-// Usage: node tools/perf_phone.js [--quality 高|中|低] [--secs 5] [--profile scene] [--only scene,scene]
+// Usage: node tools/perf_phone.js [--quality 高|中|低] [--secs 5] [--profile scene] [--only scene,scene] [--root dir]
 'use strict';
 const path = require('path');
 const fs = require('fs');
 const { chromium, devices } = require('playwright');
-const ROOT = path.resolve(__dirname, '..');
 const argv = process.argv.slice(2);
 const arg = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i + 1] : d; };
+// --root <dir>: benchmark another checkout (e.g. a worktree of the v2.0 commit) with this script's scenes
+const ROOT = path.resolve(arg('root', path.resolve(__dirname, '..')));
 const SECS = Number(arg('secs', 5));
 const QUALITY = arg('quality', null);
 const PROFILE = arg('profile', null);
@@ -73,6 +74,29 @@ const SCENES = {
       window.__keepDive = setInterval(() => { d.o2 = d.o2Max; d.cat.x += Math.sin(performance.now() / 900) * 2; }, 100);
     });
   },
+  async trolling(page) { // V3-E: 远洋渔场, a run under way with three lures out
+    const ok = await page.evaluate(() => {
+      if (typeof Trolling === 'undefined') return false;
+      const gs = Game.state; gs.unlockedZones = FISHING_ZONES.map(z => z.id); gs.currentZone = 'offshore'; gs.stamina = 100; gs.coins = 999;
+      gs.clock.minute = 1000; Clock.hold('bench');
+      Game.switchScene('fishing');
+      return true;
+    });
+    if (!ok) throw new Error('no trolling in this build');
+    await page.waitForTimeout(400);
+    await page.evaluate(() => {
+      const T = Game.fishing._troll; T.startRun(); Clock.hold('bench');
+      window.__keepTroll = setInterval(() => { T.fuel = 1; }, 200); // keep cruising for the whole measurement
+    });
+  },
+  async codex(page) { // the species page: the big swimming hero fish + ruler (v2: the old detail panel)
+    await page.evaluate(() => {
+      const gs = Game.state; Clock.hold('bench');
+      for (const id of [1, 2, 4, 8, 11]) gs.collection[id] = gs.collection[id] || 3;
+      Game.switchScene('home');
+      UIManager.openPanel('codex'); UIManager._codexDetail(8);
+    });
+  },
   async city(page) {
     await page.evaluate(() => {
       const gs = Game.state; gs.clock.minute = 1320; gs.clock.wx = { today: 'rainy', changeAt: null, changeTo: null, tomorrow: 'rainy' }; Clock.hold('bench');
@@ -99,13 +123,13 @@ async function measure(name, setup) {
   await page.evaluate(() => { Game.newGame(1); Story.skip(); UIManager.p5CloseModal(true); Game.notify = () => {}; });
   await page.waitForTimeout(600);
   if (arg('dpr', null)) await page.evaluate(d => { Viewport.MAX_DPR = Number(d); }, arg('dpr', null));
-  await setup(page);
+  try { await setup(page); } catch (e) { await browser.close(); throw e; } // e.g. a scene this build doesn't have
   await page.evaluate(() => UIManager.p5CloseModal?.(true));
   if (arg('patch', null)) await page.evaluate(arg('patch', null)); // experiments: switch parts of a scene off
   const cdp = await ctx.newCDPSession(page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(arg('throttle', 4)) });
   await cdp.send('Performance.enable');
-  await page.waitForTimeout(1500); // warm caches under throttling
+  await page.waitForTimeout(Number(arg('warm', 1500))); // warm caches under throttling (--warm ms)
   if (PROFILE === name) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 200 }); await cdp.send('Profiler.start'); }
   const m0 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(m => [m.name, m.value]));
   const frames = await page.evaluate(secs => new Promise(res => {

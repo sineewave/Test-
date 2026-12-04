@@ -195,6 +195,13 @@ const Game = {
     this.last=performance.now();
     const frame=()=>{
       this.raf=requestAnimationFrame(frame);
+      // V3-I perf: the codex book (its own animated hero canvas) covers the scene behind a blurred glass panel;
+      // the scene under it repainted every frame was ~2/3 of the cost on phones (中: 12 → 39 fps without it).
+      // 中/低 keep the last frame; 高 repaints it every other frame (blurred, so it still looks alive).
+      if(UIManager.active==='codex'&&document.getElementById('panel-codex')?.classList.contains('panel-open')){
+        this._coverN=(this._coverN||0)+1;
+        if((typeof Quality!=='undefined'&&Quality.level!=='高')||this._coverN%2) return;
+      }
       const now=performance.now(), dt=Math.min((now-this.last)/1000,0.05); this.last=now;
       if(this.scene==='tank'||this.scene==='fishing'||this.scene==='breed'||this.scene==='home'||this.scene==='dive'){
         Viewport.fit(this.canvas); // cheap when unchanged; also re-applies the DPR transform
@@ -215,6 +222,7 @@ const Game = {
     // (phase 5: 小憩 resets per boat trip in Game.goToZone; a trip ends when you leave the water)
     if(s!=='fishing'&&s!=='dive') this._onTrip=false;
     this.scene=s; this.tank.active=s==='tank'; this.fishing.active=s==='fishing';
+    if(s!=='fishing') document.body.classList.remove('fish-reveal'); // V3-I: the catch-card layout class never outlives the scene
     if(this.home) this.home.active=s==='home';
     if(this.breeding) this.breeding.active=s==='breed';
     if(this.dive) this.dive.active=s==='dive'; // phase 8: created on first use by js/scenes/dive.js
