@@ -2892,3 +2892,37 @@ html[data-quality="mid"] *, html[data-quality="low"] * { -webkit-backdrop-filter
   #env-strip { min-width: 0; flex-shrink: 1; }
 }
 /* ===== END PHASE 9C ===== */
+
+/* ===== V3-D ===== */
+/* 小雪在水下: 互动 (摸摸 / 骑上 / 松手) and 喂鱼 buttons, the outfit picker */
+.dv-btn-act, .dv-btn-feed { width: 66px; height: 66px; font-size: 12px; }
+.dv-btn-act { background: radial-gradient(circle at 35% 30%, rgba(255,170,200,.62), rgba(60,22,44,.86) 72%); border-color: rgba(255,200,220,.6); }
+.dv-btn-act[data-kind="ride"] { background: radial-gradient(circle at 35% 30%, rgba(120,220,190,.6), rgba(14,44,40,.88) 72%); border-color: rgba(168,240,220,.6); }
+.dv-btn-act[data-kind="letgo"] { background: radial-gradient(circle at 35% 30%, rgba(255,227,163,.55), rgba(40,34,18,.88) 72%); border-color: rgba(255,227,163,.6); }
+.dv-btn-act.hidden { display: none; }
+.dv-btn-feed { background: radial-gradient(circle at 35% 30%, rgba(233,180,106,.55), rgba(44,30,14,.86) 72%); border-color: rgba(255,214,160,.5); }
+.dv-btn-feed.empty { opacity: .5; }
+.dv-cnt { position: absolute; bottom: -4px; right: -4px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: var(--r-pill); font: 800 12px/22px var(--font);
+  font-variant-numeric: tabular-nums; background: var(--apricot-300); color: var(--ink-900); box-shadow: 0 2px 6px rgba(0,8,16,.4); }
+.dvl { max-width: 560px; }
+.dvl-title { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: var(--fs-20, 20px); }
+.dvl-sub { margin: 0 0 12px; color: var(--text-300); font-size: 13px; }
+.dvl-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.dvl-card { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 6px 10px; border-radius: var(--r-card, 14px); cursor: pointer;
+  background: rgba(95,179,196,.1); border: 2px solid var(--glass-border); color: var(--text-100); font-family: var(--font); text-align: center;
+  transition: transform 140ms var(--ease), border-color 140ms var(--ease); }
+.dvl-card canvas { width: 120px; height: 75px; border-radius: 10px; background: linear-gradient(#2f7f9a, #12344f); }
+.dvl-card b { font-size: 14px; }
+.dvl-card small { font-size: 12px; color: var(--text-300); line-height: 1.35; display: inline-flex; align-items: center; gap: 3px; flex-wrap: wrap; justify-content: center; }
+.dvl-card.on { border-color: var(--sun-200); box-shadow: 0 0 0 3px rgba(255,227,163,.22); }
+.dvl-card.locked { opacity: .72; cursor: default; }
+.dvl-card:active { transform: scale(.97); }
+@media (max-width: 640px) {
+  /* phone: keep 网 / 拍照 where thumbs expect them; 互动 / 喂鱼 get their own column to the left */
+  .dive-hud .dv-actions { display: grid; grid-template-columns: auto auto; grid-template-areas: "act net" "feed cam"; align-items: end; justify-items: center; gap: 12px 10px; }
+  .dv-actions .dv-btn-act { grid-area: act; } .dv-actions .dv-btn-feed { grid-area: feed; } .dv-actions .dv-btn-cam { grid-area: cam; } .dv-actions .dv-btn-net { grid-area: net; }
+  .dv-btn-act, .dv-btn-feed { width: 60px; height: 60px; }
+  .dvl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .dvl-card canvas { width: 112px; height: 70px; }
+}
+/* ===== END V3-D ===== */
