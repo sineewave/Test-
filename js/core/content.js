@@ -11,6 +11,8 @@ const FISHING_ZONES = [
   { id:'tropical', name:'热带海域', sub:'珊瑚礁中的七彩宝藏',     icon:'🐠', unlockScore:1200, locked:false, spawnFactor:1.3,  bgTop:'#051520', bgMid:'#0a5040', fishPool:[2,6,4,18,8,24,22,39,40,41,42,43,44,45,46,51,54] },
   { id:'polar',    name:'极地冰川', sub:'冰封之下的冷水精灵',     icon:'🧊', unlockScore:1800, locked:false, spawnFactor:1.6,  bgTop:'#051525', bgMid:'#1a4060', fishPool:[25,26,29,9,19,35,50,53] },
   { id:'deep',     name:'深海',     sub:'黑暗深渊，顶级猎场',     icon:'🔦', unlockScore:2500, locked:false, spawnFactor:2.0,  bgTop:'#010206', bgMid:'#020818', fishPool:[10,23,27,30,22,55,57,58,59] },
+  // V3-E: 远洋渔场 — trolling only (js/trolling.js). Also opens once 开放海洋 is unlocked and 小鲸号 is repaired.
+  { id:'offshore', name:'远洋渔场', sub:'开船拖钓，追逐远洋巨物', icon:'🚤', unlockScore:1000, locked:false, spawnFactor:1.5,  bgTop:'#04142c', bgMid:'#0b4a86', fishPool:[56,50,29,51,21,52,11,54,30,55,53] },
 ];
 
 /* Zone positions on the water map (% of 700×420 container) — non-overlapping */
@@ -22,6 +24,7 @@ const ZONE_MAP_POS = {
   mangrove: {x:2,  y:60, w:16, h:26},
   tropical: {x:38, y:4,  w:18, h:18},
   deep:     {x:30, y:34, w:14, h:16},
+  offshore: {x:68, y:70, w:22, h:20}, // V3-E
 };
 
 /* ============================================
@@ -516,10 +519,10 @@ const SHOP_TIERS = { // slot → ids from low to high tier (same order as fishin
 const ZONE_CHART = {
   land: { w: 1000, h: 620, port: { x: 120, y: 500 },
     pos: { river: { x: 255, y: 250 }, coastal: { x: 400, y: 485 }, mangrove: { x: 470, y: 170 }, ocean: { x: 640, y: 385 },
-      tropical: { x: 800, y: 520 }, polar: { x: 830, y: 135 }, deep: { x: 905, y: 330 } } },
+      tropical: { x: 800, y: 520 }, polar: { x: 830, y: 135 }, deep: { x: 905, y: 330 }, offshore: { x: 655, y: 200 } } },
   port: { w: 600, h: 900, port: { x: 95, y: 820 },
     pos: { river: { x: 140, y: 600 }, coastal: { x: 400, y: 730 }, mangrove: { x: 160, y: 385 }, ocean: { x: 430, y: 500 },
-      tropical: { x: 450, y: 290 }, polar: { x: 150, y: 165 }, deep: { x: 440, y: 105 } } },
+      tropical: { x: 450, y: 290 }, polar: { x: 150, y: 165 }, deep: { x: 440, y: 105 }, offshore: { x: 300, y: 250 } } },
 };
 
 /* ============================================

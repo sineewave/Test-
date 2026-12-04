@@ -3213,3 +3213,53 @@ html[data-quality="mid"] *, html[data-quality="low"] * { -webkit-backdrop-filter
   .dvl-card canvas { width: 112px; height: 70px; }
 }
 /* ===== END V3-D ===== */
+/* ===== V3-E TROLLING (js/trolling.js): #troll-hud over the fishing canvas at 远洋渔场 — start card, fuel, speed, rod buttons ===== */
+.troll-hud { position: absolute; inset: 0; z-index: 6; pointer-events: none; font-family: var(--font); color: var(--text-100); }
+.troll-hud button { pointer-events: auto; -webkit-tap-highlight-color: transparent; touch-action: none; user-select: none; font-family: var(--font); cursor: pointer; }
+.troll-hud kbd { position: absolute; top: -6px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 6px; font: 700 10px/18px var(--font);
+  background: var(--ink-800); color: var(--text-300); border: 1px solid var(--glass-border); }
+.tr-start { position: absolute; left: 50%; bottom: calc(var(--sp-4) + 56px); transform: translateX(-50%); pointer-events: auto; width: min(380px, calc(100% - 24px));
+  display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 18px 12px; border-radius: var(--r-card); text-align: center;
+  background: var(--glass); border: 1px solid var(--glass-border); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--shadow); }
+.tr-start-t { display: inline-flex; align-items: center; gap: 6px; font-size: 17px; font-weight: 800; letter-spacing: .06em; color: var(--sun-200); }
+.tr-start-sub { font-size: 13px; color: var(--text-300); }
+.tr-start-sub b { color: var(--sun-200); }
+.tr-go { position: relative; min-height: 44px; padding: 0 22px; display: inline-flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 800; }
+.tr-last { font-size: 12px; color: var(--text-muted); max-width: 100%; }
+.tr-ctrl { position: absolute; left: calc(var(--sp-3) + env(safe-area-inset-left, 0px)); bottom: var(--sp-3); pointer-events: auto; display: flex; align-items: center; gap: 10px;
+  padding: 5px 6px 5px 12px; border-radius: var(--r-pill); background: var(--glass); border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--shadow); }
+.tr-fuel { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--text-300); white-space: nowrap; }
+.tr-fuel-track { width: 92px; height: 8px; border-radius: var(--r-pill); background: var(--surface-2); overflow: hidden; }
+.tr-fuel-fill { height: 100%; width: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--apricot-300), var(--sun-200)); transition: width .3s linear; }
+.tr-fuel.low .tr-fuel-fill { background: var(--coral-400); animation: trBlink .8s ease-in-out infinite; }
+.tr-speed { display: flex; gap: 3px; padding: 2px; border-radius: var(--r-pill); background: var(--surface-1); }
+.tr-sp { min-width: 44px; height: 36px; padding: 0 10px; border-radius: var(--r-pill); border: 1px solid transparent; background: transparent; color: var(--text-300); font-size: 14px; font-weight: 800; }
+.tr-sp.on { background: var(--water-300); color: var(--ink-900); box-shadow: 0 2px 8px rgba(0,8,16,.3); }
+.tr-rods { position: absolute; left: 50%; bottom: var(--sp-3); transform: translateX(-50%); display: flex; gap: 12px; pointer-events: none; }
+.tr-rod { position: relative; width: 76px; height: 60px; border-radius: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  color: var(--text-100); background: radial-gradient(circle at 35% 25%, rgba(95,179,196,.45), rgba(10,28,44,.88) 72%); border: 2px solid rgba(168,224,227,.35);
+  box-shadow: 0 8px 20px rgba(0,8,16,.4); transition: transform 140ms var(--ease), opacity 200ms; }
+.tr-rod i { position: absolute; left: 8px; top: 8px; width: 8px; height: 8px; border-radius: 50%; }
+.tr-rod b { font-size: 20px; line-height: 1; font-weight: 800; }
+.tr-rod span { font-size: 11px; font-weight: 700; color: var(--text-300); }
+.tr-rod.off { opacity: .55; }
+.tr-rod.busy { border-color: rgba(255,227,163,.6); }
+.tr-rod.strike { background: radial-gradient(circle at 35% 25%, #ffd2a0, var(--coral-400) 70%); border-color: var(--sun-200); color: var(--ink-900);
+  box-shadow: 0 0 0 4px rgba(255,138,107,.35), 0 8px 20px rgba(0,8,16,.4); animation: trShake .18s linear infinite; }
+.tr-rod.strike span { color: var(--ink-800); }
+.tr-rod:active { transform: scale(.94); }
+@keyframes trShake { 0%, 100% { transform: translateX(0) rotate(0); } 25% { transform: translateX(-2px) rotate(-2deg); } 75% { transform: translateX(2px) rotate(2deg); } }
+@keyframes trBlink { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+@media (pointer: coarse) { .troll-hud kbd { display: none; } }
+@media (prefers-reduced-motion: reduce) { .tr-rod.strike, .tr-fuel.low .tr-fuel-fill { animation: none; } }
+@media (max-width: 640px) {
+  .tr-ctrl { left: var(--sp-2); flex-direction: column; align-items: stretch; gap: 4px; padding: 6px 6px 4px; border-radius: 16px; }
+  .tr-fuel { gap: 5px; padding: 0 4px; }
+  .tr-fuel-track { flex: 1; width: auto; }
+  .tr-sp { min-width: 40px; height: 34px; padding: 0 8px; }
+  .tr-rods { bottom: calc(var(--sp-3) + 74px); gap: 10px; }
+  .tr-rod { width: 70px; height: 56px; }
+  .tr-start { bottom: calc(var(--sp-3) + 60px); padding: 12px 14px 10px; }
+}
+/* ===== END V3-E TROLLING ===== */
