@@ -249,6 +249,9 @@ class FishingEnv {
     x.beginPath(); x.moveTo(0, floorY);
     for (let px = 0; px <= W + 20; px += 20) x.lineTo(px, floorY - 30 - (H - waterY) * 0.18 * (0.5 + 0.5 * Math.sin(px * 0.006 + 1.3) * Math.sin(px * 0.013)));
     x.lineTo(W, floorY); x.closePath(); x.fill();
+    // V3-C: biome far silhouettes shared with the dive scene (js/render/underwater.js, js/render/biomes.js)
+    const B = biomeOf(z);
+    Underwater.farStrip(x, B, W, waterY, floorY - 10, farCol(0.5, 0.6), _envCss(_envMix(this.wTop, '#e6f6ff', 0.45), 0.7), _envRng(FISH_ZONE_ENV[z].seed + 17));
     if (z === 'ocean' || z === 'coastal') { // kelp forest silhouettes far back
       x.strokeStyle = farCol(0.4, 0.55); x.lineCap = 'round';
       for (let i = 0; i < 14; i++) {
@@ -295,6 +298,8 @@ class FishingEnv {
       x.fillStyle = _envCss(_envMix(this.floorA, i % 2 ? '#ffffff' : '#000000', 0.18), 0.6);
       x.beginPath(); x.arc(rnd() * W, floorY + 8 + rnd() * (H - floorY - 8), 1 + rnd() * 2.2, 0, Math.PI * 2); x.fill();
     }
+    // V3-C: seabed details per biome (pebbles, leaves, ripples, shells, starfish, urchins, mud)
+    this._paintBed(x, W, H, floorY, B);
     if (z === 'polar') { x.fillStyle = 'rgba(240,250,255,0.45)'; for (let px = 0; px < W; px += 40) { x.beginPath(); x.ellipse(px + rnd() * 30, floorY + 2, 18 + rnd() * 16, 4, 0, Math.PI, 0); x.fill(); } }
     if (z === 'tropical' || z === 'coastal') { // coral heads (muted so the fish stay the stars)
       const cols = z === 'tropical' ? ['#ff8a6b', '#ffb86b', '#d78bff', '#ff9ab0'] : ['#ff8a6b', '#e8a080'];
@@ -315,6 +320,29 @@ class FishingEnv {
     const vg = x.createLinearGradient(0, 0, W, 0);
     vg.addColorStop(0, _envCss(this.wDeep, 0.35)); vg.addColorStop(0.18, _envCss(this.wDeep, 0)); vg.addColorStop(0.82, _envCss(this.wDeep, 0)); vg.addColorStop(1, _envCss(this.wDeep, 0.35));
     x.fillStyle = vg; x.fillRect(0, waterY, W, H - waterY);
+  }
+
+  _paintBed(x, W, H, floorY, B) {
+    const rnd = _envRng(FISH_ZONE_ENV[this.zone].seed + 23), bed = B.bed, lk = 0.45 + 0.55 * this.light;
+    const fy = px => floorY + Math.sin(px * 0.017 + 0.7) * 6 + Math.sin(px * 0.051) * 3;
+    const tone = c => _envCss(_envMix(_envMul(c, lk), this.wDeep, 0.2));
+    if (bed.ripples) {
+      const pl = new Path2D(), pd = new Path2D();
+      for (let i = 0; i < W / 22 * bed.ripples; i++) { const rx = rnd() * W, ry = fy(rx) + 8 + rnd() * Math.max(6, H - floorY - 16); pd.moveTo(rx - 10, ry + 1.5); pd.quadraticCurveTo(rx, ry - 3, rx + 10, ry + 1.5); pl.moveTo(rx - 9, ry - 0.5); pl.quadraticCurveTo(rx, ry - 5, rx + 9, ry - 0.5); }
+      x.lineWidth = 1.4; x.strokeStyle = _envCss(_envMul(this.floorB, 0.75), 0.5); x.stroke(pd); x.strokeStyle = _envCss(_envMix(this.floorA, '#ffffff', 0.3), 0.45); x.stroke(pl);
+    }
+    for (let i = 0; i < W / 40 * (bed.pebbles || 0); i++) {
+      const px = rnd() * W, py = fy(px) + 2 + rnd() * 5, r = 2.5 + rnd() * 4, c = _envMix(_envMul(['#9a9488', '#b8a07a', '#6f7a80', '#d8ccb0', '#8a6a50'][Math.floor(rnd() * 5)], lk), this.wDeep, 0.15);
+      x.fillStyle = _envCss(_envMul(c, 0.5), 0.5); x.beginPath(); x.ellipse(px + 1, py + r * 0.45, r * 1.25, r * 0.45, 0, 0, Math.PI * 2); x.fill();
+      x.fillStyle = _envCss(c); x.beginPath(); x.ellipse(px, py, r * 1.2, r * 0.75, 0, 0, Math.PI * 2); x.fill();
+      x.fillStyle = _envCss(_envMix(c, '#ffffff', 0.35), 0.7); x.beginPath(); x.ellipse(px - r * 0.3, py - r * 0.35, r * 0.6, r * 0.25, 0, 0, Math.PI * 2); x.fill();
+    }
+    for (let i = 0; i < W / 45 * (bed.leaves || 0); i++) { const px = rnd() * W; Underwater.leaf(x, px, fy(px) + 3 + rnd() * 6, (rnd() - 0.5) * 0.6, 0.8 + rnd() * 0.4, tone(['#b8742a', '#8a4a20', '#c8a040', '#6a5a20'][Math.floor(rnd() * 4)])); }
+    if (bed.mud) { x.fillStyle = _envCss(_envMul('#1e160c', lk), 0.3); for (let i = 0; i < W / 50; i++) { const px = rnd() * W; x.beginPath(); x.ellipse(px, fy(px) + 10 + rnd() * 20, 10 + rnd() * 16, 3, 0, 0, Math.PI * 2); x.fill(); } }
+    const cr = B.critters || {};
+    for (let i = 0; i < Math.min(6, (cr.star || 0)); i++) { const px = rnd() * W; Underwater.star(x, { x: px, y: fy(px) + 4, rot: rnd() * 6, s: 0.7 + rnd() * 0.4 }, tone(['#ff8a6b', '#ffb86b', '#e86a8a', '#d78bff'][i % 4])); }
+    for (let i = 0; i < Math.min(5, (cr.urchin || 0)); i++) { const px = rnd() * W; Underwater.urchin(x, { x: px, y: fy(px) + 4, s: 0.8 + rnd() * 0.3 }, lk); }
+    if (bed.shells) for (let i = 0; i < W / 160; i++) { const px = rnd() * W; Underwater.shell(x, { x: px, y: fy(px) + 5, rot: rnd() * 6, s: 0.7 + rnd() * 0.3 }, lk); }
   }
 
   _buildDynamic() {
@@ -341,13 +369,20 @@ class FishingEnv {
     const nm = Quality.n(z === 'deep' ? 46 : 26);
     for (let i = 0; i < nm; i++) this.motes.push({ x: rnd() * W, y: waterY + 10 + rnd() * (floorY - waterY), r: 0.6 + rnd() * 1.6, sp: 4 + rnd() * 8, ph: rnd() * 6.28 });
     this._glow = this._makeGlow(FISH_ZONE_ENV[z].mote);
-    // distant fish schools (tiny silhouettes)
+    // V3-C: a small school (boids, shared with the dive scene) wheeling in the background, a crab on the
+    // floor, and one big silhouette (whale / manta / turtle / seal) drifting far away
+    const B = biomeOf(z), bo = B.boids, sz = Math.max(0.65, Math.min(1, W / 900));
     this.schools = [];
-    for (let i = 0; i < 2; i++) {
-      const s = { y: waterY + (floorY - waterY) * (0.35 + rnd() * 0.4), x: rnd() * W, v: (rnd() < 0.5 ? -1 : 1) * (8 + rnd() * 10), n: 7 + Math.floor(rnd() * 6), off: [] };
-      for (let k = 0; k < s.n; k++) s.off.push([(rnd() - 0.5) * 60, (rnd() - 0.5) * 24, rnd() * 6.28]);
-      this.schools.push(s);
-    }
+    this.boids = new UWBoids({ schools: 1, n: Underwater.n(bo.n * 0.7, 8), cols: [[_envMix(bo.col[0], this.wMid, 0.35), _envMix(bo.col[1], this.wMid, 0.35)]], size: bo.size * sz,
+      x0: 30, x1: W - 30, top: () => waterY + (floorY - waterY) * 0.25, bottom: () => floorY - (floorY - waterY) * 0.18, rnd, range: W * 0.45, speed: 30 });
+    const crabCol = { river: '#8a5a3a', coastal: '#e0884a', mangrove: '#d8442a', tropical: '#ff6a4a', ocean: '#b8663a', polar: '#c87060', deep: '#e8e0d8' }[z];
+    this.crabs = (B.critters.crab ? [0, 1] : []).map(() => ({ x: rnd() * W, dir: rnd() < 0.5 ? -1 : 1, sp: 10 + rnd() * 10, t: rnd() * 3, walk: true, legs: 0, s: 0.75 * sz + 0.2, col: crabCol, big: z === 'mangrove' }));
+    const cr = B.critters, bigK = cr.whale ? 'whale' : cr.manta ? 'manta' : cr.turtle ? 'turtle' : cr.seal ? 'seal' : cr.ray ? 'manta' : null;
+    this.farBig = bigK ? { k: bigK, x: rnd() * W, y: waterY + (floorY - waterY) * (0.35 + rnd() * 0.25), dir: rnd() < 0.5 ? -1 : 1, s: (bigK === 'whale' ? 0.32 : 0.45) * sz, ph: 0 } : null;
+    this._caus = []; this._causY0 = this.L.floorY - 14;
+    this._causCol = B.caustic ? B.causticCol : null; this._causA = 0.26 * B.caustic * this.light;
+    if (this._causCol && this._causA > 0.03) for (let i = 0; i < Underwater.CAUSTIC_FRAMES; i++) this._causStrip(i); // bake now, not mid-cast
+    this._rayTint = null;
     // clouds
     const wk = FISH_SKY_WEATHER[this.weather] || FISH_SKY_WEATHER.sunny;
     this._cloudSprites = [0, 1, 2].map(i => this._makeCloud(i, rnd));
@@ -363,6 +398,20 @@ class FishingEnv {
     this.floes = z === 'polar' ? [{ x: W * 0.62, w: 70 }, { x: W * 0.9, w: 110 }] : [];
   }
 
+  /** Caustic band along the floor for loop frame i, baked at device resolution (alpha included). */
+  _causStrip(i) {
+    const st = this._caus || (this._caus = []);
+    if (st[i]) return st[i];
+    const { W, floorY } = this.L, d = this.dpr, y0 = floorY - 14, h = 66;
+    this._causY0 = y0;
+    const c = document.createElement('canvas'); c.width = Math.ceil(W * d); c.height = Math.ceil(h * d);
+    const x = c.getContext('2d'); x.setTransform(d, 0, 0, d, 0, -y0 * d);
+    const fy = px => floorY + Math.sin(px * 0.017 + 0.7) * 6 + Math.sin(px * 0.051) * 3;
+    const band = (a, b) => { const p = new Path2D(); p.moveTo(0, fy(0) + a); for (let px = 16; px <= W + 16; px += 16) p.lineTo(px, fy(px) + a); for (let px = W + 16; px >= 0; px -= 16) p.lineTo(px, fy(px) + b); p.closePath(); return p; };
+    const pat = x.createPattern(Underwater.causticFrame(this._causCol, i), 'repeat'); pat.setTransform(new DOMMatrix([1.1, 0, 0, 0.7, 0, 0]));
+    x.fillStyle = pat; x.globalAlpha = this._causA; x.fill(band(-2, 18)); x.globalAlpha = this._causA * 0.4; x.fill(band(18, 44));
+    return (st[i] = c);
+  }
   _makeGlow(col) {
     const [c, x] = this._canvas(32, 32), g = x.createRadialGradient(16, 16, 0, 16, 16, 16);
     g.addColorStop(0, _envCss(col, 0.9)); g.addColorStop(0.3, _envCss(col, 0.35)); g.addColorStop(1, _envCss(col, 0));
@@ -413,26 +462,45 @@ class FishingEnv {
       }
       ctx.restore();
     }
-    // distant schools
-    ctx.save(); ctx.fillStyle = _envCss(_envMix(this.wMid, this.wDeep, 0.45), 0.7);
-    for (const s of this.schools) {
-      s.x += s.v * dt; if (s.x > W + 80) s.x = -80; if (s.x < -80) s.x = W + 80;
-      const d = s.v > 0 ? 1 : -1;
-      for (const [ox, oy, ph] of s.off) {
-        const fx = s.x + ox, fy = s.y + oy + Math.sin(t * 0.8 + ph) * 3;
-        ctx.beginPath(); ctx.ellipse(fx, fy, 6, 2.4, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.moveTo(fx - d * 5, fy); ctx.lineTo(fx - d * 9, fy - 2.5); ctx.lineTo(fx - d * 9, fy + 2.5); ctx.fill();
-      }
+    // V3-C: caustics dancing on the seabed — each loop frame is baked once into a device-pixel strip
+    // (pattern fills are slow on phones), then two strips are cross-faded with plain 1:1 blits.
+    if (this._causCol && this._causA > 0.03) {
+      const NF = Underwater.CAUSTIC_FRAMES, f = (t * 4) % NF, i0 = Math.floor(f), i1 = (i0 + 1) % NF, u = f - i0;
+      const low = Underwater._lvl() === '低', m = ctx.getTransform(), y0 = this._causY0;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      const exact = Math.abs(m.a - this.dpr) < 1e-3 && Math.abs(m.d - this.dpr) < 1e-3; // no fight zoom: 1:1 device blit
+      if (exact) ctx.setTransform(1, 0, 0, 1, Math.round(m.e), Math.round(m.f + y0 * m.d));
+      const blit = (c, a) => { ctx.globalAlpha = a; if (exact) ctx.drawImage(c, 0, 0); else ctx.drawImage(c, 0, y0, c.width / this.dpr, c.height / this.dpr); };
+      if (low) blit(this._causStrip(u < 0.5 ? i0 : i1), 1);
+      else { blit(this._causStrip(i0), 1 - u); blit(this._causStrip(i1), u); }
+      ctx.restore();
     }
-    ctx.restore();
+    // V3-C: far silhouette, background school
+    const fb = this.farBig;
+    if (fb) {
+      fb.x += fb.dir * 7 * dt; fb.ph += dt; if (fb.x > W + 260) fb.x = -260; if (fb.x < -260) fb.x = W + 260;
+      Underwater[fb.k](ctx, fb.x, fb.y + Math.sin(fb.ph * 0.3) * 6, fb.s, fb.dir, Math.sin(fb.ph * 0.8), _envCss(_envMix(this.wMid, this.wDeep, 0.6), 0.45));
+    }
+    this.boids.update(dt, t, [], null);
+    this.boids.draw(ctx, -100, W + 100, 1);
     // plants
     this._drawPlants(ctx, t);
-    // sky, clipped to above the wave line
+    for (const c of this.crabs) { // a crab or two pottering about on the floor
+      c.t -= dt; if (c.t <= 0) { c.walk = !c.walk; c.t = c.walk ? 1.5 + Math.random() * 3 : 1.5 + Math.random() * 4; if (Math.random() < 0.4) c.dir = -c.dir; }
+      if (c.walk) { c.x += c.dir * c.sp * dt; c.legs += dt * c.sp * 0.6; if (c.x < 20 || c.x > W - 20) c.dir = -c.dir; }
+      Underwater.crab(ctx, c.x, floorY + Math.sin(c.x * 0.017 + 0.7) * 6 + Math.sin(c.x * 0.051) * 3 + 3, c.s, c.dir, c.walk ? c.legs : 0, _envMul(c.col, 0.45 + 0.55 * this.light), c.big);
+    }
+    // sky above the wave line. V3-C: only the thin band the waves move through is clipped (a full-height
+    // clip mask is expensive); everything above it is a plain 1:1 blit.
+    const cutPx = Math.max(1, Math.floor((waterY - 8) * d)), cut = cutPx / d;
+    ctx.drawImage(this.sky, 0, 0, this.sky.width, cutPx, 0, 0, this.sky.width / d, cut);
     ctx.save();
-    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(W, 0);
+    ctx.beginPath(); ctx.moveTo(0, cut); ctx.lineTo(W, cut);
     for (let px = W; px >= -8; px -= 8) ctx.lineTo(px, this.waveY(px, t));
     ctx.closePath(); ctx.clip();
-    ctx.drawImage(this.sky, 0, 0, this.sky.width / d, this.sky.height / d);
+    ctx.drawImage(this.sky, 0, cutPx, this.sky.width, this.sky.height - cutPx, 0, cut, this.sky.width / d, this.sky.height / d - cut);
+    ctx.restore();
+    ctx.save();
     for (const c of this.clouds) {
       c.x += c.v * dt; if (c.x > W + 150) c.x = -200 - Math.random() * 100;
       ctx.globalAlpha = c.a; const s = c.s * Math.max(0.7, Math.min(1.3, W / 900));
