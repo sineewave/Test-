@@ -313,8 +313,9 @@ class BreedingScene {
       Object.defineProperty(ea, 'x', { get: () => this._env().eggSpot(ea.slot).x, enumerable: true });
       Object.defineProperty(ea, 'y', { get: () => this._env().eggSpot(ea.slot).y, enumerable: true });
       // freshly laid while we watch: drift down from the pair to the leaf (after the laying shimmer)
-      if(this._layFx && Date.now() - (egg.laidAt||0) < 4000) {
-        ea.drop = { x: this._layFx.x + (Math.random()-0.5)*18, y: this._layFx.y + (Math.random()-0.5)*10, t0: (egg.laidAt||Date.now()) + 650, sway: Math.random()*6.28 };
+      // (laidAt is game-clock ms; layReal is the real ms of laying, for this animation only)
+      if(this._layFx && Date.now() - (egg.layReal||0) < 4000) {
+        ea.drop = { x: this._layFx.x + (Math.random()-0.5)*18, y: this._layFx.y + (Math.random()-0.5)*10, t0: (egg.layReal||Date.now()) + 650, sway: Math.random()*6.28 };
       }
       this._eggAnims.set(egg, ea);
     }
@@ -329,10 +330,16 @@ class BreedingScene {
     } catch(e) { return { h: 40, s: 55, l: 74 }; }
   }
 
-  /** Seconds until the pair lays (Game.nextEggAt), Infinity when not paired. */
+  /** Courtship countdown (0–60, Infinity when not courting). Phase 7: Game.nextEggAt() is game-clock
+   *  ms of a 06:00 and eggs come while everyone sleeps, so the pair courts through the evening before:
+   *  from 18:00 (60) down to 02:00 (0) when the eggs are due the next morning. */
   _secsToLay() {
     const next = typeof Game !== 'undefined' && Game.state === this.gs && Game.nextEggAt ? Game.nextEggAt() : null;
-    return next ? (next - Date.now()) / 1000 : Infinity;
+    if(!next) return Infinity;
+    const now = Game._breedNow(), min = Clock.state().minute;
+    if(next <= now) return 0;
+    if(Game._breedDay(next) - Game._breedDay(now) > 1 || min < 1080) return Infinity;
+    return 60 * (1 - Math.min(1, (min - 1080) / (CLOCK_PASS_OUT - 1080)));
   }
 
   _fryAnimFor(fry) {
@@ -443,7 +450,7 @@ class BreedingScene {
 
     // Laying: a short shimmer where the pair meets, then the eggs drift down to the leaves.
     if(br.lastEggTime && br.lastEggTime !== this._seenEggTime) {
-      const fresh = this._seenEggTime != null && Date.now() - br.lastEggTime < 4000;
+      const fresh = this._seenEggTime != null && Date.now() - (br.lastLayReal||0) < 4000;
       this._seenEggTime = br.lastEggTime;
       if(fresh && this._fishA && this._fishB) {
         const x = (this._fishA.x + this._fishB.x)/2, y = (this._fishA.y + this._fishB.y)/2;
@@ -532,7 +539,7 @@ class BreedingScene {
   }
 
   _drawEggs(ctx, W, H, eggs) {
-    const now = Date.now();
+    const now = Game._breedNow ? Game._breedNow() : Date.now(); // game-clock ms (laidAt / hatchAt)
     eggs.forEach((egg, i) => {
       const ea = this._eggAnimFor(egg);
       ea.pulse += 0.04;
@@ -540,7 +547,7 @@ class BreedingScene {
       // drifting down from the pair after laying (sways like a seed, eases onto the leaf)
       let ex = ea.x, ey = ea.y, grow = 1;
       if(ea.drop) {
-        const k = (now - ea.drop.t0) / 2400;
+        const k = (Date.now() - ea.drop.t0) / 2400;
         if(k < 0) return; // still inside the fish
         if(k < 1) {
           const e = 1 - Math.pow(1 - k, 2.2);
@@ -578,12 +585,11 @@ class BreedingScene {
         ctx.beginPath(); ctx.moveTo(2,0); ctx.lineTo(-1,3); ctx.stroke();
       }
       ctx.restore();
-      // Hatch countdown text
-      const remMs = Math.max(0, egg.hatchAt - Date.now());
-      const remMin = Math.ceil(remMs/60000);
+      // Hatch label (game days): 明早 / 后天早上 …
+      const eta = Game.breedEta ? Game.breedEta(egg.hatchAt) : '';
       ctx.save(); ctx.globalAlpha=0.55;
       ctx.fillStyle='#7dd8ff'; ctx.font='8px sans-serif'; ctx.textAlign='center';
-      ctx.fillText(remMin>0?`${remMin}m`:'即将孵化', ex, ey+16);
+      ctx.fillText(eta==='即将'?'即将孵化':eta, ex, ey+16);
       ctx.restore();
     });
   }

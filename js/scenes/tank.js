@@ -109,8 +109,8 @@ class TankEnv {
   sandY(x, f) { const top = this.sandTopAt(x); return top + (this.H - top) * f; }
 
   ensure(W, H, dpr, sandH, inv) {
-    const deco = `${inv.deco_plant || 0}|${inv.deco_stone || 0}|${inv.deco_coral || 0}`;
-    const key = `${Math.round(W)}|${Math.round(H)}|${dpr}|${sandH}|${deco}`;
+    // (phase 7: shop decorations are positioned items drawn live by TankScene._p7DrawDecor)
+    const key = `${Math.round(W)}|${Math.round(H)}|${dpr}|${sandH}`;
     if (key === this.key) return;
     this.key = key;
     this.build(W, H, dpr, sandH, inv);
@@ -303,25 +303,8 @@ class TankEnv {
     m.moveTo(as.x + 13 * S, as.y - 3 * S); m.bezierCurveTo(as.x + 40 * S, as.y - 2 * S, as.x + 50 * S, as.y + 10 * S, as.x + 70 * S, as.y + 14 * S); m.stroke();
     as.y -= 8 * S;
 
-    // decorations bought in the shop (same counts as before; new look)
-    const DECO_PLANT_X = [0.36, 0.585, 0.455], DECO_STONE_X = [0.415, 0.63], DECO_CORAL_X = [0.505, 0.335];
-    for (let s = 0; s < (inv.deco_stone || 0); s++) {
-      const x = wx(DECO_STONE_X[s % 2] + (s >= 2 ? 0.04 : 0));
-      Env.rock(m, x, this.sandY(x, 0.6), 78 * S, 46 * S, rnd, { top: [138, 132, 120], bot: [70, 68, 66], light: P.rockLight, moss: [104, 160, 92] });
-      Env.rock(m, x + 36 * S, this.sandY(x + 36 * S, 0.75), 34 * S, 18 * S, rnd, rockPal);
-    }
-    for (let c = 0; c < (inv.deco_coral || 0); c++) this._coral(m, wx(DECO_CORAL_X[c % 2]), this.sandY(wx(DECO_CORAL_X[c % 2]), 0.5), S, rnd, c);
+    // decorations bought in the shop: phase 7 draws them as placed items (gs.tank.decor) — see drawDecor
     this.deco = [];
-    for (let p = 0; p < (inv.deco_plant || 0); p++) {
-      const cx = wx(DECO_PLANT_X[p % 3]), kind = p % 3;
-      if (kind === 0) {
-        for (let i = 0; i < 7; i++) {
-          const x = cx + (rnd() - 0.5) * 34 * S, b = blade(x, this.sandY(x, 0.55 + rnd() * 0.1), H * (0.1 + rnd() * 0.12), (5 + rnd() * 3) * S, { twist: 2 + rnd() * 2 });
-          b.fill = fillOf(b, 0, 0.8); this.deco.push({ blade: b });
-        }
-      } else if (kind === 1) this.deco.push({ stem: ludwigia(cx, 0.55, 4, 0.1, 0.17, 26 * S) });
-      else this.deco.push({ stem: round(cx, 0.55, 4, 0.08, 0.14, 30 * S) });
-    }
     // short tufts in front of the rocks
     this.front = [];
     for (const [u, f, n] of [[0.09, 0.82, 6], [0.215, 0.88, 5], [0.79, 0.86, 6], [0.905, 0.9, 5], [0.6, 0.9, 4]]) {
@@ -395,6 +378,7 @@ class TankEnv {
     for (const p of this.stems) Env.drawStemPlant(ctx, p, t, null);
     const d = this.dpr, my = Math.floor(this.midTop * d), mh = this.mid.c.height - my;
     ctx.drawImage(this.mid.c, 0, my, this.mid.c.width, mh, 0, my / d, this.mid.c.width / d, mh / d);
+    if (this.drawDecor) this.drawDecor(ctx, t);
     const glow = this.glowPts; glow.length = 0;
     for (const dc of this.deco) {
       if (dc.blade) Env.drawBlade(ctx, dc.blade, t); else Env.drawStemPlant(ctx, dc.stem, t, glow);
@@ -471,7 +455,9 @@ class TankScene {
       }))
     ];
     this.env = new TankEnv();
+    this.env.drawDecor = (ctx, t) => this._p7DrawDecor?.(ctx, t);
     this._bindTankClick();
+    this._p7Init?.();
     this._onResize=()=>this._clampToBounds();
     canvas.addEventListener('viewportresize', this._onResize);
     this._clampToBounds();
@@ -488,6 +474,7 @@ class TankScene {
     c.removeEventListener('click', this._onTap);
     c.removeEventListener('touchstart', this._onTap, {passive:false});
     c.removeEventListener('viewportresize', this._onResize);
+    this._p7Destroy?.();
     this.active=false; this._destroyed=true;
   }
 
@@ -578,6 +565,7 @@ class TankScene {
       // B3: the canvas is shared by every scene — only react while the tank is showing.
       if(this._destroyed||typeof Game==='undefined'||Game.scene!=='tank'||Game.tank!==this) return;
       if(e.touches) e.preventDefault();
+      if(this._p7TapUsed?.()) return; // phase 7: coin / invader / clean / decor took this press
       const pt=eventPoint(e), {x,y}=Viewport.toLogical(c, pt.clientX, pt.clientY);
       const f=this._pickFish(x,y);
       if(!f) return;
@@ -636,8 +624,6 @@ class TankScene {
       b.x+=Math.sin(this.t*b.drift*2.2+(b.ph||0))*(proc?0.22*Math.min(1,(H-b.y)/(H*0.3)):0.35);
     }
 
-    const now=Date.now(), today=new Date().toDateString();
-    if (this.gs.dailyDate!==today) { this.gs.dailyDate=today; this.gs.dailyIncome=0; }
     // (phase 5: no passive stamina regeneration — nap, energy bar or sleep at home)
     // B8: only touch the DOM when the displayed (rounded) value changes.
     const stamShown=Math.round(this.gs.stamina??100);
@@ -654,21 +640,11 @@ class TankScene {
 
     this._placeNewFish();
     const bnd=this._fishBounds();
-    let payout=0;
     for (const f of this.gs.tankFish) {
-      // 成长
-      f.age += dt;
-      // 被动收益 — summed; one toast per tick (B8)
-      if (now >= f.nextIncome && this.gs.dailyIncome < PASSIVE_DAILY_CAP) {
-        const rate=INCOME_RATES[f.def.rarity];
-        const _inv=this.gs.inventory;
-        const decoMult=1+(_inv.deco_plant||0)*0.08+(_inv.deco_stone||0)*0.12+(_inv.deco_coral||0)*0.18;
-        const earn=Math.min(Math.ceil(rate.amount*decoMult), PASSIVE_DAILY_CAP-this.gs.dailyIncome);
-        this.gs.coins += earn; this.gs.dailyIncome += earn; payout += earn;
-        f.nextIncome = now + rate.interval*1000;
-        this._coinParticles.push({x:f.x, y:f.y-30, label:`+${earn}🪙`, life:1.8, maxLife:1.8, vy:-28});
-      }
-      const cruise=f.def.speed*0.4;
+      // 成长 — phase 7: mood speeds it up, starving stops it (the old passive income is replaced by
+      // aquarium visitors, see js/aquarium.js)
+      f.age += dt * (typeof Aquarium!=='undefined' ? Aquarium.growthMult(f) : 1);
+      const cruise=f.def.speed*0.4*(this._p7SpeedMult ? this._p7SpeedMult(f) : 1);
       // 逃跑计时
       if(f.fleeTimer>0){ f.fleeTimer-=dt; if(f.fleeTimer<=0){f.fleeTimer=0; f.vx=(Math.random()>0.5?1:-1)*cruise; this._setFacing(f, f.vx>0?1:-1);} }
 
@@ -716,11 +692,7 @@ class TankScene {
       // fish created elsewhere at 700px-era coordinates, or after a shrink
       if (f.x<bnd.minX-20||f.x>bnd.maxX+20) f.x=Math.max(m, Math.min(W-m, f.x));
       if (!f.fleeTimer&&!target&&!f._chasing&&Math.random()<dt*0.25) { f.baseY+=(Math.random()-0.5)*28; f.baseY=Math.max(bnd.minY,Math.min(bnd.maxY,f.baseY)); }
-    }
-    if(payout>0){
-      AudioManager.sfxCoin();
-      Game.notify(`🐟 鱼缸收益 +${payout}🪙`, 'info');
-      UIManager.updateHUD();
+      this._p7Band?.(f, bnd, dt); // hungry fish sink toward the bottom of the swim band
     }
     // click bubble update
     this.clickBubbles=this.clickBubbles.filter(b=>b.life>0);
@@ -745,6 +717,7 @@ class TankScene {
           // eat it
           p.eaten=true;
           f.tameness=Math.min(100,(f.tameness||0)+18);
+          if(typeof Aquarium!=='undefined') Aquarium.ate(f);
           for(let i=0;i<4;i++) this.clickBubbles.push({
             x:p.x+(Math.random()-0.5)*14, y:p.y+(Math.random()-0.5)*8,
             r:1+Math.random()*2, vy:0.8+Math.random()*0.6,
@@ -754,6 +727,7 @@ class TankScene {
         }
       }
     }
+    this._p7Update?.(dt);
   }
 
   _spawnLevelUpBurst(x, y, level){
@@ -779,6 +753,7 @@ class TankScene {
     for(const f of this.gs.tankFish){ _drawGlowHalo(ctx, f, this.t); }
     const fs=this._fishScale();
     for (const f of this.gs.tankFish) {
+      if(this._p7DrawFish){ this._p7DrawFish(ctx,f,dt,fs); continue; } // phase 7: sad = desaturated, happy = flips
       if(fs===1){ drawFish(ctx,f,dt); continue; }
       ctx.save(); ctx.translate(f.x,f.y); ctx.scale(fs,fs); ctx.translate(-f.x,-f.y); drawFish(ctx,f,dt); ctx.restore();
     }
@@ -798,7 +773,9 @@ class TankScene {
       ctx.fillStyle='rgba(255,220,120,0.7)'; ctx.fill();
       ctx.restore();
     }
+    this._p7Water?.(ctx);
     if(proc) env.drawFront(ctx, this.t);
+    this._p7Glass?.(ctx);
     this._renderFx(ctx, W, H, dt, proc);
   }
 

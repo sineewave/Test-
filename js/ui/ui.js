@@ -598,19 +598,20 @@ const UIManager = {
       this._selectedBreed.a,this._selectedBreed.b].join('|');
   },
   // Update countdown texts in place (no DOM rebuild → taps/hover are never lost).
+  // Phase 7: breeding runs on game days (game-clock ms; see Game.breedEta).
   _breedTick(el){
-    const now=Date.now();
-    el.querySelectorAll('[data-since]').forEach(s=>{ s.textContent=`已 ${Math.floor((now-Number(s.dataset.since))/60000)} 分钟`; });
+    const now=Game._breedNow?Game._breedNow():Date.now();
+    el.querySelectorAll('[data-since]').forEach(s=>{ const d=Game._breedDay?Game._breedDay(now)-Game._breedDay(Number(s.dataset.since)):0; s.textContent=d>0?`已 ${d} 天`:'今天配对'; });
     el.querySelectorAll('[data-hatch]').forEach(s=>{
-      const rem=Math.max(0,Math.ceil((Number(s.dataset.hatch)-now)/60000));
-      s.textContent=rem>0?`约 ${rem} 分钟后孵化`:'即将孵化！';
+      const eta=Game.breedEta?Game.breedEta(Number(s.dataset.hatch)):'';
+      s.textContent=eta==='即将'?'即将孵化！':`${eta}孵化`;
     });
     const next=typeof Game.nextEggAt==='function'?Game.nextEggAt():null;
     el.querySelectorAll('[data-next-egg]').forEach(s=>{
       if(!next){ s.textContent=''; return; }
-      const sec=Math.max(0,Math.round((next-now)/1000));
-      s.textContent=sec<=60?'💞 正在求偶，马上要产卵了！':`下一窝鱼卵 约 ${Math.ceil(sec/60)} 分钟后`;
-      s.classList.toggle('g2-courting', sec<=60);
+      const court=Game.breeding?Game.breeding._secsToLay()<=60:false, eta=Game.breedEta?Game.breedEta(next):'';
+      s.textContent=court?'💞 正在求偶，明早就会有鱼卵！':`下一窝鱼卵：${eta}`;
+      s.classList.toggle('g2-courting', court);
     });
   },
   _compatColor(c){
@@ -625,7 +626,7 @@ const UIManager = {
     let samples=null; // [{type, genes}] drawn into canvases after the markup is in place
     if(br.fishA||br.fishB){
       html+=`<div class="breed-room-status">
-        <div class="brs-header">${icon('plant',20)}繁育室进行中<span class="brs-time" data-since="${br.since||Date.now()}"></span></div>
+        <div class="brs-header">${icon('plant',20)}繁育室进行中<span class="brs-time" data-since="${br.since||(Game._breedNow?Game._breedNow():Date.now())}"></span></div>
         <div class="brs-fish">`;
       const fishCard=(data,which)=>{
         if(!data) return `<div class="brs-fish-slot empty">空置</div>`;

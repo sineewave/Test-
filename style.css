@@ -1989,3 +1989,147 @@ body.obs-mode #game-shell[data-scene="fishing"] #notification-area { top: calc(v
   .ds-quote { margin-top: var(--sp-3); } .ds-quote p { font-size: 13px; padding: 8px 12px; }
   #story-bubble { border-radius: 16px; }
 }
+
+/* ===== PHASE 7 ===== */
+/* Tank tool bar (喂食 / 清洁 / 布置 / 观赏): replaces the round feed FAB in the tank scene */
+.tank-tools { display: none; }
+#game-shell[data-scene="tank"] .feed-fab-btn { display: none; }
+#game-shell[data-scene="tank"] .tank-tools {
+  display: flex; gap: 4px; padding: 5px;
+  border-radius: var(--r-pill);
+  background: var(--glass-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border); box-shadow: var(--shadow);
+}
+.tt-btn {
+  width: 58px; height: 54px; border: none; border-radius: var(--r-pill);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  background: transparent; color: var(--text-300); font: inherit; font-size: var(--fs-12); font-weight: 600; cursor: pointer;
+  transition: transform var(--dur-micro) var(--ease), background var(--dur-micro), color var(--dur-micro);
+}
+.tt-btn:hover { background: var(--surface-2); color: var(--text-100); }
+.tt-btn:active { transform: scale(0.96); }
+.tt-btn .tt-ic { display: grid; place-items: center; }
+.tt-btn[data-tool="feed"] { background: var(--coral-400); color: var(--ink-900); }
+.tt-btn[data-tool="feed"]:hover { background: #ff9c81; }
+.tt-btn.on { background: var(--accent-soft); color: var(--water-100); box-shadow: inset 0 0 0 1px rgba(168, 224, 227, 0.35); }
+body.obs-mode .tank-tools { display: none !important; }
+#game-canvas.p7-clean { cursor: grab; touch-action: none; }
+#game-canvas.p7-decor { cursor: move; touch-action: none; }
+
+/* Aquarium star badge (top-left of the tank) */
+.p7-hud { display: none; }
+#game-shell[data-scene="tank"] .p7-hud {
+  position: absolute; top: var(--sp-3); left: var(--sp-3); z-index: var(--z-scene-ui);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; max-width: min(300px, calc(100% - 24px));
+  padding: 7px 14px; border-radius: 18px; text-align: left; font: inherit; color: var(--text-100); cursor: pointer;
+  background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border); box-shadow: var(--shadow);
+}
+body.obs-mode .p7-hud { display: none !important; }
+.p7-hud-stars { display: inline-flex; gap: 1px; font-size: 16px; line-height: 1; letter-spacing: 0; }
+.p7-hud-stars i { font-style: normal; color: rgba(234, 246, 247, 0.2); }
+.p7-hud-stars i.on { color: var(--rarity-legendary); text-shadow: 0 0 8px rgba(255, 207, 90, 0.45); }
+.p7-hud-st { font-size: var(--fs-12); color: var(--text-300); font-variant-numeric: tabular-nums; }
+.p7-hud-st.open::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: var(--kelp-300); box-shadow: 0 0 6px var(--kelp-300); vertical-align: 1px; }
+.p7-hud-more { display: none; width: 100%; padding-top: 6px; border-top: 1px solid var(--hairline); margin-top: 2px; }
+.p7-hud.open .p7-hud-more { display: block; }
+.p7-hud-row { display: grid; grid-template-columns: 58px 1fr auto; align-items: center; gap: 8px; font-size: var(--fs-12); color: var(--text-300); padding: 2px 0; }
+.p7-hud-row b { color: var(--text-100); font-variant-numeric: tabular-nums; grid-column: 3; }
+.p7-hud-bar { height: 5px; border-radius: var(--r-pill); background: var(--surface-2); overflow: hidden; }
+.p7-hud-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--water-500), var(--water-300)); }
+.p7-hud-bar.warn i { background: linear-gradient(90deg, var(--coral-400), var(--apricot-300)); }
+.p7-hud-note { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+
+/* Cleaning hint */
+.p7-hint {
+  position: absolute; top: var(--sp-3); left: 50%; transform: translateX(-50%); z-index: var(--z-scene-ui);
+  display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: var(--r-pill);
+  background: var(--glass-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border); box-shadow: var(--shadow); color: var(--text-100); font-size: var(--fs-14);
+  white-space: nowrap;
+}
+.p7-hint .ico { color: var(--water-100); flex-shrink: 0; }
+.p7-hint span { display: flex; flex-direction: column; line-height: 1.3; }
+.p7-hint small { font-size: var(--fs-12); color: var(--text-300); }
+.p7-hint.hidden, .p7-tray.hidden { display: none; }
+#game-shell:not([data-scene="tank"]) .p7-hint, #game-shell:not([data-scene="tank"]) .p7-tray { display: none; }
+
+/* Decoration tray */
+.p7-tray {
+  position: absolute; left: var(--sp-4); right: var(--sp-4); top: var(--sp-3); z-index: var(--z-scene-ui);
+  max-width: 1100px; margin: 0 auto;
+  display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 12px;
+  border-radius: var(--r-card);
+  background: var(--glass-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border); box-shadow: var(--shadow); color: var(--text-100);
+  animation: menuIn var(--dur-micro) var(--ease); transform-origin: top center;
+}
+#game-shell[data-tool="decor"] .p7-hud { display: none; }
+.p7-tray-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.p7-tray-head > b { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-16); }
+.p7-tray-head > b .ico { color: var(--water-300); }
+.p7-beauty { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-14); color: var(--text-300); font-variant-numeric: tabular-nums; }
+.p7-beauty b { color: var(--rarity-legendary); font-size: var(--fs-16); }
+.p7-beauty i { font-style: normal; font-size: var(--fs-12); color: var(--kelp-300); margin-left: 4px; }
+.p7-beauty .ico { color: var(--rarity-legendary); }
+.p7-themes { display: inline-flex; flex-wrap: wrap; gap: 4px; flex: 1; }
+.p7-theme { font-size: 11px; padding: 2px 8px; border-radius: var(--r-pill); background: var(--surface-1); color: var(--text-muted); border: 1px solid var(--hairline); }
+.p7-theme.on { color: var(--tc); border-color: var(--tc); background: rgba(255, 255, 255, 0.05); }
+.p7-done { margin-left: auto; }
+.p7-tip { font-size: var(--fs-12); color: var(--text-300); }
+.p7-sel { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.p7-sel-name { font-size: var(--fs-14); font-weight: 700; margin-right: 4px; color: var(--water-100); }
+.p7-sel .p7-rm { color: var(--coral-400); }
+.p7-items { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; touch-action: pan-x; scrollbar-width: thin; }
+.p7-item {
+  flex: 0 0 auto; width: 92px; padding: 6px 4px; border-radius: 12px; border: 1px solid var(--hairline);
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  background: var(--surface-1); color: var(--text-100); font: inherit; cursor: grab; touch-action: pan-x;
+  transition: transform var(--dur-micro) var(--ease), background var(--dur-micro);
+}
+.p7-item:hover { background: var(--surface-2); }
+.p7-item:active { transform: scale(0.96); }
+.p7-item.none { opacity: 0.45; cursor: default; }
+.p7-item canvas { width: 72px; height: 60px; pointer-events: none; }
+.p7-item-n { font-size: var(--fs-12); font-weight: 700; white-space: nowrap; }
+.p7-item-m { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--text-300); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.p7-item-m i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.p7-empty { font-size: var(--fs-14); color: var(--text-300); padding: 14px 4px; }
+
+/* Fish detail: hunger / mood */
+.p7-needs { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.p7-need { display: grid; grid-template-columns: 32px 1fr auto; align-items: center; gap: 8px; font-size: var(--fs-12); }
+.p7-need-k { color: var(--text-300); }
+.p7-need-track { height: 6px; border-radius: var(--r-pill); background: var(--surface-2); overflow: hidden; }
+.p7-need-fill { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--water-500), var(--water-300)); }
+.p7-need.fed .p7-need-fill { background: linear-gradient(90deg, var(--apricot-300), var(--sun-200)); }
+.p7-need.hungry .p7-need-fill { background: linear-gradient(90deg, var(--coral-400), var(--apricot-300)); }
+.p7-need.happy .p7-need-fill { background: linear-gradient(90deg, #ff8aa8, #ffc2dc); }
+.p7-need.sad .p7-need-fill { background: linear-gradient(90deg, #6d7f8c, #9fbac2); }
+.p7-need-v { min-width: 4em; text-align: right; color: var(--text-100); font-weight: 600; }
+.p7-need.hungry .p7-need-v, .p7-need.sad .p7-need-v { color: var(--coral-400); }
+.p7-need-note { font-size: 11px; color: var(--coral-400); }
+
+/* Day summary: tickets, visitor comments, stars */
+.ds-quotes { grid-column: 2 / 4; display: flex; flex-direction: column; gap: 6px; margin-top: 2px; }
+.ds-quote-v { padding: 7px 11px; border-radius: 12px; background: rgba(234, 246, 247, 0.06); border: 1px solid var(--hairline); }
+.ds-quote-v p { font-size: 13px; line-height: 1.5; color: var(--text-100); }
+.ds-quote-v small { display: block; text-align: right; font-size: 11px; color: var(--text-300); margin-top: 1px; }
+.ds-stars { color: var(--rarity-legendary); letter-spacing: 1px; }
+.ds-stars i { font-style: normal; color: rgba(234, 246, 247, 0.2); }
+.ds-note { grid-column: 2 / 4; font-size: var(--fs-12); color: var(--text-300); }
+.ds-note.ds-up { color: var(--kelp-300); }
+.ds-dim { color: var(--text-muted); font-weight: 400; font-size: 13px; }
+
+@media (max-width: 740px) {
+  .tt-btn { width: 50px; height: 50px; font-size: 11px; }
+  .p7-tray { left: var(--sp-2); right: var(--sp-2); top: var(--sp-2); padding: 8px 10px 10px; }
+  .p7-themes { order: 3; flex-basis: 100%; }
+  .p7-item { width: 84px; }
+  #game-shell[data-scene="tank"] .p7-hud { top: var(--sp-2); left: var(--sp-2); padding: 6px 12px; }
+  .p7-hint { top: 52px; font-size: 13px; white-space: normal; width: max-content; max-width: calc(100% - 16px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .p7-tray { animation: none; }
+}
+/* ===== END PHASE 7 ===== */

@@ -273,8 +273,9 @@ const Game = {
   },
   toTank(idx){
     const f=this.state.basket[idx]; if(!f)return;
-    const cap=12+(this.state.inventory?.tank_light||0)*2+(this.state.inventory?.deluxe_tank||0)*8+(this.state.inventory?.golden_tank||0)*10;
-    if(this.state.tankFish.length>=cap){this.notify('鱼缸已满！','warning');return;}
+    // phase 7: 10 + 2 per aquarium star + tank upgrades (Aquarium.capacity)
+    const cap=this.tankCapacity?this.tankCapacity():12+(this.state.inventory?.tank_light||0)*2+(this.state.inventory?.deluxe_tank||0)*8+(this.state.inventory?.golden_tank||0)*10;
+    if(this.state.tankFish.length>=cap){this.notify(`鱼缸已满！（${cap} 条）水族馆星级越高，能养的鱼越多`,'warning');return;}
     // Move the SAME fish object (keeps id, genes, gender, level, parents, tameness…)
     this.state.basket.splice(idx,1);
     f.moveTo('tank');
@@ -354,6 +355,7 @@ const Game = {
           ${nick?`<div class="g2-strain-sub">${esc(strain)}</div>`:''}
           <div class="fds-rarity" style="color:${RARITY_COLORS[f.def.rarity]}">● ${f.def.rarity}</div>
           <div class="fds-meta">${stage.label} · 第${gen}代 · 售价 ${price}🪙${vm>1.05?` <span class="g2-value" title="基因品相加成">品相×${vm.toFixed(2)}</span>`:''}</div>
+          ${source==='tank'?_needsBarsHTML(f):''}
           ${source==='tank'?`<div class="fds-tame-wrap"><div class="fds-tame-bar"><div class="fds-tame-fill" style="width:${f.tameness||0}%"></div></div><span class="fds-tame-txt">亲昵度 ${f.tameness||0}%${(f.tameness||0)>=60?' 🐠不逃跑':''}</span></div>`:''}
         </div>
       </div>
@@ -551,8 +553,11 @@ const Game = {
     const inv=this.state.inventory;
     if(!(inv.fish_food>0)){ this.notify('没有鱼粮！去城市商店购买 🍖','warning'); return; }
     inv.fish_food-=1;
+    if(typeof Aquarium!=='undefined' && this.state.tank) Aquarium.today(this.state).fed++;
+    // Away from the tank (breed room FAB): the keeper feeds the tank directly.
+    if(this.scene!=='tank' && typeof Aquarium!=='undefined'){ Aquarium.feedAll(AQ.FEED_PELLET*1.6); }
     // Spawn food particles in TankScene
-    if(this.tank){
+    else if(this.tank){
       const W=this.tank.canvas.logicalW||this.tank.canvas.width;
       for(let i=0;i<4;i++){
         const fx=W*0.2+Math.random()*W*0.6;
@@ -668,10 +673,11 @@ const Game = {
     const serialize = f => ({ id:f.id, type:f.type, genes:f.genes, colorVariant:f.colorVariant, gender:f.gender,
       generation:f.generation||1, birthScale:f.birthScale, age:f.age, level:f.level, xp:f.xp,
       tameness:f.tameness||0, parentA:f.parentA||null, parentB:f.parentB||null, rarity:f.def.rarity,
-      nick:f.nick||'', mutations:f.mutations||[], revealed:f.revealed||null });
+      nick:f.nick||'', mutations:f.mutations||[], revealed:f.revealed||null,
+      hunger:f.hunger??20, mood:f.mood??65 });
     br.fishA = serialize(fA);
     br.fishB = serialize(fB);
-    br.since = Date.now();
+    br.since = this._breedNow(); // game-clock ms: tonight's pair lays tomorrow morning
     br.lastEggTime = 0; br.eggRoll = 0;
     // Don't clear existing eggs — they keep hatching
     this.state.tankFish = this.state.tankFish.filter(f=>f!==fA&&f!==fB);
@@ -693,6 +699,8 @@ const Game = {
     f.tameness=data.tameness||0;
     f.parentA=data.parentA||null; f.parentB=data.parentB||null;
     f.nick=data.nick||''; f.mutations=data.mutations||[]; f.revealed=data.revealed||null;
+    if(Number.isFinite(data.hunger)) f.hunger=data.hunger;
+    if(Number.isFinite(data.mood)) f.mood=Math.max(data.mood, 60); // the cozy breed room cheers them up
     f.colorVariant=genomeVariant(genomeOf(f));
     f.x=120+Math.random()*480; f.baseY=100+Math.random()*220; f.y=f.baseY;
     this.state.tankFish.push(f);
@@ -744,15 +752,41 @@ const Game = {
     UIManager.updateHUD();
   },
 
-  // When the current pair lays next (ms timestamp), or null when the room is not paired.
-  // Same timer as before — 10–15 min × season × compatibility (× 0.5 with 繁育催化剂) after the last clutch —
-  // but the random 10–15 is rolled once per cycle (br.eggRoll) so the courtship animation can see it coming.
+  /* ---------- breeding on the game clock (phase 7) ----------
+     Plan §5: pair tonight → eggs tomorrow morning → hatch the morning after. All breeding
+     timestamps (br.since, br.lastEggTime, egg.laidAt, egg.hatchAt) are game-clock ms (_getGameMs);
+     a game "day" for breeding turns over at 06:00, so pairing at 01:00 still lays the next morning. */
+  _breedNow(){ return typeof _getGameMs==='function' ? _getGameMs() : Date.now(); },
+  /** Breeding day of a game-clock ms (day boundary at 06:00). */
+  _breedDay(ms){ return Math.floor((ms/60000 - CLOCK_DAY_START)/1440) + 1; },
+  /** Game-clock ms of 06:00 on a day. */
+  _morningMs(day){ return ((day-1)*1440 + CLOCK_DAY_START)*60000; },
+  /** Short "when" label for a game-clock ms: 明早 / 后天早上 / N 天后 / 即将. */
+  breedEta(ms){
+    if(!ms) return '';
+    const now=this._breedNow(); if(ms<=now) return '即将';
+    const d=this._breedDay(ms)-this._breedDay(now);
+    return d<=0?'今天':d===1?'明早':d===2?'后天早上':`${d} 天后`;
+  },
+  /** Old saves stored real-time ms (Date.now()); move them onto the game clock once. */
+  _fixBreedClock(br){
+    if(!br) return;
+    const now=this._breedNow(), real=v=>Number(v)>1e11;
+    if(real(br.since)||real(br.lastEggTime)){ br.since=now; br.lastEggTime=0; br.eggRoll=0; }
+    if(br.eggRoll>4) br.eggRoll=0; // legacy 10–15 minute roll
+    for(const e of br.eggs||[]) if(real(e.hatchAt)||real(e.laidAt)){ e.laidAt=now; e.hatchAt=this._morningMs(this._breedDay(now)+1); }
+  },
+  // When the current pair lays next (game-clock ms of a 06:00), or null when the room is not paired.
+  // 1.4–2.0 days (rolled once per cycle in br.eggRoll) × season × compatibility (× 0.5 with 繁育催化剂),
+  // rounded to whole mornings, at least the next one.
   nextEggAt(){
     const br=this.state?.breedRoom; if(!br||!br.fishA||!br.fishB) return null;
-    if(!(br.eggRoll>0)) br.eggRoll = 10 + Math.random()*5;
+    this._fixBreedClock(br);
+    if(!(br.eggRoll>0)) br.eggRoll = 1.4 + Math.random()*0.6;
     const sc=SEASON_CONFIG[getCurrentSeason()], compat=getSpeciesCompatibility(br.fishA.type, br.fishB.type);
     const boost=(this.state.inventory?.breed_boost||0) > 0; // 繁育催化剂: halves the next egg interval
-    return (br.lastEggTime || br.since || Date.now()) + br.eggRoll*60*1000 * sc.intervalMult * compat.intervalMult * (boost?0.5:1);
+    const days=Math.max(1, Math.min(5, Math.round(br.eggRoll * sc.intervalMult * compat.intervalMult * (boost?0.5:1))));
+    return this._morningMs(this._breedDay(br.lastEggTime || br.since || this._breedNow()) + days);
   },
 
   // A hidden recessive showed up in an offspring → its parents are proven carriers (breed panel stops showing "?").
@@ -767,7 +801,9 @@ const Game = {
   _checkBreedRoom(){
     const br = this.state.breedRoom;
     if(!br) return;
-    const now = Date.now();
+    this._fixBreedClock(br);
+    const now = this._breedNow(); // game-clock ms
+    const say = (m,t) => { if(!this._quietBreed) this.notify(m,t); };
 
     // Egg laying — only when both fish are present and under the 10-egg cap
     if(br.fishA && br.fishB){
@@ -780,16 +816,18 @@ const Game = {
         br.lastEggTime = now; br.eggRoll = 0;
         const pending = (br.eggs||[]).filter(e=>!e.hatched).length;
         if(pending >= 10){
-          this.notify('🥚 繁育室已有10枚卵，请等待孵化', 'info');
+          say('🥚 繁育室已有10枚卵，请等待孵化', 'info');
         } else {
-          const count = Math.min(sc.eggMin + Math.floor(Math.random()*(sc.eggMax - sc.eggMin + 1)), 10 - pending);
+          // phase 7: a happy pair lays more (Aquarium.breedMult: 0.7–1.3 from the pair's mood)
+          const moodMult = typeof Aquarium!=='undefined' ? Aquarium.breedMult(br) : 1;
+          const count = Math.min(Math.round((sc.eggMin + Math.floor(Math.random()*(sc.eggMax - sc.eggMin + 1))) * moodMult), 10 - pending);
           if(count === 0){
-            this.notify(`${sc.icon} ${sc.name}季繁育不活跃，这次没有产卵`, 'info');
+            say(`${sc.icon} ${sc.name}季繁育不活跃，这次没有产卵`, 'info');
           } else {
             const genesA = genomeOf(br.fishA), genesB = genomeOf(br.fishB);
             const lucky = (inv.lucky_gene||0) > 0; // 幸运基因液: doubles mutation chance for this clutch
-            if(boost){ inv.breed_boost--; this.notify('⚗️ 繁育催化剂生效：产卵间隔减半','info'); }
-            if(lucky){ inv.lucky_gene--;  this.notify('🧬 幸运基因液生效：本窝突变概率×2','info'); }
+            if(boost){ inv.breed_boost--; say('⚗️ 繁育催化剂生效：产卵间隔减半','info'); }
+            if(lucky){ inv.lucky_gene--;  say('🧬 幸运基因液生效：本窝突变概率×2','info'); }
             // compact lineage snapshots (parent + its parents) taken at laying time
             const parentA = ancestorSnap(br.fishA), parentB = ancestorSnap(br.fishB);
             const gen = Math.max(br.fishA.generation||1, br.fishB.generation||1) + 1;
@@ -801,13 +839,14 @@ const Game = {
               const isMutation = offType!==br.fishA.type && offType!==br.fishB.type;
               br.eggs.push({
                 genes, offType, isMutation, mutations,
-                laidAt: now + i*600,
-                hatchAt: now + (5 + Math.random()*8)*60*1000 + i*3000,
+                laidAt: now, layReal: Date.now() + i*600,         // layReal: real ms, only for the laying animation
+                hatchAt: this._morningMs(this._breedDay(now) + 1), // hatches the next morning
                 gen, parentA, parentB, // snapshot at laying time
               });
             }
             AudioManager.sfxBreed && AudioManager.sfxBreed();
-            this.notify(`${sc.icon} 繁育室发现了 ${count} 枚鱼卵！`, 'achievement');
+            br.lastLayReal = Date.now();
+            say(`${sc.icon} 繁育室发现了 ${count} 枚鱼卵！`, 'achievement');
           }
         }
       }
@@ -844,7 +883,7 @@ const Game = {
         ? `🌟 基因突变！孵出了 ${strain} 鱼苗！喂丰年虾帮它长大`
         : fry.mutations.length ? `🧬 突变！${describeMutation(fry.mutations[0])} —— ${strain} 鱼苗`
         : `🐣 ${strain} 孵化为鱼苗！在繁育室用丰年虾喂养`;
-      this.notify(hatchMsg, 'achievement');
+      say(hatchMsg, 'achievement');
       // Spawn hatch particles in breeding scene
       if(this.scene==='breed' && this.breeding) {
         const ea = this.breeding._eggAnim[br.eggs.indexOf(egg)];

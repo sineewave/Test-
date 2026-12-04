@@ -145,7 +145,8 @@ Object.assign(UIManager, {
         ${row('coin', '金币', `<span class="ds-plus">+${sum.coinsEarned}</span> <span class="ds-minus">−${sum.coinsSpent}</span>`)}
         ${sum.coinLoss ? row('warning', '船长的船费', `<span class="ds-minus">−${sum.coinLoss}</span>`) : ''}
         ${row('codex', '新图鉴', sum.newCodex.length ? `${sum.newCodex.length} 种` : '—', codex ? `<div class="ds-chips">${codex}</div>` : '')}
-        ${row('egg', '繁育室', `产卵 ${sum.eggsLaid} · 孵化 ${sum.eggsHatched}`)}
+        ${this._p7AquaRows(sum, row)}
+        ${row('egg', '繁育室', `产卵 ${sum.eggsLaid} · 孵化 ${sum.eggsHatched}`, (sum.nightEggs || sum.nightHatched) ? `<div class="ds-note">夜里：${sum.nightEggs ? `新卵 ${sum.nightEggs} 枚` : ''}${sum.nightEggs && sum.nightHatched ? ' · ' : ''}${sum.nightHatched ? `${sum.nightHatched} 条鱼苗孵化` : ''}</div>` : '')}
         ${sum.exercised ? row('stamina', '锻炼', '完成 ✓') : ''}
       </div>
       <div class="ds-tomorrow">
@@ -173,14 +174,27 @@ Object.assign(UIManager, {
     loop();
     card.querySelector('.ds-go').onclick = () => this.p5CloseModal();
   },
+  /** Phase 7: 门票收入 (visitors, tickets, comments) and a star level-up line. */
+  _p7AquaRows(sum, row) {
+    const a = sum.aqua; if (!a) return '';
+    const stars = n => `<span class="ds-stars" aria-label="${n} 星">${'★'.repeat(n)}<i>${'★'.repeat(5 - n)}</i></span>`;
+    const quotes = (a.comments || []).map(c => `<div class="ds-quote-v"><p>“${_esc(c.text)}”</p><small>— ${_esc(c.who)}</small></div>`).join('');
+    let h = row('tank', '门票收入', a.visitors ? `${a.visitors} 位访客 · <span class="ds-plus">+${a.tickets}</span>` : '<span class="ds-dim">今天没有开门营业</span>', quotes ? `<div class="ds-quotes">${quotes}</div>` : '');
+    if (a.stars > a.starsBefore) h += row('star', '水族馆星级', `${stars(a.stars)} 升级！`, `<div class="ds-note ds-up">鱼缸容量 +${a.capUp}（现在最多 ${a.cap} 条）· 门票涨到 ${AQ.TICKET[a.stars - 1]} 金币</div>`);
+    else if (a.stars < a.starsBefore) h += row('star', '水族馆星级', `${stars(a.stars)} <span class="ds-minus">降了一星</span>`, '<div class="ds-note">多喂喂鱼、擦擦玻璃，口碑会回来的</div>');
+    else h += row('star', '水族馆星级', `${stars(a.stars)}`, a.next ? `<div class="ds-note">口碑 ${a.avg} / 升星需要 ${a.next}</div>` : '');
+    return h;
+  },
   _p5CatLine(s) {
     const n = s.catches.length, rare = s.catches.some(c => c.rarity === 'rare' || c.rarity === 'legendary');
     if (s.kind === 'passout') return '呜…下次一定早点回家。船长的背好宽好暖和…';
+    if (s.aqua && s.aqua.stars > s.aqua.starsBefore) return `水族馆升到 ${s.aqua.stars} 星啦！外公的店，终于又热闹起来了。`;
     if (rare) return '今天钓到了不得了的家伙！外公要是看到，一定会摸摸我的头。';
     if (s.newCodex.length) return `图鉴上又多了 ${s.newCodex.length} 种新朋友，明天也要去见见新的鱼！`;
     if (n >= 6) return '今天收获满满，胡子都翘起来啦！睡个好觉～';
     if (n > 0) return '小小的收获也是收获。听着海浪声，眼皮好重…';
     if (s.exercised) return '虽然没钓鱼，但跑了步，身体暖暖的。晚安～';
+    if (s.aqua && s.aqua.visitors > 0) return `今天水族馆来了 ${s.aqua.visitors} 位客人，大家都在看我们的鱼呢。`;
     return '今天什么也没钓到也没关系，海风很舒服呀。明天再加油！';
   },
 });

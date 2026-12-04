@@ -169,12 +169,28 @@ Object.assign(Game, {
       this._p5NoTrack = true; gs.coins = Math.max(0, gs.coins - loss); this._p5NoTrack = false;
       gs.today.coinLoss = loss; gs.today.passedOut = true;
     }
+    this._p5Tick(); // flush today's breed-room counts
+    const aqua = typeof Aquarium !== 'undefined' ? Aquarium.endDay(gs) : null; // phase 7: tickets, stars, comments
     const summary = this._p5Summary(kind);
+    summary.aqua = aqua;
     const mx = gs.maxStamina || 100, afterMid = Clock.isAfterMidnight();
     gs.stamina = kind === 'passout' ? Math.round(mx * 0.5) : afterMid ? Math.round(mx * 0.75) : mx;
     summary.wakeStamina = gs.stamina; summary.maxStamina = mx;
     Clock.nextDay(gs);
     gs.today = this._p5FreshToday();
+    if (typeof Aquarium !== 'undefined') Aquarium.overnight(gs);
+    // phase 7: breeding runs on game days — eggs are laid / hatch at 06:00, i.e. over night.
+    // Process the morning now so the summary reports them (and today's counters start clean).
+    const br = gs.breedRoom;
+    if (br) {
+      const cnt = () => ({ eggs: (br.eggs || []).filter(e => !e.hatched).length, fry: (br.fry || []).length });
+      const before = cnt();
+      this._quietBreed = true; try { this._checkBreedRoom(); } finally { this._quietBreed = false; }
+      const after = cnt(), hatched = Math.max(0, after.fry - before.fry), laid = Math.max(0, after.eggs - before.eggs + hatched);
+      summary.nightEggs = laid; summary.nightHatched = hatched;
+      summary.eggsLaid += laid; summary.eggsHatched += hatched;
+      this._p5Breed = after;
+    }
     gs.napUsedThisTrip = false; this._onTrip = false;
     if (this.scene !== 'home') this.switchScene('home');
     if (this.home) { const c = this.home.cat; c.state = 'sleep'; c.x = 600; c.until = 1e9; c.waking = false; }

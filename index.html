@@ -118,6 +118,13 @@
       <!-- Unified feed FAB (tank + breed scenes) -->
       <div id="feed-fab" class="feed-fab hidden">
         <button class="feed-fab-btn" id="feed-fab-btn" aria-label="喂食" onclick="UIManager.toggleFeedMenu()" title="喂食" data-icon="feed" data-icon-size="28"></button>
+        <!-- Phase 7: tank tool bar (shown instead of the round FAB in the tank scene) -->
+        <div id="tank-tools" class="tank-tools" role="toolbar" aria-label="鱼缸工具">
+          <button class="tt-btn" data-tool="feed" onclick="UIManager.tankTool('feed')" title="喂食"><span class="tt-ic" data-icon="feed" data-icon-size="22"></span><span class="tt-l">喂食</span></button>
+          <button class="tt-btn" data-tool="clean" onclick="UIManager.tankTool('clean')" title="清洁玻璃"><span class="tt-ic" data-icon="sparkle" data-icon-size="22"></span><span class="tt-l">清洁</span></button>
+          <button class="tt-btn" data-tool="decor" onclick="UIManager.tankTool('decor')" title="布置装饰"><span class="tt-ic" data-icon="palette" data-icon-size="22"></span><span class="tt-l">布置</span></button>
+          <button class="tt-btn" data-tool="observe" onclick="UIManager.tankTool('observe')" title="观赏模式"><span class="tt-ic" data-icon="observe" data-icon-size="22"></span><span class="tt-l">观赏</span></button>
+        </div>
         <!-- Feed options popup -->
         <div id="feed-menu" class="feed-menu hidden">
           <div class="feed-menu-title">选择饲料</div>
@@ -780,8 +787,10 @@
 <script src="js/render/fish_draw.js"></script>
 <script src="js/render/viewport.js"></script>
 <script src="js/render/env.js"></script>
+<script src="js/render/decor.js"></script>
 <script src="js/scenes/breeding.js"></script>
 <script src="js/scenes/tank.js"></script>
+<script src="js/scenes/tank_p7.js"></script>
 <script src="js/scenes/fishing_env.js"></script>
 <script src="js/scenes/fishing.js"></script>
 <script src="js/render/cat.js"></script>
@@ -793,6 +802,8 @@
 <script src="js/game.js"></script>
 <script src="js/day.js"></script>
 <script src="js/ui/day_ui.js"></script>
+<script src="js/aquarium.js"></script>
+<script src="js/ui/aqua_tools.js"></script>
 <script src="js/story.js"></script>
 <script src="js/title.js"></script>
 </body>

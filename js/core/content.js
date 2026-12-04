@@ -49,6 +49,20 @@ const SHOP_ITEMS = [
   { id:'deco_coral',  name:'珊瑚丛',   icon:'🪸', desc:'鱼缸被动收益+18%（最多2株）',          price:480, maxOwn:2 },
   { id:'energy_bar',  name:'能量棒',   icon:'🍫', desc:'出海时吃一根：体力 +30',               price:60,  maxOwn:99 },
 ];
+// Phase 7: tank decorations (布置模式). beauty / set mirror DECOR_DEFS in js/render/decor.js.
+// Themes: 3+ pieces of one set placed → beauty bonus (珊瑚礁 / 雨林溪流 / 沉船遗迹).
+SHOP_ITEMS.push(
+  { id:'deco_moss',      name:'苔藓球',   icon:'🟢', category:'tank', beauty:4,  set:'stream', desc:'毛茸茸的绿球，美观 4 ·「雨林溪流」', price:120,  maxOwn:4 },
+  { id:'deco_fern',      name:'铁皇冠',   icon:'🌿', category:'tank', beauty:8,  set:'stream', desc:'深绿的蕨叶轻轻摇，美观 8 ·「雨林溪流」', price:220,  maxOwn:3 },
+  { id:'deco_driftwood', name:'沉木',     icon:'🪵', category:'tank', beauty:12, set:'stream', desc:'泡软了的老树根，美观 12 ·「雨林溪流」', price:260,  maxOwn:2 },
+  { id:'deco_diver',     name:'小潜水员', icon:'🤿', category:'tank', beauty:10, set:'wreck',  desc:'铜头盔里会冒泡泡，美观 10 ·「沉船遗迹」', price:380,  maxOwn:1 },
+  { id:'deco_anemone',   name:'海葵',     icon:'🌺', category:'tank', beauty:14, set:'reef',   desc:'触手随水流摇摆，美观 14 ·「珊瑚礁」', price:520,  maxOwn:2 },
+  { id:'deco_lantern',   name:'海底灯笼', icon:'🏮', category:'tank', beauty:14, set:'wreck',  desc:'旧船灯，夜里会发出暖光，美观 14 ·「沉船遗迹」', price:650,  maxOwn:2 },
+  { id:'deco_arch',      name:'石拱门',   icon:'🪨', category:'tank', beauty:18, set:'reef',   desc:'鱼最爱穿来穿去，美观 18 ·「珊瑚礁」', price:700,  maxOwn:1 },
+  { id:'deco_chest',     name:'宝箱',     icon:'🧰', category:'tank', beauty:22, set:'wreck',  desc:'时不时打开，冒出一串气泡，美观 22 ·「沉船遗迹」', price:900,  maxOwn:1 },
+  { id:'deco_clam',      name:'大砗磲',   icon:'🦪', category:'tank', beauty:30, set:'reef',   desc:'彩色外套膜的巨型贝壳，美观 30 ·「珊瑚礁」', price:1600, maxOwn:1 },
+  { id:'deco_castle',    name:'城堡废墟', icon:'🏰', category:'tank', beauty:45, set:'wreck',  desc:'长满青苔的海底古堡，美观 45 ·「沉船遗迹」', price:2500, maxOwn:1 },
+);
 
 const SHOP_ITEMS_PEARL = [
   { id:'breed_boost',  name:'繁育催化剂', icon:'⚗️',  desc:'下一次产卵间隔减半（单次有效，产卵时消耗1个）',         price:3,  maxOwn:5 },
