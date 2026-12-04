@@ -3385,11 +3385,11 @@ html[data-quality="mid"] *, html[data-quality="low"] * { -webkit-backdrop-filter
 /* during the 巨物 result show the canvas owns the screen: hide the dock buttons (小憩 / 回家) that would cover 继续 */
 body.boss-show #stamina-overlay { visibility: hidden; }
 /* toasts drop to the bottom during the show so they never sit on the title */
-body.boss-show #notification-area { top: auto; bottom: calc(var(--bottom-bar-h, 76px) + var(--safe-b, 0px) + var(--sp-4)); }
+body.boss-show #game-shell #notification-area { top: auto; bottom: calc(var(--bottom-bar-h, 76px) + var(--safe-b, 0px) + var(--sp-4)); }
 /* ===== END V3-F BOSS ===== */
 /* V3-I: the catch card (canvas) — the first achievement toast used to sit on the fish and the 小憩 / 回家 dock on the card's edge */
 body.fish-reveal #stamina-overlay { visibility: hidden; }
-body.fish-reveal #notification-area { top: auto; bottom: calc(var(--menu-bar-h, 68px) + var(--safe-b, 0px) + var(--sp-2)); }
+body.fish-reveal #game-shell #notification-area { top: auto; bottom: calc(var(--menu-bar-h, 68px) + var(--safe-b, 0px) + var(--sp-2)); }
 /* ===== V3-H CONTENT: chapters 7–8, resident stories, achievements ===== */
 /* -- resident story row on the NPC card + the 心事 button -- */
 .v3a-row { display: inline-flex; align-items: center; gap: 3px; margin-top: 4px; padding: 2px 8px 2px 7px; min-height: 24px; border-radius: var(--r-pill); border: 1px solid rgba(255,143,163,.28); background: rgba(255,143,163,.08); color: #ffb3c2; font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
