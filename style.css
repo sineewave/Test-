@@ -3213,3 +3213,11 @@ html[data-quality="mid"] *, html[data-quality="low"] * { -webkit-backdrop-filter
   .dvl-card canvas { width: 112px; height: 70px; }
 }
 /* ===== END V3-D ===== */
+
+/* ===== V3-F BOSS (巨物战) =====
+   The fight HUD and the result show are drawn on the fishing canvas (js/boss.js); this is only the
+   screen-reader status line that announces 「巨物来袭」 / phase changes / the result, plus hiding DOM over the show. */
+.boss-live { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+/* during the 巨物 result show the canvas owns the screen: hide the dock buttons (小憩 / 回家) that would cover 继续 */
+body.boss-show #stamina-overlay { visibility: hidden; }
+/* ===== END V3-F BOSS ===== */
