@@ -198,7 +198,8 @@ const CTX = vp === 'phone' ? { ...devices['iPhone 13'], deviceScaleFactor: 2 } :
   await click('.menu-btn[data-panel="quest"]'); await W(900);
   await shot('16_quest_log');
   const fin = (await p.textContent('#panel-quest .ql-wrap')).replace(/\s+/g, ' ');
-  ok(fin.includes('自由探索') && (fin.match(/完成 ·/g) || []).length === 6, 'quest log at the end: all 6 chapters done');
+  // V3-H: chapters 7–8 follow (js/chapters78.js) — the log now points at chapter 7 the next morning
+  ok((fin.match(/完成 ·/g) || []).length === 6 && fin.includes('外公的航海日志'), 'quest log at the end: all 6 chapters done, chapter 7 next');
 
   console.log(`[${vp}]`); checks.forEach(c => console.log('  ' + c));
   const fails = checks.filter(c => c.startsWith('FAIL')).length;

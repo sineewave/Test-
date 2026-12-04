@@ -40,7 +40,7 @@ function fishFightProfile(def) {
   }
   const window = Math.max(0.45, Math.min(0.9, 0.95 - (def.speed - 0.3) * 0.16 - rank * 0.04));
   return {
-    style, rank,
+    style, rank, typeId: def.id, // V3-F: lets the fight constructor recognise 巨物
     kind: kindDef ? info.fight : style, label: (info && info.fightLabel) || (kindDef && kindDef.label) || FISH_FIGHT_STYLE_NAMES[style],
     power: [0.8, 0.98, 1.06, 1.14][rank],
     stamina: [2.6, 4.6, 9, 12][rank],
@@ -89,7 +89,9 @@ function getFishingGear(gs) {
    ============================================ */
 const FISH_TENSION = { slack: 0.12, green0: 0.36, green1: 0.76 };
 class FishFight {
-  constructor(profile, gear, grade) {
+  constructor(profile, gear, grade, fish) {
+    // V3-F: 巨物 (js/boss.js) — legendary giants / trophy-size big game get a multi-phase boss model with this same interface
+    if (typeof BossFight !== 'undefined' && !(profile && profile.noBoss)) { const bf = BossFight.maybe(profile, gear, grade, fish); if (bf) return bf; }
     this.p = profile; this.g = gear;
     this.T = grade === 'perfect' ? 0.5 : 0.42; this.S = grade === 'perfect' ? 0.85 : 1; this.D = grade === 'perfect' ? 0.88 : 1;
     this.t = 0; this.P = 0.3; this.warn = 0; this.phase = 'rest'; this.phaseT = 0; this.redTime = 0; this.slackTime = 0;
@@ -256,6 +258,7 @@ class FishingScene {
     const panelOpen = () => typeof UIManager !== 'undefined' && !!UIManager.active;
     const onKeyDown = e => {
       if (!this._isLive() || typing() || panelOpen()) return;
+      if (this.state === 'bossshow') { if (!e.repeat && (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape')) { e.preventDefault(); BossFight.press(this, null, null); } else if (e.key === ' ') e.preventDefault(); return; } // V3-F
       if (this.state === 'reveal') {
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this._resolveReveal(true); }
         else if (e.key === 'Escape') { e.preventDefault(); this._resolveReveal(false); }
@@ -296,6 +299,7 @@ class FishingScene {
         else if (this.bobber && this.bobber.landed && this.stateT > 0.25) this._reelInEmpty();
         break;
       case 'bite': this._hook(); break;
+      case 'bossshow': BossFight.press(this, x, y); break; // V3-F
       case 'reveal':
         if (x == null) break;
         for (const b of (this.reveal && this.reveal.buttons) || []) {
@@ -395,7 +399,8 @@ class FishingScene {
   /* ---------- bite sequence ---------- */
   _notice() {
     const G = this._geo(), b = this.bobber;
-    const def = (this.debugSpecies && FISH_TYPES[this.debugSpecies]) || this._pickSpecies(b.df), f = this._makeFish(def, b.df);
+    const def = (this.debugSpecies && FISH_TYPES[this.debugSpecies]) || (typeof BossFight !== 'undefined' && BossFight.retryDef(this)) || this._pickSpecies(b.df), f = this._makeFish(def, b.df); // V3-F: a lost 巨物 lingers
+    if (typeof BossFight !== 'undefined') BossFight.onNotice(this, f); // V3-F
     const prof = fishFightProfile(def);
     // come in from the nearer side, starting deep in the murk
     const fromRight = (G.W - b.x) < (b.x - G.dockW) || Math.random() < 0.35;
@@ -492,8 +497,9 @@ class FishingScene {
       f.lengthCm = Math.round(f.def.size.w * 0.28 * (0.55 + f.birthScale) * (0.94 + Math.random() * 0.12) * 10) / 10;
       f.weightKg = Math.round(3.6e-5 * Math.pow(f.lengthCm, 3) * (f.def.size.h / f.def.size.w) * (0.9 + Math.random() * 0.2) * 100) / 100;
     }
-    this.fight = new FishFight(f._prof, getFishingGear(this.gs), grade);
+    this.fight = new FishFight(f._prof, getFishingGear(this.gs), grade, f); // V3-F: pass the fish (trophy size → 巨物)
     this.fight.grade = grade; this.fight.hookDepth = b.hookY; this.fight.anchorX = b.x;
+    if (this.fight.boss) BossFight.onHook(this, f, G); // V3-F
     this._fightGrade = grade;
     this._splash(b.x, b.y, 10, 1); this._shake(3, 0.15);
     AudioManager.sfxHookSet?.(grade === 'perfect');
@@ -523,8 +529,9 @@ class FishingScene {
       ty = G.waterY + 10 - arc * Math.min(90, G.waterY * 0.5) * G.vs; rot = -0.6 + 1.2 * Math.min(1, u * 1.25);
       if (u < 0.08 && !fight._leapSplash) { fight._leapSplash = true; this._splash(f.x, G.waterY, 12, 1.2); }
     } else if (fight._leapSplash && fight.phase !== 'pull') { fight._leapSplash = false; this._splash(f.x, G.waterY, 14, 1.3); }
+    if (fight.boss) [tx, ty, rot] = BossFight.frame(this, f, G, dt, tx, ty, rot); // V3-F
     tx = Math.min(G.castMax + 20, tx); ty = Math.min(G.floorY - 16, ty);
-    const k = st === 'dash' && fight.phase === 'pull' ? 7 : 4;
+    const k = fight.boss ? fight.followK || 4 : st === 'dash' && fight.phase === 'pull' ? 7 : 4; // V3-F
     f.x += (tx - f.x) * Math.min(1, dt * k); f.y += (ty - f.y) * Math.min(1, dt * k);
     if (f.targetFacing !== 1 && st !== 'thrash') { f.targetFacing = 1; f.flipT = 0; }
     f._rot = (f._rot || 0) + (rot - (f._rot || 0)) * Math.min(1, dt * 8);
@@ -559,6 +566,7 @@ class FishingScene {
       this.bobber = null;
       this.revealInfo = this._commitCatch(f); // all bookkeeping happens exactly once, here
       this.stats.catches++;
+      if (fight.boss) BossFight.onLanded(this, fight, f); // V3-F
     } else {
       const snap = res === 'snap';
       this._spendStamina(4);
@@ -571,6 +579,7 @@ class FishingScene {
         this._floater('鱼脱钩了…', b.x, G.waterY - 36, '#a8e0e3', 19, 1.4);
         AudioManager.sfxSpook?.();
       }
+      if (fight.boss) BossFight.onLost(this, fight, res, f); // V3-F
       f._st = 'flee'; f.vx = 320; f.baseY = f.y + 40; f._rot = 0;
       this.biter = f; this.hooked = null; this.fight = null; this.bobber = snap ? null : this.bobber;
       this._setState('lost');
@@ -626,6 +635,7 @@ class FishingScene {
 
   _cancelAll() {
     // Leaving mid-anything: no extra stamina cost; a landed fish is kept automatically.
+    if (this.state === 'bossshow' || this._bossShowPending) { this._bossShowPending = null; BossFight.closeShow(this, true); } // V3-F
     if (this.state === 'land' || this.state === 'reveal') { this._resolveReveal(true); }
     if (this.fight) this.stats.fights.push({ type: this.hooked?.type, rarity: this.hooked?.def.rarity, dur: this.fight.t, res: 'cancel' });
     this.bobber = null; this.biter = null; this.hooked = null; this.fight = null; this.reveal = null; this.lineSnap = null;
@@ -650,6 +660,7 @@ class FishingScene {
 
   /* ---------- update ---------- */
   update(dt) {
+    if (this.state === 'fight' && this.fight && this.fight.boss) dt *= this.fight.timeScale || 1; // V3-F: slow-mo on leaps
     this.t += dt; this.stateT += dt;
     const G = this._geo();
     const zone = this.zone;
@@ -745,6 +756,7 @@ class FishingScene {
   }
 
   _openReveal() {
+    if (typeof BossFight !== 'undefined' && BossFight.openShow(this)) return; // V3-F: 巨物结算演出 first
     const f = this.hooked;
     f.x = 0; f.y = 0; f._rot = 0; f.facing = f.targetFacing = 1; f.flipT = 1;
     this.reveal = { t: 0, buttons: [], info: this.revealInfo };
@@ -775,6 +787,7 @@ class FishingScene {
     if (this.hooked && (this.state === 'fight')) {
       const puff = typeof Fish2 !== 'undefined' && Fish2.setPuffOverride; // V3: a hooked puffer blows up
       if (puff) Fish2.setPuffOverride(1);
+      if (this.fight && this.fight.boss) BossFight.drawUnder(ctx, this, G); // V3-F
       this._drawFishAt(ctx, this.hooked, dt, G, this.hooked._rot || 0);
       if (puff) Fish2.setPuffOverride(null);
       this._drawFightFishFx(ctx, G);
@@ -792,6 +805,7 @@ class FishingScene {
     // HUD (screen space)
     this._drawHUD(ctx, G);
     if (this.state === 'reveal') this._drawReveal(ctx, G, dt);
+    if (this._boss) BossFight.drawOverlay(ctx, this, G, dt); // V3-F
     _checkTimeTransition();
   }
 
@@ -1051,6 +1065,8 @@ class FishingScene {
       return this.t - (this._waitStart || 0) > 6 ? '没动静？点一下收线重抛' : '等待咬钩…';
     }
     if (st === 'bite') return '点击提竿！';
+    if (st === 'bossshow') return ''; // V3-F
+    if (st === 'fight' && this.fight.boss) return BossFight.hint(this); // V3-F
     if (st === 'fight') {
       const f = this.fight;
       if (f.T >= f.redStart) return '线要断了！快松手！';
