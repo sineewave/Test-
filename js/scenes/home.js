@@ -152,7 +152,7 @@ class HomeScene {
     const T = HOME_TARGETS[k]; if (!T) return;
     if (this.cat.state === 'sleep' || this.cat.state === 'treadmill') return;
     const act = () => {
-      if (k === 'door') Game.leaveHome?.('city');
+      if (k === 'door') { AudioManager.sfxDoor?.(); Game.leaveHome?.('city'); }
       else if (k === 'arch') Game.leaveHome?.('tank');
       else if (k === 'bed') Game.askSleep?.();
       else if (k === 'treadmill') Game.exercise?.();

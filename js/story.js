@@ -66,7 +66,7 @@ const Story = {
     if (gotItem) inv[STORY_REWARD.item] = (inv[STORY_REWARD.item] || 0) + 1;
     this._hide();
     this._banner(gotItem);
-    AudioManager.sfxAchievement?.();
+    AudioManager.stingChapter?.();
     UIManager.updateHUD();
     Game._autosave?.();
     GameBus.emit('story:chapter', 1);
@@ -327,7 +327,7 @@ const Chapter2 = {
     gs.coins += CH2_REWARD.coins; gs.pearls = (gs.pearls || 0) + CH2_REWARD.pearls;
     Story._banner(false, { kicker: '第二章 · 生命的奥秘', title: '第二章 完成', sub: '你培育出了第一条属于自己的鱼。海獭博士的梦想鱼委托，从此每周更新！',
       rewards: `<span>${icon('coin', 18)}+${CH2_REWARD.coins}</span><span>${icon('pearl', 18)}+${CH2_REWARD.pearls}</span>` });
-    AudioManager.sfxAchievement?.();
+    AudioManager.stingChapter?.();
     UIManager.updateHUD(); Game._autosave?.();
     GameBus.emit('story:chapter', 2);
   },
