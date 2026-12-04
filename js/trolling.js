@@ -473,7 +473,7 @@ class Trolling {
     for (const r of this.rods) {
       if (r.st === 'stow' || r === this.active) continue;
       const tip = this.rodTip(r, G).tip, alarm = r.st === 'strike', wait = r.st === 'hooked';
-      const rad = alarm ? 15 : 10, x = tip.x + (alarm ? 6 : 2), y = tip.y - (alarm ? 22 : 15);
+      const rad = alarm ? 15 : 10, x = tip.x + (alarm ? 6 : 2) + (r.i - 1) * (alarm ? 22 : 8), y = tip.y - (alarm ? 22 : 15) - (2 - r.i) * (alarm ? 10 : 0); // spread: the tips sit close together
       if (!alarm && !wait && sc.state !== 'idle') continue;
       ctx.save();
       const pulse = alarm ? 1 + 0.12 * Math.sin(sc.t * 18) : 1;
