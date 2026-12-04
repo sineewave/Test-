@@ -358,9 +358,9 @@ class FishingEnv {
     }
     // light rays
     this.rays = [];
-    const nr = z === 'deep' ? 0 : 5;
+    const nr = z === 'deep' ? 0 : Underwater._lvl() === '高' ? 5 : 4; // V3-C: one beam fewer below 高 (pays for the caustics)
     for (let i = 0; i < nr; i++) this.rays.push({ x: (i + 0.3 + rnd() * 0.4) / nr, w: 18 + rnd() * 40, ph: rnd() * 6.28, sp: 0.05 + rnd() * 0.05 });
-    const rayLen = (floorY - waterY) * 0.85;
+    const rayLen = (floorY - waterY) * 0.7; // V3-C: the faint tail was most of the fill
     this._rayGrad = null; this._rayLen = rayLen; // gradient is built lazily on the main context
     this._rayCol = FISH_ZONE_ENV[z].ray;
     this._rayA = (this.tod === 'night' ? 0.05 : 0.16) * ((FISH_SKY_WEATHER[this.weather] || {}).light || 1);
@@ -374,12 +374,12 @@ class FishingEnv {
     const B = biomeOf(z), bo = B.boids, sz = Math.max(0.65, Math.min(1, W / 900));
     this.schools = [];
     this.boids = new UWBoids({ schools: 1, n: Underwater.n(bo.n * 0.7, 8), cols: [[_envMix(bo.col[0], this.wMid, 0.35), _envMix(bo.col[1], this.wMid, 0.35)]], size: bo.size * sz,
-      x0: 30, x1: W - 30, top: () => waterY + (floorY - waterY) * 0.25, bottom: () => floorY - (floorY - waterY) * 0.18, rnd, range: W * 0.45, speed: 30 });
+      backPass: Underwater._lvl() === '高', x0: 30, x1: W - 30, top: () => waterY + (floorY - waterY) * 0.25, bottom: () => floorY - (floorY - waterY) * 0.18, rnd, range: W * 0.45, speed: 30 });
     const crabCol = { river: '#8a5a3a', coastal: '#e0884a', mangrove: '#d8442a', tropical: '#ff6a4a', ocean: '#b8663a', polar: '#c87060', deep: '#e8e0d8' }[z];
     this.crabs = (B.critters.crab ? [0, 1] : []).map(() => ({ x: rnd() * W, dir: rnd() < 0.5 ? -1 : 1, sp: 10 + rnd() * 10, t: rnd() * 3, walk: true, legs: 0, s: 0.75 * sz + 0.2, col: crabCol, big: z === 'mangrove' }));
     const cr = B.critters, bigK = cr.whale ? 'whale' : cr.manta ? 'manta' : cr.turtle ? 'turtle' : cr.seal ? 'seal' : cr.ray ? 'manta' : null;
     this.farBig = bigK ? { k: bigK, x: rnd() * W, y: waterY + (floorY - waterY) * (0.35 + rnd() * 0.25), dir: rnd() < 0.5 ? -1 : 1, s: (bigK === 'whale' ? 0.32 : 0.45) * sz, ph: 0 } : null;
-    this._caus = []; this._causY0 = this.L.floorY - 14;
+    this._caus = []; this._causComp = null; this._causY0 = this.L.floorY - 12;
     this._causCol = B.caustic ? B.causticCol : null; this._causA = 0.26 * B.caustic * this.light;
     if (this._causCol && this._causA > 0.03) for (let i = 0; i < Underwater.CAUSTIC_FRAMES; i++) this._causStrip(i); // bake now, not mid-cast
     this._rayTint = null;
@@ -402,14 +402,14 @@ class FishingEnv {
   _causStrip(i) {
     const st = this._caus || (this._caus = []);
     if (st[i]) return st[i];
-    const { W, floorY } = this.L, d = this.dpr, y0 = floorY - 14, h = 66;
+    const { W, floorY } = this.L, d = this.dpr, y0 = floorY - 12, h = 46;
     this._causY0 = y0;
     const c = document.createElement('canvas'); c.width = Math.ceil(W * d); c.height = Math.ceil(h * d);
     const x = c.getContext('2d'); x.setTransform(d, 0, 0, d, 0, -y0 * d);
     const fy = px => floorY + Math.sin(px * 0.017 + 0.7) * 6 + Math.sin(px * 0.051) * 3;
     const band = (a, b) => { const p = new Path2D(); p.moveTo(0, fy(0) + a); for (let px = 16; px <= W + 16; px += 16) p.lineTo(px, fy(px) + a); for (let px = W + 16; px >= 0; px -= 16) p.lineTo(px, fy(px) + b); p.closePath(); return p; };
     const pat = x.createPattern(Underwater.causticFrame(this._causCol, i), 'repeat'); pat.setTransform(new DOMMatrix([1.1, 0, 0, 0.7, 0, 0]));
-    x.fillStyle = pat; x.globalAlpha = this._causA; x.fill(band(-2, 18)); x.globalAlpha = this._causA * 0.4; x.fill(band(18, 44));
+    x.fillStyle = pat; x.globalAlpha = this._causA; x.fill(band(-2, 18)); x.globalAlpha = this._causA * 0.4; x.fill(band(18, 30));
     return (st[i] = c);
   }
   _makeGlow(col) {
@@ -463,23 +463,29 @@ class FishingEnv {
       ctx.restore();
     }
     // V3-C: caustics dancing on the seabed — each loop frame is baked once into a device-pixel strip
-    // (pattern fills are slow on phones), then two strips are cross-faded with plain 1:1 blits.
+    // (pattern fills are slow on phones); two frames are cross-faded into one strip ~12×/s and that
+    // strip is blitted 1:1 every frame.
     if (this._causCol && this._causA > 0.03) {
       const NF = Underwater.CAUSTIC_FRAMES, f = (t * 4) % NF, i0 = Math.floor(f), i1 = (i0 + 1) % NF, u = f - i0;
-      const low = Underwater._lvl() === '低', m = ctx.getTransform(), y0 = this._causY0;
+      let comp = this._causComp;
+      if (!comp) { const a = this._causStrip(0); comp = this._causComp = document.createElement('canvas'); comp.width = a.width; comp.height = a.height; this._causCompT = -1; }
+      if (Math.abs(t - this._causCompT) > 0.08) {
+        this._causCompT = t;
+        const x = comp.getContext('2d'); x.globalCompositeOperation = 'copy';
+        if (Underwater._lvl() === '低') { x.globalAlpha = 1; x.drawImage(this._causStrip(u < 0.5 ? i0 : i1), 0, 0); }
+        else { x.globalAlpha = 1 - u; x.drawImage(this._causStrip(i0), 0, 0); x.globalCompositeOperation = 'lighter'; x.globalAlpha = u; x.drawImage(this._causStrip(i1), 0, 0); }
+      }
+      const m = ctx.getTransform(), y0 = this._causY0;
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      const exact = Math.abs(m.a - this.dpr) < 1e-3 && Math.abs(m.d - this.dpr) < 1e-3; // no fight zoom: 1:1 device blit
-      if (exact) ctx.setTransform(1, 0, 0, 1, Math.round(m.e), Math.round(m.f + y0 * m.d));
-      const blit = (c, a) => { ctx.globalAlpha = a; if (exact) ctx.drawImage(c, 0, 0); else ctx.drawImage(c, 0, y0, c.width / this.dpr, c.height / this.dpr); };
-      if (low) blit(this._causStrip(u < 0.5 ? i0 : i1), 1);
-      else { blit(this._causStrip(i0), 1 - u); blit(this._causStrip(i1), u); }
+      if (Math.abs(m.a - this.dpr) < 1e-3 && Math.abs(m.d - this.dpr) < 1e-3) { ctx.setTransform(1, 0, 0, 1, Math.round(m.e), Math.round(m.f + y0 * m.d)); ctx.drawImage(comp, 0, 0); } // 1:1 device blit
+      else ctx.drawImage(comp, 0, y0, comp.width / this.dpr, comp.height / this.dpr); // fight zoom
       ctx.restore();
     }
     // V3-C: far silhouette, background school
     const fb = this.farBig;
     if (fb) {
       fb.x += fb.dir * 7 * dt; fb.ph += dt; if (fb.x > W + 260) fb.x = -260; if (fb.x < -260) fb.x = W + 260;
-      Underwater[fb.k](ctx, fb.x, fb.y + Math.sin(fb.ph * 0.3) * 6, fb.s, fb.dir, Math.sin(fb.ph * 0.8), _envCss(_envMix(this.wMid, this.wDeep, 0.6), 0.45));
+      Underwater.drawBig(ctx, fb.k, fb.x, fb.y + Math.sin(fb.ph * 0.3) * 6, fb.s, fb.dir, Math.sin(fb.ph * 0.8), fb.col || (fb.col = _envCss(_envMix(this.wMid, this.wDeep, 0.6), 0.45)), this.dpr);
     }
     this.boids.update(dt, t, [], null);
     this.boids.draw(ctx, -100, W + 100, 1);
@@ -488,7 +494,7 @@ class FishingEnv {
     for (const c of this.crabs) { // a crab or two pottering about on the floor
       c.t -= dt; if (c.t <= 0) { c.walk = !c.walk; c.t = c.walk ? 1.5 + Math.random() * 3 : 1.5 + Math.random() * 4; if (Math.random() < 0.4) c.dir = -c.dir; }
       if (c.walk) { c.x += c.dir * c.sp * dt; c.legs += dt * c.sp * 0.6; if (c.x < 20 || c.x > W - 20) c.dir = -c.dir; }
-      Underwater.crab(ctx, c.x, floorY + Math.sin(c.x * 0.017 + 0.7) * 6 + Math.sin(c.x * 0.051) * 3 + 3, c.s, c.dir, c.walk ? c.legs : 0, _envMul(c.col, 0.45 + 0.55 * this.light), c.big);
+      Underwater.drawCrab(ctx, c.x, floorY + Math.sin(c.x * 0.017 + 0.7) * 6 + Math.sin(c.x * 0.051) * 3 + 3, c.s, c.dir, c.walk ? c.legs : 0, c.rgb || (c.rgb = _envMul(c.col, 0.45 + 0.55 * this.light)), c.big, this.dpr);
     }
     // sky above the wave line. V3-C: only the thin band the waves move through is clipped (a full-height
     // clip mask is expensive); everything above it is a plain 1:1 blit.
@@ -534,13 +540,14 @@ class FishingEnv {
     ctx.save(); ctx.lineCap = 'round';
     for (const p of this.plants) {
       const sway = Math.sin(t * (2 * Math.PI / 5.5) * p.sp + p.ph) * p.h * 0.12;
-      ctx.strokeStyle = _envCss(_envMix(this.plantA, this.plantB, p.light * 0.7));
-      ctx.lineWidth = p.w;
+      ctx.strokeStyle = p.css || (p.css = _envCss(_envMix(this.plantA, this.plantB, p.light * 0.7)));
+      ctx.lineWidth = p.w; ctx.beginPath(); // V3-C: all blades of a clump in one stroke
       for (let b = 0; b < p.blades; b++) {
         const bx = p.x + (b - (p.blades - 1) / 2) * 5, h = p.h * (1 - b * 0.15);
-        ctx.beginPath(); ctx.moveTo(bx, floorY + 6);
-        ctx.quadraticCurveTo(bx + sway * 0.3, floorY - h * 0.5, bx + sway + (b - 1) * 4, floorY - h); ctx.stroke();
+        ctx.moveTo(bx, floorY + 6);
+        ctx.quadraticCurveTo(bx + sway * 0.3, floorY - h * 0.5, bx + sway + (b - 1) * 4, floorY - h);
       }
+      ctx.stroke();
       if (p.kind === 'reed' && p.light > 0.55) { ctx.fillStyle = _envCss(this.plantB, 0.6); ctx.beginPath(); ctx.ellipse(p.x + sway, floorY - p.h, 3, 6, 0, 0, Math.PI * 2); ctx.fill(); }
       if (p.kind === 'kelp') {
         ctx.fillStyle = _envCss(this.plantB, 0.55);

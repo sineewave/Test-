@@ -165,6 +165,31 @@ const Underwater = {
     return (this._fore[key] = { c, w, h, sc });
   },
 
+  /* ---------- bitmap cache for small animated critters (one drawImage instead of dozens of path calls) ---------- */
+  _spr: {},
+  /** Cached bitmap of draw(x) painted around (0,0) within the logical box [x0,x1]×[y0,y1], at `res` px per unit. */
+  sprite(key, x0, y0, x1, y1, res, draw) {
+    const k = key + '|' + res; let s = this._spr[k];
+    if (s) return s;
+    const c = document.createElement('canvas'); c.width = Math.ceil((x1 - x0) * res); c.height = Math.ceil((y1 - y0) * res);
+    const x = c.getContext('2d'); x.setTransform(res, 0, 0, res, -x0 * res, -y0 * res); draw(x);
+    return (this._spr[k] = { c, x0, y0, w: x1 - x0, h: y1 - y0 });
+  },
+  /** Far creature silhouette (whale / manta / turtle / seal) as a cached bitmap, 4 flap frames. */
+  BIG_BOX: { whale: [-310, -62, 212, 116], manta: [-124, -96, 76, 92], turtle: [-42, -32, 50, 32], seal: [-78, -24, 60, 24] },
+  drawBig(ctx, kind, px, py, s, dir, flap, col, res) {
+    const bx = this.BIG_BOX[kind], f = Math.round((flap + 1) * 1.5), fl = f / 1.5 - 1;
+    const sp = this.sprite(`big|${kind}|${col}|${dir}|${f}|${s.toFixed(3)}`, bx[0] * s - 2, bx[1] * s - 2, bx[2] * s + 2, bx[3] * s + 2, res, x => this[kind](x, 0, 0, s, 1, fl, col));
+    if (dir > 0) ctx.drawImage(sp.c, px + sp.x0, py + sp.y0, sp.w, sp.h);
+    else { ctx.save(); ctx.translate(px, py); ctx.scale(-1, 1); ctx.drawImage(sp.c, sp.x0, sp.y0, sp.w, sp.h); ctx.restore(); }
+  },
+  /** Crab as a cached bitmap (4 leg phases per direction). col: hex string or [r,g,b]. */
+  drawCrab(ctx, px, py, s, dir, legs, col, big, res) {
+    const f = ((Math.round(legs / (Math.PI / 2)) % 4) + 4) % 4, css = _envCss(col); // col: hex or rgb array
+    const sp = this.sprite(`crab|${css}|${big ? 1 : 0}|${dir}|${f}|${s.toFixed(3)}`, -20 * s, -22 * s, 20 * s, 4 * s, res, x => this.crab(x, 0, 0, s, dir, f * Math.PI / 2, col, big));
+    ctx.drawImage(sp.c, px + sp.x0, py + sp.y0, sp.w, sp.h);
+  },
+
   /* ---------- small painters (world space, ctx already transformed) ---------- */
   /** A rounded boulder. c = base rgb. */
   rock(x, r, c, opt = {}) {
@@ -409,21 +434,21 @@ class UWBoids {
     const size = (this.o.size || 1) * sz;
     for (const S of this.schools) {
       if (S.x < x0 - 300 || S.x > x1 + 300) continue;
-      const body = _envCss(_envMul(S.col[0], light)), back = _envCss(_envMul(S.col[1], light));
-      for (let pass = 0; pass < 2; pass++) {
+      if (S._lk !== light) { S._lk = light; S._body = _envCss(_envMul(S.col[0], light)); S._back = _envCss(_envMul(S.col[1], light)); }
+      const body = S._body, back = S._back;
+      for (let pass = 0; pass < (this.o.backPass === false ? 1 : 2); pass++) {
         x.fillStyle = pass ? back : body; x.beginPath();
         for (const f of S.f) {
           if (f.x < x0 - 30 || f.x > x1 + 30) continue;
-          const sp = Math.hypot(f.vx, f.vy) || 1, c = f.vx / sp, s = f.vy / sp, k = size * f.s, wag = Math.sin(f.ph) * 2.2 * k;
-          // local: nose (+9), back (0,-3.2), tail root (-6), tail tips (-11, ±4)
-          const P = (lx, ly) => [f.x + (lx * c - ly * s) * k, f.y + (lx * s + ly * c) * k];
+          const sp = Math.hypot(f.vx, f.vy) || 1, k = size * f.s, c = f.vx / sp * k, s = f.vy / sp * k, w = Math.sin(f.ph) * 2.2, fx = f.x, fy = f.y;
+          // local (lx, ly) → world: fx + lx·c − ly·s, fy + lx·s + ly·c   (no allocations: this runs for every fish)
           if (!pass) {
-            let p = P(9, 0); x.moveTo(p[0], p[1]);
-            p = P(2, -3.4); x.lineTo(p[0], p[1]); p = P(-6, -1); x.lineTo(p[0], p[1]);
-            p = P(-11, -4 + wag / k); x.lineTo(p[0], p[1]); p = P(-9, wag / k * 0.6); x.lineTo(p[0], p[1]); p = P(-11, 4 + wag / k); x.lineTo(p[0], p[1]);
-            p = P(-6, 1); x.lineTo(p[0], p[1]); p = P(2, 3.2); x.lineTo(p[0], p[1]); x.closePath();
+            x.moveTo(fx + 9 * c, fy + 9 * s);
+            x.lineTo(fx + 2 * c + 3.4 * s, fy + 2 * s - 3.4 * c); x.lineTo(fx - 6 * c + s, fy - 6 * s - c);
+            x.lineTo(fx - 11 * c - (w - 4) * s, fy - 11 * s + (w - 4) * c); x.lineTo(fx - 9 * c - w * 0.6 * s, fy - 9 * s + w * 0.6 * c); x.lineTo(fx - 11 * c - (w + 4) * s, fy - 11 * s + (w + 4) * c);
+            x.lineTo(fx - 6 * c - s, fy - 6 * s + c); x.lineTo(fx + 2 * c - 3.2 * s, fy + 2 * s + 3.2 * c); x.closePath();
           } else {
-            let p = P(8, -0.6); x.moveTo(p[0], p[1]); p = P(2, -3.4); x.lineTo(p[0], p[1]); p = P(-6, -1); x.lineTo(p[0], p[1]); p = P(1, -1.2); x.lineTo(p[0], p[1]); x.closePath();
+            x.moveTo(fx + 8 * c + 0.6 * s, fy + 8 * s - 0.6 * c); x.lineTo(fx + 2 * c + 3.4 * s, fy + 2 * s - 3.4 * c); x.lineTo(fx - 6 * c + s, fy - 6 * s - c); x.lineTo(fx + c + 1.2 * s, fy + s - 1.2 * c); x.closePath();
           }
         }
         x.fill();
