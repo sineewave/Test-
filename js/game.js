@@ -154,7 +154,7 @@ const Game = {
       }
     }
     UIManager.updateHUD(); UIManager.updateCityUI();
-    AudioManager.switchScene('tank');
+    AudioManager.switchScene('home');
     this._tickCount=0;
     this._tickTimer=setInterval(()=>{
       if(++this._tickCount%60===0) this._requestAutosave(); // periodic autosave every 60s
@@ -165,7 +165,7 @@ const Game = {
       for(const f of this.state.tankFish){
         if(f.gainXp(0.025)){
           this.notify(`${f.def.name} 升到 Lv.${f.level}！ 💪`,'achievement');
-          setTimeout(()=>AudioManager.sfxAchievement(),100);
+          setTimeout(()=>AudioManager.sfxLevelUp?.(),100);
           this.tank._spawnLevelUpBurst(f.x, f.y, f.level);
         }
       }
@@ -237,7 +237,7 @@ const Game = {
     document.getElementById('feed-menu')?.classList.add('hidden');
     const staminaOverlay=document.getElementById('stamina-overlay');
     if(staminaOverlay){ staminaOverlay.classList.toggle('hidden',s!=='fishing'); }
-    AudioManager.switchScene(s==='fishing'?'fishing':'tank');
+    AudioManager.switchScene(s);
     const h=document.getElementById('fishing-hint');
     clearTimeout(this._hintTimer);
     if(s==='fishing'){ h.classList.remove('hidden'); this._hintTimer=setTimeout(()=>h.classList.add('hidden'),4200); }
@@ -487,7 +487,7 @@ const Game = {
     this._requestAutosave();
     const pearlRewB=this.state.addCollection(typeId, variant);
     if(pearlRewB>0){ this.state.pearls=(this.state.pearls||0)+pearlRewB; this.notify(`✨ 图鉴完成！+${pearlRewB}🐚`,'achievement'); }
-    AudioManager.sfxCoin();
+    AudioManager.sfxBuy?.();
     this.notify(`购买了 ${def.name}！`,'success');
     UIManager.updateHUD();
     if(this.scene==='aqua') UIManager._renderAqua(this.state);
@@ -500,7 +500,7 @@ const Game = {
     if(this.state.coins<item.price){this.notify(`金币不足（需要 ${item.price}🪙）`,'warning');return;}
     this.state.coins-=item.price; this.state.inventory[itemId]=(owned+1);
     this._requestAutosave();
-    AudioManager.sfxCoin();
+    AudioManager.sfxBuy?.();
     this.notify(`购买了 ${item.name}！`,'success');
     UIManager.updateHUD();
     if(UIManager.activeCityPanel==='shop') UIManager._cityShop(this.state);
@@ -580,7 +580,7 @@ const Game = {
     // 黄金鱼缸立即生效
     if(itemId==='golden_tank') this.notify('黄金鱼缸已激活！鱼缸容量+10 🏆','achievement');
     else this.notify(`购买了 ${item.name}！`,'success');
-    AudioManager.sfxCoin();
+    AudioManager.sfxBuy?.();
     UIManager.updateHUD();
     UIManager._renderShop(this.state);
   },
@@ -599,7 +599,7 @@ const Game = {
     // remove from today's pearl stock so can't buy twice
     this.state.aquaStock.pearlItems=this.state.aquaStock.pearlItems.filter(x=>!(x.fishTypeId===typeId&&x.colorVariant===colorVariant));
     this._requestAutosave();
-    AudioManager.sfxCoin();
+    AudioManager.sfxBuy?.();
     this.notify(`购入了 ${FISH_TYPES[typeId]?.name}（${COLOR_VARIANT_LABELS[colorVariant]||colorVariant}）！`,'achievement');
     UIManager.updateHUD();
     UIManager._renderAqua(this.state);

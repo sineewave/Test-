@@ -150,6 +150,7 @@ Object.assign(Game, {
   sleep() {
     if (this._sleeping || !this.state) return;
     this._sleeping = true; Clock.hold('sleep');
+    AudioManager.sfxSleep?.();
     UIManager.closePanel();
     const go = () => UIManager.p5Fade(true, { text: 'zzz…', ms: 900 }, () => this._p5EndDay('sleep'));
     if (this.scene === 'home' && this.home) this.home.goToBed(go); else go();
@@ -196,6 +197,7 @@ Object.assign(Game, {
     if (this.home) { const c = this.home.cat; c.state = 'sleep'; c.x = 600; c.until = 1e9; c.waking = false; }
     this._autosave();
     GameBus.emit('day:end', summary);
+    AudioManager.stingDaySummary?.();
     UIManager.showDaySummary(summary, () => this._p5Wake(summary));
   },
   _p5Wake(summary) {

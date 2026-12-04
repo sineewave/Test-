@@ -921,13 +921,14 @@ const UIManager = {
   // ── Settings ──────────────────────────────────────────────
   _settings(gs){
     const el=this._c('settings');
-    const sOn=AudioManager.enabled, mOn=AudioManager.musicEnabled&&sOn;
+    const AM=AudioManager, muted=!!AM.muted;
     const sw=(on,fn,label)=>`<button class="switch ${on?'on':''}" role="switch" aria-checked="${on}" aria-label="${label}" onclick="${fn}"></button>`;
+    const amRow=([k,ic,lab])=>{ const v=AM.vol?.[k]??0; return `<div class="settings-row am-row"><label class="settings-row-label am-label" for="am-vol-${k}">${icon(ic,20)}<span>${lab}</span></label><input type="range" class="am-slider" id="am-vol-${k}" data-k="${k}" min="0" max="100" step="1" value="${v}" style="--v:${v}%" aria-valuetext="${v}%"><output class="am-val" for="am-vol-${k}">${v}</output></div>`; };
     const ach=Object.values(gs.achievements);
     el.innerHTML=`
-    <div class="settings-section"><div class="section-head">${icon('sound-on',16)}声音</div><div class="settings-card">
-      <div class="settings-row"><span class="settings-row-label">${icon(sOn?'sound-on':'sound-off',20)}全部声音</span>${sw(sOn,"UIManager.toggleAudio('sound')",'全部声音')}</div>
-      <div class="settings-row"><span class="settings-row-label">${icon('music',20)}背景音乐</span>${sw(mOn,"UIManager.toggleAudio('music')",'背景音乐')}</div>
+    <div class="settings-section"><div class="section-head">${icon('sound-on',16)}声音</div><div class="settings-card am-card${muted?' am-muted':''}">
+      <div class="settings-row"><span class="settings-row-label">${icon(muted?'sound-off':'sound-on',20)}<span>静音<small class="settings-hint">关闭全部声音、环境音与音乐</small></span></span>${sw(muted,"UIManager.toggleAudio('sound')",'静音')}</div>
+      ${[['master','sound-on','主音量'],['music','music','音乐'],['amb','wave','环境音'],['sfx','sparkle','音效']].map(amRow).join('')}
     </div></div>
     <div class="settings-section"><div class="section-head">${icon('observe',16)}画面</div><div class="settings-card">
       <div class="settings-row"><span class="settings-row-label">${icon('observe',20)}<span>观赏模式<small class="settings-hint">隐藏界面，只看鱼缸</small></span></span><button class="btn btn-sm" onclick="UIManager.toggleObsMode()">进入</button></div>
@@ -948,6 +949,11 @@ const UIManager = {
       <div class="stat-tile"><div class="k">${icon('wave',14)}放生</div><div class="v">${gs.stats.released}<small> 次</small></div></div>
       <div class="stat-tile coin"><div class="k">${icon('coin',14)}今日被动收益</div><div class="v">${gs.dailyIncome}<small> / ${PASSIVE_DAILY_CAP}</small></div></div>
     </div></div>`;
+    el.querySelectorAll('.am-slider').forEach(inp=>{
+      const out=inp.parentElement.querySelector('.am-val');
+      inp.oninput=()=>{ const v=+inp.value; AM.setVolume?.(inp.dataset.k,v); out.textContent=v; inp.style.setProperty('--v',v+'%'); inp.setAttribute('aria-valuetext',v+'%'); };
+      inp.onchange=()=>{ AM._save?.(); if(inp.dataset.k==='sfx'||inp.dataset.k==='master') AM.sfxButton?.(); };
+    });
   },
   toggleAudio(type){
     if(type==='sound') AudioManager.toggle(); else AudioManager.toggleMusic();
