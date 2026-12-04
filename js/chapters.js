@@ -131,7 +131,7 @@ const StoryChapters = {
   /** True while a phase-9b overlay is up (dialogue, contest night, cinematic, credits). */
   busy() {
     if (StoryTalk.open()) return true;
-    for (const id of ['p9-contest', 'p9-cine', 'p9-credits']) { const el = document.getElementById(id); if (el && !el.classList.contains('hidden')) return true; } // per frame: no selector parsing
+    for (const id of ['p9-contest', 'p9-cine', 'p9-credits', 'v3h-finale']) { const el = document.getElementById(id); if (el && !el.classList.contains('hidden')) return true; } // per frame: no selector parsing
     return false;
   },
   modalOpen() {
@@ -139,6 +139,8 @@ const StoryChapters = {
   },
   /** Chapter-specific NPC line pool (NPC._ch): the newest running chapter. */
   npcContext() {
+    if (typeof Chapter8 !== 'undefined' && Chapter8.active()) return 8; // V3-H (js/chapters78.js)
+    if (typeof Chapter7 !== 'undefined' && Chapter7.active()) return 7;
     if (typeof Chapter6 !== 'undefined' && Chapter6.active()) return 6;
     if (typeof Chapter5 !== 'undefined' && Chapter5.active()) return 5;
     if (Chapter3.active()) return 3;
@@ -150,6 +152,8 @@ const StoryChapters = {
     Chapter3.maybeStart();
     if (typeof Chapter5 !== 'undefined') Chapter5.maybeStart();
     Chapter6.maybeStart();
+    if (typeof Chapter7 !== 'undefined') Chapter7.maybeStart();
+    if (typeof Chapter8 !== 'undefined') Chapter8.maybeStart();
   },
   /** Arriving somewhere: play the chapter scenes that happen there. */
   onScene(sc) {
@@ -160,25 +164,30 @@ const StoryChapters = {
       Chapter3.onScene(sc);
       if (typeof Chapter5 !== 'undefined') Chapter5.onScene(sc);
       Chapter6.onScene(sc);
+      if (typeof Chapter7 !== 'undefined' && !this.busy()) Chapter7.onScene(sc);
+      if (typeof Chapter8 !== 'undefined' && !this.busy()) Chapter8.onScene(sc);
     }, 650);
   },
   /** Guide bubble for the running chapters (same ring + bubble as chapters 1–2). */
   guide() {
     if (this.modalOpen() || !Game.state) return null;
-    return Chapter6.guide() || (typeof Chapter5 !== 'undefined' && Chapter5.guide()) || Chapter3.guide() || null;
+    return (typeof Chapter8 !== 'undefined' && Chapter8.guide()) || (typeof Chapter7 !== 'undefined' && Chapter7.guide()) || Chapter6.guide() || (typeof Chapter5 !== 'undefined' && Chapter5.guide()) || Chapter3.guide() || null;
   },
   /** Things to finish after a reload (ch6 letter / credits). */
-  resume() { Chapter6.resume(); },
+  resume() { Chapter6.resume(); if (typeof Chapter8 !== 'undefined') Chapter8.resume(); },
   /** 1 s tick: quest card, step latches, contest clock. */
   tick() {
     if (!Game.state || !Game.state.story) { QuestCard.update(); return; }
     Chapter6.evalSteps();
+    if (typeof Chapter8 !== 'undefined') Chapter8.evalSteps();
     if (typeof Chapter5 !== 'undefined') Chapter5.tick?.();
     QuestCard.update();
     // "!" on the 任务 button while something new waits for you
     const dot = document.getElementById('hud-quest-dot');
     if (dot) {
-      const news = ['invited', 'ready', 'hatched'].includes(Chapter3.stage()) || ['invited', 'hatched'].includes(Chapter6.stage()) || (typeof Chapter5 !== 'undefined' && Chapter5.stage() === 'invited');
+      const news = ['invited', 'ready', 'hatched'].includes(Chapter3.stage()) || ['invited', 'hatched'].includes(Chapter6.stage()) || (typeof Chapter5 !== 'undefined' && Chapter5.stage() === 'invited')
+        || (typeof Chapter7 !== 'undefined' && ['invited', 'ready'].includes(Chapter7.stage())) || (typeof Chapter8 !== 'undefined' && Chapter8.stage() === 'invited')
+        || (typeof NpcArcs !== 'undefined' && NpcArcs.readyAny());
       const t = news && !Story.active() ? '!' : ''; if (dot.textContent !== t) dot.textContent = t;
     }
   },
@@ -730,7 +739,7 @@ const QuestCard = {
   _el: null, _sig: '',
   current() {
     if (typeof Story !== 'undefined' && Story.active()) return null; // the tutorial has its own guide
-    const list = [Chapter6.info(), typeof Chapter5 !== 'undefined' ? Chapter5.info() : null, Chapter3.info()].filter(i => i && i.status === 'active');
+    const list = [typeof Chapter8 !== 'undefined' ? Chapter8.info() : null, typeof Chapter7 !== 'undefined' ? Chapter7.info() : null, Chapter6.info(), typeof Chapter5 !== 'undefined' ? Chapter5.info() : null, Chapter3.info()].filter(i => i && i.status === 'active');
     return list[0] || null;
   },
   update(force) {
