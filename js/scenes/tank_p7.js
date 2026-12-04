@@ -368,10 +368,10 @@ Object.assign(TankScene.prototype, {
   },
   _p7AlgaeLayer() {
     const A = this._p7AlgaeSpots(), W = this.W, H = this.H, dirt = 1 - (this.gs.tank?.clean ?? 100) / 100;
-    const lkey = `${Math.round(dirt * 50)}`;
+    const lkey = `${Math.round(dirt * 50)}|${this.canvas.dpr || 1}|${W}|${H}`;
     if (A.layer && (A.lkey === lkey || this._p7.clean)) return A;
     A.lkey = lkey;
-    if (!A.layer || A.layer.W !== W || A.layer.H !== H) A.layer = Env.layer(W, H, Math.min(2, this.canvas.dpr || 1));
+    if (!A.layer || A.layer.W !== W || A.layer.H !== H || A.layer.s !== (this.canvas.dpr || 1)) A.layer = Env.layer(W, H, this.canvas.dpr || 1);
     const g = A.layer.g;
     g.save(); g.setTransform(A.layer.s, 0, 0, A.layer.s, 0, 0); g.clearRect(0, 0, W, H); g.globalCompositeOperation = 'source-over';
     if (dirt > 0.02) {

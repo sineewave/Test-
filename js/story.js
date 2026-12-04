@@ -69,6 +69,8 @@ const Story = {
     AudioManager.stingChapter?.();
     UIManager.updateHUD();
     Game._autosave?.();
+    // phase 9C: the tutorial used to end with no next step at all
+    setTimeout(() => { if (['tank', 'home'].includes(Game.scene)) this.say({ who: 'cat', text: '今天还早！再去码头钓几条鱼，卖鱼换金币、逛逛商场吧。天黑前回家睡觉，明天也许会有新的信哦。', ms: 9000 }); }, 7600);
     GameBus.emit('story:chapter', 1);
   },
   _banner(gotItem, o = {}) {
@@ -162,7 +164,13 @@ const Story = {
   },
   _fishName() { const f = Game.state.basket.find(x => x.def && x.def.tankable); return f ? f.def.name : '它'; },
   _tip(k) { const s = this.s; if (s && !s.tips[k]) { s.tips[k] = true; } },
-  _focusOnce(name) { if (!this._focused[name] && Game.home) { this._focused[name] = true; Game.home.focus(name); } },
+  _focusOnce(name) {
+    if (!Game.home) return;
+    // phase 9C: also re-pan when the target has drifted off screen (the ring pointed at nothing on phones)
+    const r = Game.home.targetRect(name), W = Game.canvas?.logicalW || 0;
+    const off = r && W && (r.x + r.w * 0.5 < 0 || r.x + r.w * 0.5 > W);
+    if (!this._focused[name] || (off && !(Game.home.cam.manualT > 0))) { this._focused[name] = true; Game.home.focus(name); }
+  },
 
   /* ---------- DOM: ring + bubble ---------- */
   _ensureDom() {
@@ -242,7 +250,11 @@ const Story = {
   Game.toTank = function (idx) {
     const n = this.state.tankFish.length;
     const r = origToTank.call(this, idx);
-    if (this.state.tankFish.length > n && Story.step() === 'tank') Story.go('watch');
+    if (this.state.tankFish.length > n && Story.step() === 'tank') {
+      Story.go('watch');
+      // phase 9C: the now-empty basket said "go fishing"; close it so the guide can point at the tank
+      setTimeout(() => { if (UIManager.active === 'basket') UIManager.closePanel(); }, 700);
+    }
     return r;
   };
   // ⑤ kept in the basket (or released → try again)

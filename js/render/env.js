@@ -207,15 +207,18 @@ class EnvCaustics {
  *  each layer is just translated (slow drift) with breathing alpha: two cheap blits. */
 class EnvRays {
   constructor(rays, ang = -0.3) { this.rays = rays; this.ang = ang; this.layers = null; this.key = ''; }
-  build(W, H) {
-    this.W = W; this.H = H; this.rh = Math.ceil(H * 0.92); this.pad = Math.ceil(W * 0.04);
-    this.layers = [0, 1].map(() => Env.canvas(W + this.pad * 2, this.rh));
+  /** dpr: layers at device resolution (phase 9C) so the per-frame draw is a 1:1, pixel-aligned blit —
+   *  a scaled full-screen blit was the single most expensive thing in the tank on a software canvas. */
+  build(W, H, dpr = 1) {
+    this.W = W; this.H = H; this.rh = Math.ceil(H * 0.92); this.pad = Math.ceil(W * 0.04); this.s = dpr;
+    this.layers = [0, 1].map(() => Env.canvas((W + this.pad * 2) * dpr, this.rh * dpr));
     this.key = '';
   }
   _render(col) {
     this.layers.forEach((c, i) => {
       const g = c.getContext('2d');
       g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height);
+      g.setTransform(this.s, 0, 0, this.s, 0, 0);
       g.translate(this.pad, 0);
       // drift 0 and a phase that puts the breathing term at its peak (full beam alpha)
       const rays = this.rays.filter((r, k) => k % 2 === i).map(r => Object.assign({}, r, { drift: 0, ph: Math.PI / 2 / 1.7 }));
@@ -227,11 +230,12 @@ class EnvRays {
     const key = ((col[0] >> 4) << 8) | ((col[1] >> 4) << 4) | (col[2] >> 4);
     if (key !== this.key) { this.key = key; this._render(col); }
     ctx.save();
+    const s = this.s || 1;
     for (let i = 0; i < 2; i++) {
       const per = i ? 29 : 37, ph = i ? 2.1 : 0;
-      const ox = Math.round(Math.sin(t * Env.TAU / per + ph) * this.pad * 0.9);
+      const x = Math.round((Math.sin(t * Env.TAU / per + ph) * this.pad * 0.9 - this.pad) * s) / s; // whole device px
       ctx.globalAlpha = Math.min(1, alpha * (0.62 + 0.38 * Math.sin(t * Env.TAU / (per * 0.55) + ph * 1.9)));
-      ctx.drawImage(this.layers[i], ox - this.pad, 0, this.layers[i].width, this.layers[i].height);
+      ctx.drawImage(this.layers[i], x, 0, this.layers[i].width / s, this.layers[i].height / s);
     }
     ctx.restore();
   }
@@ -241,7 +245,7 @@ class EnvRays {
 class EnvSnow {
   constructor(seed = 7) { this.r = Env.rng(seed); this.p = []; this.W = 0; this.H = 0; }
   resize(W, H, density = 1) {
-    const n = Math.round(Env.clamp(W * H / 13000, 28, 120) * density);
+    const n = Math.round(Env.clamp(W * H / 13000, 28, 120) * density * (typeof Quality !== 'undefined' ? Quality.particles() : 1));
     const sx = this.W ? W / this.W : 1, sy = this.H ? H / this.H : 1;
     for (const q of this.p) { q.x *= sx; q.y *= sy; }
     while (this.p.length < n) {

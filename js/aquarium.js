@@ -17,12 +17,13 @@ const AQ = {
   DIRT_PER_MIN: 20 / 1200, // ≈ 20 per day with 4 fish; more fish → faster
   FEED_PELLET: 22,         // hunger removed per pellet eaten
   OPEN: 540, CLOSE: 1080,  // 09:00 – 18:00
-  TICKET: [3, 4, 6, 8, 14],                // ticket price by star level
-  STAR_AT: [0, 45, 90, 220, 450],          // 3-day average score needed for each star
-  VISIT_K: 18, VISIT_EXP: 0.265,           // visitors/day = K × (fishAppeal × (beauty+30))^EXP × mood × clean
+  TICKET: [2, 4, 5, 7, 9],                 // ticket price by star level (phase 9C: was 3/4/6/8/14)
+  STAR_AT: [0, 50, 200, 450, 650],         // 3-day average score needed for each star (phase 9C: was 45/90/220/450)
+  VISIT_K: 10, VISIT_EXP: 0.265, // (phase 9C: K was 18 — tickets outearned everything else)           // visitors/day = K × (fishAppeal × (beauty+30))^EXP × mood × clean
   BASE_BEAUTY: 10,                         // grandpa's built-in scenery
   CLEAN_COST: 3,                           // stamina per cleaning session
   DROP_CAP: 60,                            // coins from fish drops per day (a bonus, not income)
+  GROW_PER_MIN: 1,                         // phase 9C: fish age (s) per game minute × growthMult — they grow while you are out
 };
 const AQ_VISITOR_NAMES = ['水獭先生', '兔子小姐', '三花猫奶奶', '小浣熊', '狸猫大叔', '兔兔一家', '水獭小妹', '黑猫学长', '橘猫店长', '海獭博士的学生'];
 
@@ -149,7 +150,10 @@ const Aquarium = {
   tick(moved, c) {
     const gs = Game.state; if (!gs || !gs.tank || !moved) return;
     const t = gs.tank, F = gs.tankFish || [];
-    for (const f of F) { this.ensureFish(f); f.hunger = Math.min(100, f.hunger + AQ.HUNGER_PER_MIN * moved); }
+    for (const f of F) {
+      this.ensureFish(f); f.hunger = Math.min(100, f.hunger + AQ.HUNGER_PER_MIN * moved);
+      f.age = (f.age || 0) + AQ.GROW_PER_MIN * moved * this.growthMult(f); // grows on game time (plan §3), not while watched
+    }
     t.clean = Math.max(0, t.clean - AQ.DIRT_PER_MIN * (0.7 + 0.075 * F.length) * moved);
     if (t.fear > 0) t.fear = Math.max(0, t.fear - 0.12 * moved);
     const bt = this.beauty(gs).total, k = 1 - Math.exp(-moved / 90);

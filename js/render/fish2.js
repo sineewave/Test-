@@ -527,6 +527,7 @@ const Fish2 = (() => {
 
   // ── Build ──
   const MAXN = 48;
+  let SLICE_K = 1; // 画质 slice scale
   function build(phenotype, opts = {}) {
     const ph = normalize(phenotype);
     const ppu = opts.ppu || 1.6; // target screen px per model unit (decides texture resolution + outline width)
@@ -953,7 +954,7 @@ const Fish2 = (() => {
     if (m.plan === 'ray') { drawRay(ctx, m, B, o); ctx.restore(); return; }
     let N = pxLen < 50 ? 10 : pxLen < 120 ? 14 : pxLen < 220 ? 20 : 26;
     if (m.plan === 'eel') N = Math.round(N * 1.5); else if (m.plan === 'seahorse') N = Math.max(24, Math.round(N * 1.4));
-    N = Math.min(MAXN, N);
+    N = Math.min(MAXN, m.plan === 'seahorse' ? N : Math.max(6, Math.round(N * SLICE_K)));
     const M = pxLen < 60 ? 5 : 9, lod = pxLen < 40 ? 0 : 1;
     m.small = pxLen < 45;
     sampleSpine(m, o, N);
@@ -968,5 +969,7 @@ const Fish2 = (() => {
     ctx.restore();
   }
 
-  return { build, draw, normalize, PROFILES, TAILS, hexToHsl, glowSprite };
+  /** 画质: scales the slice count (Quality, js/render/viewport.js). */
+  function setSliceScale(k) { SLICE_K = Math.max(0.4, Math.min(1, Number(k) || 1)); }
+  return { build, draw, normalize, PROFILES, TAILS, hexToHsl, glowSprite, setSliceScale };
 })();

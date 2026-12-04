@@ -29,14 +29,14 @@ const ZONE_MAP_POS = {
    ============================================ */
 const SHOP_ITEMS = [
   { id:'brine_shrimp',name:'丰年虾',   icon:'🦐', desc:'繁育室鱼苗饲料：每喂5次鱼苗长成幼鱼',           price:20, maxOwn:99 },
-  { id:'fish_food',   name:'基础鱼粮', icon:'🍖', desc:'消耗品：投喂鱼只增加亲昵度，亲昵满的鱼不再逃跑', price:15, maxOwn:99 },
+  { id:'fish_food',   name:'基础鱼粮', icon:'🍖', desc:'鱼缸里的鱼饿了就喂一把：吃饱了心情好、长得快、访客也多', price:15, maxOwn:99 },
   { id:'tank_light',  name:'鱼缸灯',   icon:'💡', desc:'鱼缸容量+2（上限3个，共+6）',         price:200, maxOwn:3 },
   { id:'lucky_bait',  name:'幸运鱼饵', icon:'🪱', desc:'捕捞场鱼出现更频繁（上限3个）',       price:120, maxOwn:3 },
-  { id:'rare_rod',    name:'精英鱼竿', icon:'🎣', desc:'稀有鱼出现概率+20%',                   price:500, maxOwn:1 },
+  { id:'rare_rod',    name:'精英鱼竿', icon:'🎣', desc:'稀有鱼出现概率+20%',                   price:1500, maxOwn:1 },
   { id:'carbon_rod',  name:'碳素鱼竿', icon:'🎣', desc:'抛得更远，张力红区更晚到来',                     price:800,   maxOwn:1 },
   { id:'alloy_rod',   name:'合金鱼竿', icon:'🎣', desc:'抛距+14%，更耐拉扯，收线更快',                  price:3000,  maxOwn:1 },
   { id:'master_rod',  name:'大师鱼竿', icon:'🎣', desc:'抛距+20%，张力容错大幅提升',                    price:12000, maxOwn:1 },
-  { id:'legend_rod',  name:'传说鱼竿', icon:'🎣', desc:'最强鱼竿：抛距+25%，断线前多撑0.15秒',          price:40000, maxOwn:1 },
+  { id:'legend_rod',  name:'传说鱼竿', icon:'🎣', desc:'最强鱼竿：抛距+25%，断线前多撑0.15秒',          price:30000, maxOwn:1 },
   { id:'smooth_reel', name:'顺滑渔轮', icon:'🌀', desc:'收线速度+15%',                                  price:600,   maxOwn:1 },
   { id:'pro_reel',    name:'专业渔轮', icon:'🌀', desc:'收线速度+28%',                                  price:2500,  maxOwn:1 },
   { id:'braided_line',name:'编织鱼线', icon:'🧵', desc:'进入红区后多撑0.2秒才断',                       price:450,   maxOwn:1 },
@@ -177,6 +177,33 @@ function _getDailyAquaStock(gs) {
   return items;
 }
 
+// Phase 9C balance: aqua-market (龟婆婆) buy prices by rarity (× colour-variant multiplier). Kept above what
+// the same fish sells for fresh on the best market day, so buy-and-flip never pays; growing one up still can.
+const AQUA_BUY_PRICES = { common: 40, uncommon: 180, rare: 600 };
+const PEARL_LEGEND_PRICE = 100; // a legendary from the pearl stall: a late-game treat (was 40)
+// Legendary offspring (BREED_CHART legend routes and the 25% rare-pair roll) need a parent of this generation:
+// wild-caught rares alone cannot breed a legend in a week (plan §5: first legendary around day 30).
+const LEGEND_MIN_GEN = 3;
+/** Why a legend route cannot hatch a legend yet (null = it can). Legends also wait for chapter 6 (grandpa's pages). */
+function legendBreedLock(parentGen) {
+  if (parentGen < LEGEND_MIN_GEN) return `亲鱼要养到第${LEGEND_MIN_GEN}代`;
+  const st = typeof Game !== 'undefined' && Game.state && Game.state.story;
+  if (st && typeof st === 'object' && (!st.ch6 || st.ch6.stage === 'invited')) return '传说的秘密还没有揭开';
+  return null;
+}
+/** The 25% "a rare pair sometimes hatches a 幻彩鱼" surprise only opens after chapter 6 (the recipe comes first). */
+function legendSurpriseOpen() {
+  const st = typeof Game !== 'undefined' && Game.state && Game.state.story;
+  return !(st && typeof st === 'object') || ['grown', 'done'].includes(st.ch6?.stage);
+}
+/** Aqua-market price of a stall fish: rarity price × its real gene value (never below the old variant table). */
+function aquaBuyPrice(gs, typeId, variant) {
+  const def = FISH_TYPES[typeId]; if (!def) return 99;
+  let vm = COLOR_VARIANT_PRICE_MULT[variant] || 1;
+  try { vm = Math.max(vm, Genetics2.valueMultiplier(genomeForVariant(typeId, variant, _aquaSeed(gs, typeId, false)))); } catch (e) { /* legacy */ }
+  return Math.ceil((AQUA_BUY_PRICES[def.rarity] || 99) * vm);
+}
+
 function _getDailyPearlStock(gs) {
   const today=new Date().toDateString();
   if(gs.aquaStock?.pearlDate===today) return gs.aquaStock.pearlItems||[];
@@ -189,7 +216,7 @@ function _getDailyPearlStock(gs) {
   const rIdx=Math.floor(rng()*rares.length);
   const vIdx=Math.floor(rng()*fancyVariants.length);
   const items=[
-    {fishTypeId:legendaries[lIdx]?.id||12, colorVariant:'iridescent', pricePearl:40},
+    {fishTypeId:legendaries[lIdx]?.id||12, colorVariant:'iridescent', pricePearl:PEARL_LEGEND_PRICE},
     {fishTypeId:rares[rIdx]?.id||8,         colorVariant:fancyVariants[vIdx], pricePearl:12},
   ].filter(x=>FISH_TYPES[x.fishTypeId]);
   if(!gs.aquaStock) gs.aquaStock={date:null,items:[],bought:[]}; // date:null so the coin stock still generates
@@ -217,13 +244,16 @@ function getSpeciesCompatibility(typeA, typeB) {
   return                          { label:'远缘杂交 ☆☆☆', intervalMult:1.60, mutMult:2.5,  color:'#f06a6a', emoji:'❤️' };
 }
 
-function getBreedResult(a, b, mutMult=1) {
+function getBreedResult(a, b, mutMult=1, parentGen=LEGEND_MIN_GEN) {
   const key = `${Math.min(a,b)}-${Math.max(a,b)}`;
-  if (BREED_CHART[key]) return BREED_CHART[key];
+  const young = !!legendBreedLock(parentGen); // phase 9C: legends need an old line (and chapter 6)
+  const res = BREED_CHART[key];
+  if (res && !(young && FISH_TYPES[res]?.rarity === 'legendary')) return res;
+  if (res) return Math.random() < 0.5 ? a : b; // a legend route with too young a line: like one parent
   const r = Math.random();
   if (r < Math.min(0.10 * mutMult, 0.80)) {
     // 突变：随机可繁育物种，稀有度越高概率越低
-    const pool = Object.values(FISH_TYPES).filter(f => f.tankable);
+    const pool = Object.values(FISH_TYPES).filter(f => f.tankable && !(young && f.rarity === 'legendary'));
     const wt = { common:8, uncommon:5, rare:2, legendary:1 };
     const total = pool.reduce((s,f)=>s+(wt[f.rarity]||1),0);
     let roll = Math.random()*total;
@@ -233,7 +263,7 @@ function getBreedResult(a, b, mutMult=1) {
   // 传说触发保留
   const ro = { common:0, uncommon:1, rare:2, legendary:3 };
   const max = Math.max(ro[FISH_TYPES[a].rarity], ro[FISH_TYPES[b].rarity]);
-  if (max >= 2 && Math.random() < 0.25) return 12;
+  if (max >= 2 && !young && legendSurpriseOpen() && Math.random() < 0.25) return 12;
   // 随父或随母
   return r < 0.55 ? a : b;
 }
@@ -513,6 +543,8 @@ const DIVE_SUITS = [
   { id: 'dive_suit3', o2: 130, depth: 99999 },
 ];
 const DIVE_COST = { stamina: 15, minutes: 45, blackoutStamina: 10 };
+// Phase 9C: treasure chests refill after chestDays (clams after clamDays); coins = 25–70 × (1 + depth/chestDepth) × (1 + zone index × chestZone)
+const DIVE_LOOT = { chestDays: 4, clamDays: 2, chestDepth: 2000, chestZone: 0.15 };
 
 /* Per-zone dive sites. w / floor: world size in px (floor = deepest point). net: species the net can catch
    (common / uncommon, small or medium). photo: large or rare creatures (camera only). jelly / eel: hazard

@@ -234,7 +234,7 @@ class FishingEnv {
 
   // ───────────────────────── underwater cross-section ─────────────────────────
   _buildUnder() {
-    const { W, H, waterY, floorY } = this.L, top = waterY - 14;
+    const { W, H, waterY, floorY } = this.L, top = Math.floor((waterY - 14) * this.dpr) / this.dpr; // device-px aligned → 1:1 blit
     const [c, x] = this._canvas(W, H - top); this.under = c; this.underTop = top;
     x.translate(0, -top);
     const g = x.createLinearGradient(0, waterY, 0, H);
@@ -338,7 +338,7 @@ class FishingEnv {
     this._rayA = (this.tod === 'night' ? 0.05 : 0.16) * ((FISH_SKY_WEATHER[this.weather] || {}).light || 1);
     // drifting motes (plankton / bioluminescence)
     this.motes = [];
-    const nm = z === 'deep' ? 46 : 26;
+    const nm = Quality.n(z === 'deep' ? 46 : 26);
     for (let i = 0; i < nm; i++) this.motes.push({ x: rnd() * W, y: waterY + 10 + rnd() * (floorY - waterY), r: 0.6 + rnd() * 1.6, sp: 4 + rnd() * 8, ph: rnd() * 6.28 });
     this._glow = this._makeGlow(FISH_ZONE_ENV[z].mote);
     // distant fish schools (tiny silhouettes)
@@ -356,7 +356,7 @@ class FishingEnv {
     for (let i = 0; i < nc; i++) this.clouds.push({ x: rnd() * (W + 300) - 150, y: waterY * (0.08 + rnd() * 0.45), s: 0.6 + rnd() * 0.8, v: 6 + rnd() * 10, k: i % 3, a: 0.65 + rnd() * 0.35 });
     // rain
     this.rain = [];
-    const nrain = this.weather === 'storm' ? 120 : this.weather === 'rainy' ? 70 : 0;
+    const nrain = this.weather === 'storm' ? Quality.n(120) : this.weather === 'rainy' ? Quality.n(70) : 0;
     for (let i = 0; i < nrain; i++) this.rain.push({ x: rnd() * W, y: rnd() * H, l: 8 + rnd() * 10, v: 420 + rnd() * 260 });
     this._fogSprite = this.weather === 'fog' ? this._makeFog() : null;
     // polar floes on the surface
@@ -396,7 +396,8 @@ class FishingEnv {
   /** Underwater body + sky (clipped above the animated surface) + clouds. */
   drawBack(ctx, t, dt) {
     const { W, H, waterY, floorY } = this.L;
-    ctx.drawImage(this.under, 0, this.underTop, W, H - this.underTop);
+    const d = this.dpr; // phase 9C: draw the cached layers at exactly their pixel size (1:1, no resampling)
+    ctx.drawImage(this.under, 0, this.underTop, this.under.width / d, this.under.height / d);
     // light rays (slow, 10 s+ cycles)
     if (this.rays.length) {
       if (!this._rayGrad) {
@@ -431,7 +432,7 @@ class FishingEnv {
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(W, 0);
     for (let px = W; px >= -8; px -= 8) ctx.lineTo(px, this.waveY(px, t));
     ctx.closePath(); ctx.clip();
-    ctx.drawImage(this.sky, 0, 0, W, waterY + 6);
+    ctx.drawImage(this.sky, 0, 0, this.sky.width / d, this.sky.height / d);
     for (const c of this.clouds) {
       c.x += c.v * dt; if (c.x > W + 150) c.x = -200 - Math.random() * 100;
       ctx.globalAlpha = c.a; const s = c.s * Math.max(0.7, Math.min(1.3, W / 900));

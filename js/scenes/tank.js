@@ -330,7 +330,7 @@ class TankEnv {
       { x: -0.08 * fw, y: 0, ang: -0.5, len: fw * 0.95, wid: fw * 0.2, curl: 0.28 },
     ];
     this.frond2 = new EnvFrond(fw * 1.5, fh, dpr, leaves2.map(L => Object.assign(L, { x: L.x + fw * 0.15 })), ffill, 'rgba(60,110,84,0.35)', true);
-    this.rays.build(W, H);
+    this.rays.build(W, H, dpr);
 
     this.snow.resize(W, H);
   }
@@ -616,7 +616,7 @@ class TankScene {
     this.t += dt;
     const W=this.W, H=this.H;
     const proc=this._theme()==='proc';
-    if (this.t - this.lastBubble > (proc ? 0.22+Math.random()*0.35 : 0.8+Math.random()*1.4)) { this.lastBubble=this.t; this._spawnBubble(); }
+    if (this.t - this.lastBubble > (proc ? 0.22+Math.random()*0.35 : 0.8+Math.random()*1.4) / Quality.particles()) { this.lastBubble=this.t; this._spawnBubble(); }
     this.bubbles = this.bubbles.filter(b=>b.y>(proc?4:-20));
     for (const b of this.bubbles) {
       b.y-=b.vy*dt*60; b.alpha=Math.min(1,b.alpha+dt*1.5);
@@ -643,7 +643,7 @@ class TankScene {
     for (const f of this.gs.tankFish) {
       // 成长 — phase 7: mood speeds it up, starving stops it (the old passive income is replaced by
       // aquarium visitors, see js/aquarium.js)
-      f.age += dt * (typeof Aquarium!=='undefined' ? Aquarium.growthMult(f) : 1);
+      if(typeof Aquarium==='undefined') f.age += dt; // phase 9C: growth runs on the game clock (Aquarium.tick)
       const cruise=f.def.speed*0.4*(this._p7SpeedMult ? this._p7SpeedMult(f) : 1);
       // 逃跑计时
       if(f.fleeTimer>0){ f.fleeTimer-=dt; if(f.fleeTimer<=0){f.fleeTimer=0; f.vx=(Math.random()>0.5?1:-1)*cruise; this._setFacing(f, f.vx>0?1:-1);} }

@@ -35,7 +35,7 @@ const Viewport = {
       ctx.setTransform(canvas.dpr || 1, 0, 0, canvas.dpr || 1, 0, 0);
       return false;
     }
-    const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), this.MAX_DPR);
+    const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), this.MAX_DPR, Quality.dprCap());
     const bw = Math.max(1, Math.round(w * dpr)), bh = Math.max(1, Math.round(h * dpr));
     const changed = canvas.width !== bw || canvas.height !== bh ||
       canvas.logicalW !== w || canvas.logicalH !== h || canvas.dpr !== dpr;
@@ -55,6 +55,50 @@ const Viewport = {
     return { x: clientX - r.left, y: clientY - r.top };
   },
 };
+
+/* ============================================
+   QUALITY (画质 高 / 中 / 低) — phase 9C
+   Per device (localStorage), not per save. Scales the canvas DPR cap, ambient particle counts
+   (marine snow, motes, rain, bubbles) and Fish 2.0 slice counts; 中 / 低 also drop the glass blur
+   (backdrop-filter, the most expensive thing to composite over a moving canvas).
+   Default: 中 on devices with ≤ 4 cores, 高 otherwise.
+   ============================================ */
+const Quality = {
+  KEY: 'aqua_quality',
+  LEVELS: {
+    '高': { id: 'high', dpr: 2.5,  particles: 1,    slices: 1,    hint: '最清晰，适合较新的手机和电脑' },
+    '中': { id: 'mid',  dpr: 1.75, particles: 0.6,  slices: 0.75, hint: '更省电，画面略柔和' },
+    '低': { id: 'low',  dpr: 1.25, particles: 0.35, slices: 0.55, hint: '最流畅，适合老手机' },
+  },
+  level: null,
+  defaultLevel() { const n = navigator.hardwareConcurrency || 4; return n <= 4 ? '中' : '高'; },
+  get p() { return this.LEVELS[this.level] || this.LEVELS['高']; },
+  dprCap() { return this.p.dpr; },
+  particles() { return this.p.particles; },
+  /** Scale a particle count (at least `min`). */
+  n(count, min = 1) { return Math.max(min, Math.round(count * this.p.particles)); },
+  init() {
+    let q = null;
+    try { q = localStorage.getItem(this.KEY); } catch (e) { /* private mode */ }
+    this.apply(this.LEVELS[q] ? q : this.defaultLevel(), false);
+  },
+  set(q) {
+    if (!this.LEVELS[q] || q === this.level) return;
+    try { localStorage.setItem(this.KEY, q); } catch (e) { /* */ }
+    this.apply(q, true);
+  },
+  apply(q, live) {
+    this.level = q;
+    document.documentElement.dataset.quality = this.p.id;
+    if (typeof Fish2 !== 'undefined' && Fish2.setSliceScale) Fish2.setSliceScale(this.p.slices);
+    if (!live || typeof Game === 'undefined' || !Game.canvas) return;
+    for (const sc of [Game.tank, Game.breeding, Game.fishing, Game.dive, Game.home]) {
+      if (sc && sc.env) { sc.env.key = ''; if (sc.env.snow) sc.env.snow.p = []; } // rebuild layers, re-seed particles
+    }
+    Viewport.fit(Game.canvas); // new DPR → 'viewportresize' → scenes rebuild their cached layers
+  },
+};
+Quality.init();
 
 /** Logical (CSS px) size of a canvas; falls back to the backing store if never fitted. */
 function viewSize(canvas) {

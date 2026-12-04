@@ -487,7 +487,7 @@ const UIManager = {
       html+=`<div class="section-head">${icon('fish',16)}功能鱼仓库<span class="count">${total} 条</span></div>`;
       for(const [typeId,cnt] of stackEntries){
         const def=FISH_TYPES[typeId]; if(!def) continue;
-        const totalCoins=cnt*def.basePrice;
+        const totalCoins=cnt*def.basePrice*SELL_PRICE_MULT;
         const convertBatches=def.scoreConvert?Math.floor(cnt/10):0;
         const convertBtn=def.scoreConvert&&convertBatches>0
           ?`<button class="btn btn-sm" onclick="Game.convertStack(${typeId})">${icon('star',14)}换 ${convertBatches*5} 分</button>`:'';
@@ -495,7 +495,7 @@ const UIManager = {
           <div class="stack-thumb">${this._fishThumb(typeId)}<span class="stack-count">×${cnt}</span></div>
           <div class="stack-info">
             <div class="stack-name">${def.name}<span class="stack-tag">${def.scoreConvert?'积分鱼':'金钱鱼'}</span></div>
-            <div class="stack-hint">单条 ${_coin(def.basePrice,13)}${def.scoreConvert?' · 每 10 条换 5 分':''}</div>
+            <div class="stack-hint">单条 ${_coin(def.basePrice*SELL_PRICE_MULT,13)}${def.scoreConvert?' · 每 10 条换 5 分':''}</div>
           </div>
           <div class="stack-actions">
             <button class="btn btn-sm btn-gold" onclick="Game.sellStack(${typeId})">全部卖 ${icon('coin',14)}${totalCoins}</button>
@@ -768,7 +768,9 @@ const UIManager = {
   /** 4 deterministic sample babies (Genetics2.breed with fixed seeds), drawn with Fish 2.0. */
   _offspringSamples(fA, fB){
     const mA=maskedGenome(fA), mB=maskedGenome(fB);
-    const key=`${BREED_CHART[`${Math.min(fA.type,fB.type)}-${Math.max(fA.type,fB.type)}`]||''}`;
+    let key=`${BREED_CHART[`${Math.min(fA.type,fB.type)}-${Math.max(fA.type,fB.type)}`]||''}`;
+    const lock=key&&FISH_TYPES[key]?.rarity==='legendary'?legendBreedLock(Math.max(fA.generation||1,fB.generation||1)):null;
+    if(lock) key='';
     const base=_strHash(`${fA.id}|${fB.id}`)+this._breedReroll*1013;
     const samples=[];
     for(let i=0;i<4;i++){
@@ -778,7 +780,7 @@ const UIManager = {
     }
     let h=`<div class="g2-card"><div class="g2-card-head"><span>${icon('egg',16)}可能的后代</span><button class="btn btn-sm btn-ghost g2-reroll" onclick="UIManager.rerollOffspring()" aria-label="再看看">🎲 再看看</button></div><div class="g2-samples">`;
     samples.forEach((s,i)=>{ h+=`<div class="g2-sample"><canvas data-sample="${i}" width="168" height="120"></canvas><div class="g2-sample-name">${_esc(fishStrainName(s))}</div></div>`; });
-    h+=`</div>${key?`<div class="g2-sub g2-chart-note">✨ 这一对有机会孵出 ${_esc(FISH_TYPES[key]?.name||'')}！</div>`:''}</div>`;
+    h+=`</div>${key?`<div class="g2-sub g2-chart-note">✨ 这一对有机会孵出 ${_esc(FISH_TYPES[key]?.name||'')}！</div>`:lock?`<div class="g2-sub g2-chart-note">✨ 传说中的组合……不过${_esc(lock)}。</div>`:''}</div>`;
     return { html:h, samples };
   },
   _drawOffspringSamples(el, samples){
@@ -931,6 +933,7 @@ const UIManager = {
       ${[['master','sound-on','主音量'],['music','music','音乐'],['amb','wave','环境音'],['sfx','sparkle','音效']].map(amRow).join('')}
     </div></div>
     <div class="settings-section"><div class="section-head">${icon('observe',16)}画面</div><div class="settings-card">
+      <div class="settings-row p9c-quality-row"><span class="settings-row-label">${icon('sparkle',20)}<span>画质<small class="settings-hint">${Quality.p.hint}</small></span></span><div class="p9c-seg" role="radiogroup" aria-label="画质">${Object.keys(Quality.LEVELS).map(q=>`<button class="p9c-seg-btn${Quality.level===q?' on':''}" role="radio" aria-checked="${Quality.level===q}" onclick="UIManager.setQuality('${q}')">${q}</button>`).join('')}</div></div>
       <div class="settings-row"><span class="settings-row-label">${icon('observe',20)}<span>观赏模式<small class="settings-hint">隐藏界面，只看鱼缸</small></span></span><button class="btn btn-sm" onclick="UIManager.toggleObsMode()">进入</button></div>
     </div></div>
     <div class="settings-section"><div class="section-head">${icon('palette',16)}主题包</div><div class="theme-list">
@@ -954,6 +957,12 @@ const UIManager = {
       inp.oninput=()=>{ const v=+inp.value; AM.setVolume?.(inp.dataset.k,v); out.textContent=v; inp.style.setProperty('--v',v+'%'); inp.setAttribute('aria-valuetext',v+'%'); };
       inp.onchange=()=>{ AM._save?.(); if(inp.dataset.k==='sfx'||inp.dataset.k==='master') AM.sfxButton?.(); };
     });
+  },
+  /** 画质 高 / 中 / 低 (Quality in js/render/viewport.js). */
+  setQuality(q){
+    Quality.set(q);
+    AudioManager.sfxButton?.();
+    if(this.active==='settings') this.refresh('settings');
   },
   toggleAudio(type){
     if(type==='sound') AudioManager.toggle(); else AudioManager.toggleMusic();
@@ -1050,7 +1059,7 @@ const UIManager = {
     const basketN=gs.basket.length+stackTotal;
     set('hud-basket-count',basketN>0?(basketN>99?'99+':basketN):'');
     set('hud-collection',`${Object.keys(gs.collection).length}/${Object.keys(FISH_TYPES).length}`);
-    set('hud-coins',gs.coins);
+    set('hud-coins',gs.coins>=100000?(Math.floor(gs.coins/1000)/10)+'万':gs.coins); // phase 9C: 5 digits max on phones
     set('hud-pearls',gs.pearls||0);
     set('feed-count-food',`×${gs.inventory?.fish_food||0}`);
     set('feed-count-shrimp',`×${gs.inventory?.brine_shrimp||0}`);
@@ -1472,11 +1481,9 @@ const UIManager = {
       }).join('');
     }
     const stock=_getDailyAquaStock(gs);
-    const PRICES={common:15,uncommon:45,rare:150};
     floor.innerHTML=stock.map(item=>{
       const def=FISH_TYPES[item.fishTypeId]; if(!def)return'';
-      const bp=PRICES[def.rarity]||99, vm=COLOR_VARIANT_PRICE_MULT[item.colorVariant]||1;
-      const price=Math.ceil(bp*vm);
+      const price=aquaBuyPrice(gs, def.id, item.colorVariant);
       const vlab=COLOR_VARIANT_LABELS[item.colorVariant]||'普通';
       const isNormal=item.colorVariant==='normal';
       const canAfford=gs.coins>=price;

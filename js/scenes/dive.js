@@ -194,7 +194,7 @@ class DiveScene {
     const d = diveData(this.gs), day = Clock.state().day;
     for (const c of this.world.chests) {
       const od = d.opened[c.key];
-      const again = c.kind === 'tin' ? Infinity : c.kind === 'clam' ? 2 : 3;
+      const again = c.kind === 'tin' ? Infinity : c.kind === 'clam' ? DIVE_LOOT.clamDays : DIVE_LOOT.chestDays;
       c.open = od != null && day - od < again ? 1 : 0; c.prog = 0; c.anim = c.open ? 1 : 0;
       if (c.kind === 'tin' && d.frags.includes(c.frag)) c.open = c.anim = 1;
     }
@@ -723,14 +723,14 @@ class DiveScene {
   _openChest(c) {
     const gs = this.gs, d = diveData(gs), day = Clock.state().day, inv = gs.inventory || (gs.inventory = {});
     c.open = 1; c.anim = 0; c.prog = 0; d.opened[c.key] = day; this.stats.chests++;
-    const depthK = 1 + c.y / 1100, zi = Math.max(0, FISHING_ZONES.findIndex(z => z.id === this.world.zone));
+    const depthK = 1 + c.y / DIVE_LOOT.chestDepth, zi = Math.max(0, FISHING_ZONES.findIndex(z => z.id === this.world.zone));
     const loot = [];
     if (c.kind === 'tin') {
       loot.push({ coins: 30 });
     } else if (c.kind === 'clam') {
       if (Math.random() < 0.38) loot.push({ pearls: 1 }); else loot.push({ coins: Math.round((8 + Math.random() * 18) * depthK) });
     } else {
-      loot.push({ coins: Math.round((25 + Math.random() * 45) * depthK * (1 + zi * 0.22)) });
+      loot.push({ coins: Math.round((25 + Math.random() * 45) * depthK * (1 + zi * DIVE_LOOT.chestZone)) });
       const r = Math.random();
       if (r < 0.2) loot.push({ pearls: 1 + (Math.random() < 0.25 ? 1 : 0) });
       else if (r < 0.36) {
@@ -1126,7 +1126,7 @@ class DiveScene {
     const dk = y => Math.max(0, Math.min(0.96, 1 - w.lightAt(y, todLight) * 1.25));
     const maxA = Math.max(dk(y0), dk(y1));
     if (maxA < 0.03) return;
-    const m = this._mask, s = 0.5, mw = Math.ceil(W * s), mh = Math.ceil(H * s);
+    const m = this._mask, s = Quality.level === '高' ? 0.5 : Quality.level === '中' ? 0.4 : 0.3, mw = Math.ceil(W * s), mh = Math.ceil(H * s);
     if (m.width !== mw || m.height !== mh) { m.width = mw; m.height = mh; }
     const x = m.getContext('2d');
     x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, mw, mh);
@@ -1181,7 +1181,9 @@ class DiveScene {
     // motes: plankton in the shallows, bioluminescence in the deep (screen-wrapped, slight parallax)
     const motesCol = glowK > 0.1 ? w.env.mote : '#e6f6f7';
     const spr = this._glowSprite(deep ? '#5ff0e0' : glowK > 0.2 ? '#7fe8ff' : motesCol);
-    for (const m of w.motes) {
+    const nMotes = Quality.n(w.motes.length);
+    for (let mi = 0; mi < nMotes; mi++) {
+      const m = w.motes[mi];
       const px = ((m.x * 1600 - cam.x * 0.85 * z * m.k) % W + W) % W, py = ((m.y * 1400 - cam.y * 0.85 * z * m.k - t * m.sp) % H + H) % H;
       if (py < surfY + 12) continue;
       const a = glowK > 0.1 ? glowK * (0.35 + 0.45 * Math.sin(t * 1.3 + m.ph)) : 0.18;

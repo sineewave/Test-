@@ -259,7 +259,7 @@ const Game = {
 
   sellStack(typeId){
     const stacks=this.state.stacks||{}; const cnt=stacks[typeId]||0; if(!cnt)return;
-    const def=FISH_TYPES[typeId]; const total=cnt*(def?.basePrice||1);
+    const def=FISH_TYPES[typeId]; const total=cnt*(def?.basePrice||1)*SELL_PRICE_MULT;
     this.state.coins+=total; stacks[typeId]=0;
     this._requestAutosave();
     AudioManager.sfxSell();
@@ -477,9 +477,7 @@ const Game = {
     const variant=stockItem?.colorVariant||'normal';
     const aq=this.state.aquaStock; if(aq&&!Array.isArray(aq.bought)) aq.bought=[];
     if(stockItem&&aq.bought.includes(typeId)){this.notify('今日已售罄','warning');return;}
-    const vm=COLOR_VARIANT_PRICE_MULT[variant]||1;
-    const basePrice={common:15,uncommon:45,rare:150}[def.rarity]||99;
-    const price=Math.ceil(basePrice*vm);
+    const price=aquaBuyPrice(this.state, typeId, variant);
     if(this.state.coins<price){this.notify(`金币不足（需要 ${price}🪙）`,'warning');return;}
     if(this.state.basket.length>=8){this.notify('鱼篮已满！','warning');return;}
     this.state.coins-=price;
@@ -832,7 +830,7 @@ const Game = {
             const gen = Math.max(br.fishA.generation||1, br.fishB.generation||1) + 1;
             for(let i=0;i<count;i++){
               // species: chart / compatibility / mutation rules (unchanged); genome: Genetics 2.0 Mendelian cross
-              const offType = getBreedResult(br.fishA.type, br.fishB.type, compat.mutMult*(lucky?2:1));
+              const offType = getBreedResult(br.fishA.type, br.fishB.type, compat.mutMult*(lucky?2:1), gen-1);
               const genes = Genetics2.breed(genesA, genesB, { luckyGene: lucky, mutationRate: 0.006 });
               const mutations = genes.mutations||[]; delete genes.mutations; genes.gen = gen;
               const isMutation = offType!==br.fishA.type && offType!==br.fishB.type;

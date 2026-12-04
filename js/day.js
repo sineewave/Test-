@@ -9,7 +9,9 @@
 const P5_SAVE_KEYS = ['clock', 'player', 'maxStamina', 'today', 'story'];
 const P5_MAX_STAMINA_CAP = 250;
 const P5_TRAVEL_MIN = 30;        // boat ride out / home: 30 game minutes
-const P5_PASSOUT_FINE = 0.10;    // passing out costs 10% of your coins
+const P5_PASSOUT_FINE = 0.10;    // passing out costs 10% of your coins…
+const P5_PASSOUT_FINE_CAP = 1500; // …but never more than this (phase 9C: a sting, not a lost week of savings)
+const P5_BAR_STAMINA = 30, P5_BARS_PER_DAY = 2; // energy bars: +30 each, at most 2 a day (useful, not a money pump)
 
 Object.assign(Game, {
   _onTrip: false, _sleeping: false, _p5Pending: null, _p5Busy: false,
@@ -104,8 +106,10 @@ Object.assign(Game, {
     if (!(inv.energy_bar > 0)) { this.notify('没有能量棒了，去商场买一根吧（60 金币）', 'warning'); return false; }
     const mx = gs.maxStamina || 100;
     if ((gs.stamina ?? 0) >= mx) { this.notify('体力是满的，先留着吧', 'info'); return false; }
-    inv.energy_bar--;
-    gs.stamina = Math.min(mx, (gs.stamina ?? 0) + 30);
+    const td = gs.today || {};
+    if ((td.bars || 0) >= P5_BARS_PER_DAY) { this.notify(`今天已经吃了 ${P5_BARS_PER_DAY} 根能量棒，再吃要撑坏啦。睡一觉吧`, 'warning'); return false; }
+    inv.energy_bar--; td.bars = (td.bars || 0) + 1;
+    gs.stamina = Math.min(mx, (gs.stamina ?? 0) + P5_BAR_STAMINA);
     AudioManager.sfxCoin?.();
     this.notify('咔嚓咔嚓～吃了一根能量棒，体力 +30', 'success');
     UIManager.updateHUD(); this._requestAutosave();
@@ -166,7 +170,7 @@ Object.assign(Game, {
     const gs = this.state; if (!gs) return;
     let loss = 0;
     if (kind === 'passout') {
-      loss = Math.floor(Math.max(0, gs.coins) * P5_PASSOUT_FINE);
+      loss = Math.min(P5_PASSOUT_FINE_CAP, Math.floor(Math.max(0, gs.coins) * P5_PASSOUT_FINE));
       this._p5NoTrack = true; gs.coins = Math.max(0, gs.coins - loss); this._p5NoTrack = false;
       gs.today.coinLoss = loss; gs.today.passedOut = true;
     }

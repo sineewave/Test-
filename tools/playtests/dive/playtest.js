@@ -49,7 +49,7 @@ async function desktop(b) {
   ok(s.clock - st0.clock >= 30 + 45, `time: boat 30 + dive 45 min (${s.clock - st0.clock} min passed)`);
   // net 2 fish: place them in front, then a REAL click on the 网 button, twice
   for (let k = 0; k < 2; k++) {
-    await p.evaluate(() => { const d = Game.dive; d.cat.facing = 1; d.cat.vx = 0; d.cat.vy = 0; const o = d.fish.find(o => !o.f.def.stackable) || d.fish[0]; o.x = d.cat.x + 50; o.y = d.cat.y; o.flee = 0; o.sp = 0; o.vx = 0.01; });
+    await p.evaluate(() => { const d = Game.dive; d.cat.facing = 1; d.cat.pitch = 0; d.cat.vx = 0; d.cat.vy = 0; const o = d.fish.find(o => !o.f.def.stackable) || d.fish[0]; o.x = d.cat.x + 50; o.y = d.cat.y; o.flee = 0; o.sp = 0; o.vx = 0.01; });
     const h = await realClickSel(p, '.dv-btn-net');
     ok(h, `net button is the top element under the pointer (#${k + 1})`);
     await p.waitForTimeout(650);
@@ -99,7 +99,7 @@ async function desktop(b) {
   const b0 = await S(p);
   await p.evaluate(() => { const d = Game.dive; d.cat.y = 200; });
   await p.waitForTimeout(200);
-  await p.evaluate(() => { const d = Game.dive; const o = d.fish[0]; o.x = d.cat.x + 40; o.y = d.cat.y; o.flee = 0; d.cat.facing = 1; d.useNet(); });
+  await p.evaluate(() => { const d = Game.dive; const o = d.fish[0]; o.x = d.cat.x + 40; o.y = d.cat.y; o.flee = 0; d.cat.facing = 1; d.cat.pitch = 0; d.useNet(); });
   await p.waitForTimeout(500);
   const coinsB = (await S(p)).coins, fragsB = (await S(p)).frags.length;
   await p.evaluate(() => { Game.dive.o2 = 0.3; });
@@ -149,7 +149,7 @@ async function phone(b) {
   ok(s.y > y0 + 100 && s.charged, `phone: joystick swims down (${Math.round(y0)} → ${Math.round(s.y)})`);
   ok(await p.evaluate(() => !Game.dive.joy), 'phone: joystick released on touchend');
   // net button by tap
-  await p.evaluate(() => { const d = Game.dive; d.cat.facing = 1; d.cat.vx = d.cat.vy = 0; const o = d.fish[0]; o.x = d.cat.x + 50; o.y = d.cat.y; o.flee = 0; o.sp = 0; });
+  await p.evaluate(() => { const d = Game.dive; d.cat.facing = 1; d.cat.pitch = 0; d.cat.vx = d.cat.vy = 0; const o = d.fish[0]; o.x = d.cat.x + 50; o.y = d.cat.y; o.flee = 0; o.sp = 0; });
   const h = await realClickSel(p, '.dv-btn-net', true);
   await p.waitForTimeout(600);
   ok(h && (await S(p)).bag === 1, 'phone: tapping 网 nets a fish');

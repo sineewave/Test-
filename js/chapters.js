@@ -130,7 +130,9 @@ const StoryChapters = {
   day() { return Clock.state().day; },
   /** True while a phase-9b overlay is up (dialogue, contest night, cinematic, credits). */
   busy() {
-    return StoryTalk.open() || !!document.querySelector('#p9-contest:not(.hidden), #p9-cine:not(.hidden), #p9-credits:not(.hidden)');
+    if (StoryTalk.open()) return true;
+    for (const id of ['p9-contest', 'p9-cine', 'p9-credits']) { const el = document.getElementById(id); if (el && !el.classList.contains('hidden')) return true; } // per frame: no selector parsing
+    return false;
   },
   modalOpen() {
     return this.busy() || !document.getElementById('p5-modal')?.classList.contains('hidden') || !!UIManager.active || Game._sleeping;

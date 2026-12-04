@@ -695,7 +695,8 @@ class HomeScene {
     ctx.beginPath(); ctx.moveTo(500, -214); ctx.lineTo(700, -214); ctx.lineTo(700 + slant, 40); ctx.lineTo(500 + slant, 40); ctx.closePath(); ctx.fill();
     // dust motes in the beam
     ctx.fillStyle = `rgba(255,240,200,${0.5 * a})`;
-    for (const d of this.motes) {
+    for (let mi = 0, nM = Quality.n(this.motes.length); mi < nM; mi++) {
+      const d = this.motes[mi];
       const u = (d.y + this.t * 0.02 * d.s) % 1, x = 520 + d.x * 170 + u * slant + Math.sin(this.t * 0.5 + d.p) * 6, y = -200 + u * 230;
       ctx.beginPath(); ctx.arc(x, y, 0.9 * d.s, 0, Math.PI * 2); ctx.fill();
     }

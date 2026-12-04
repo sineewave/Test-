@@ -204,7 +204,7 @@ class BreedEnv {
       { x: 0.08 * fw, y: 0, ang: -0.52, len: fw * 1.0, wid: fw * 0.22, curl: 0.28 },
     ];
     this.frondR = new EnvFrond(fw * 1.5, fh, dpr, leavesR, ffill, 'rgba(110,120,60,0.3)', true);
-    this.rays.build(W, H);
+    this.rays.build(W, H, dpr);
     this.snow.resize(W, H, 0.8);
     this.bubbles.length = 0;
   }

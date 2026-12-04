@@ -58,7 +58,8 @@ const Decor = {
   /** Pre-rendered static body, cached by id and size bucket (≈6% steps). */
   _sprite(id, s) {
     const draw = this.body[id]; if (!draw) return null;
-    const b = Math.max(0.2, Math.round(s * 16) / 16), dpr = Math.min(2, (window.devicePixelRatio || 1));
+    // phase 9C: sprites at the canvas DPR so every blit is 1:1 (a 2→2.5 scaled blit costs several times more)
+    const b = Math.max(0.2, Math.round(s * 16) / 16), dpr = (typeof Game !== 'undefined' && Game.canvas && Game.canvas.dpr) || Math.min(2, (window.devicePixelRatio || 1));
     const key = `${id}|${b}|${dpr}`;
     let sp = this._sprites.get(key);
     if (sp) return sp;

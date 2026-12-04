@@ -2863,3 +2863,22 @@ body.obs-mode .p7-hud { display: none !important; }
   .cr-roll { animation-duration: 60s; }
 }
 /* ===== END PHASE 9B STORY ===== */
+/* ===== PHASE 9C ===== */
+/* 画质 (Quality): segmented control in Settings */
+.p9c-seg { display: inline-flex; border: 1px solid var(--glass-border); border-radius: 999px; overflow: hidden; flex-shrink: 0; }
+.p9c-seg-btn { min-width: 44px; min-height: 36px; padding: 0 12px; border: 0; background: transparent; color: var(--text-200, #cfe6ea); font: inherit; font-size: 14px; cursor: pointer; }
+.p9c-seg-btn + .p9c-seg-btn { border-left: 1px solid var(--glass-border); }
+.p9c-seg-btn.on { background: rgba(168, 224, 227, 0.22); color: #fff; font-weight: 700; }
+/* 中 / 低: no glass blur (re-blurring the moving canvas every frame is the costliest composite); slightly denser glass instead */
+html[data-quality="mid"], html[data-quality="low"] { --glass: rgba(10, 28, 44, 0.86); --glass-strong: rgba(10, 28, 44, 0.95); --glass-blur: none; }
+html[data-quality="mid"] *, html[data-quality="low"] * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+/* Phones: the coin pill showed "2…" once coins reached 3 digits — keep up to 5 digits whole and let the
+   clock chip / tabs give way instead */
+@media (max-width: 430px) {
+  .scene-tab { width: 38px; min-width: 36px; }
+  #hud-resources { flex-shrink: 0; }
+  .hud-coins #hud-coins { overflow: visible; text-overflow: clip; }
+  .hud-coins.hud-item { padding: 0 9px 0 6px; gap: 4px; }
+  #env-strip { min-width: 0; flex-shrink: 1; }
+}
+/* ===== END PHASE 9C ===== */
