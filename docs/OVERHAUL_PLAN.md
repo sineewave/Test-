@@ -303,7 +303,8 @@
 ### 阶段 9：平衡与打磨
 - ✅ 全局数值平衡表和模拟（tools/sim_economy.js，见 §5）
 - ✅ 音效和环境音
-- 🟦 第 2–6 章剧情（2、4 章已完成；3、5、6 章进行中）
+- ✅ 第 2–6 章剧情和任务面板（js/chapters.js、js/contest.js、js/questlog.js）
+- ✅ v2.0 打包：tools/package.js（多文件版 + 单文件版）
 - ✅ 性能：画质 高/中/低、手机帧时间基准（tools/perf_phone.js）；首局体验回放（tools/first_session.js）；最终回归测试
 - ⬜ 无障碍
 

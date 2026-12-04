@@ -137,7 +137,7 @@ const Story = {
       case 'cast': case 'catch': {
         if (sc !== 'fishing') return { who: 'captain', text: '鱼可不会自己跳上岸！回码头出海吧。', el: this._tab('fishing'), key: 'back-fish' };
         const fs = F.state, G = F._geo();
-        if (fs === 'reveal' && F.reveal && F.reveal.buttons[0]) { const b = F.reveal.buttons[0]; return { who: 'captain', text: '漂亮！点「放入鱼篮」，把它带回家。', rect: { x: b.x, y: b.y, w: b.w, h: b.h }, key: 'keep', above: true }; }
+        if (fs === 'reveal' && F.reveal && F.reveal.buttons[0]) { const b = F.reveal.buttons[0]; return { who: 'captain', text: '漂亮！点「放入鱼篮」，把它带回家。', rect: { x: b.x, y: b.y, w: b.w, h: b.h }, key: 'keep', top: true }; }
         if (fs === 'fight') { this._tip('fight'); return { who: 'captain', text: '按住收线，松开放线！看着张力条，别让它冲进红区。', key: 'fight', bottom: true }; }
         if (fs === 'bite') { this._tip('bite'); return { who: 'captain', text: '沉下去了！快——点一下提竿！', rect: F.bobber ? { x: F.bobber.x - 30, y: F.bobber.y - 30, w: 60, h: 60 } : null, key: 'bite' }; }
         if (fs === 'wait' || fs === 'cast') return { who: 'captain', text: '盯着浮漂……轻轻点两下是在试探，别急，等它沉下去！', rect: F.bobber ? { x: F.bobber.x - 26, y: F.bobber.y - 26, w: 52, h: 52 } : null, key: 'wait' };
@@ -226,7 +226,10 @@ const Story = {
     // position: near the target, else above the bottom bar
     const bw = Math.min(380, shell.width - 24), bh = bub.offsetHeight || 80;
     let bx, by;
-    if (r && !g.bottom) {
+    if (g.top) {
+      // pinned under the top bar so it never covers the card's stats
+      bx = shell.width / 2 - bw / 2; by = 64;
+    } else if (r && !g.bottom) {
       bx = r.x + r.w / 2 - shell.left - bw / 2;
       const below = r.y + r.h - shell.top + 16, above = r.y - shell.top - bh - 16;
       by = (g.above || below + bh > shell.height - 80) && above > 64 ? above : below;

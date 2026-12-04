@@ -1914,7 +1914,7 @@ body.obs-mode #game-shell[data-scene="fishing"] #notification-area { top: calc(v
   background: linear-gradient(90deg, rgba(255,184,107,.16), rgba(255,227,163,.08)); border: 1px solid rgba(255,184,107,.25); }
 .ds-tm-l { flex: 1; display: flex; flex-direction: column; }
 .ds-tm-l small { font-size: 12px; color: var(--apricot-300); letter-spacing: .1em; }
-.ds-tm-l b { font-size: 15px; }
+.ds-tm-l b { font-size: 15px; white-space: nowrap; }
 .ds-tm-w, .ds-tm-s { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 600; }
 .ds-tm-w .ico { color: var(--sun-200); } .ds-tm-s .ico { color: var(--sun-200); }
 .ds-quote { display: flex; gap: 10px; align-items: center; margin: var(--sp-4) var(--sp-5) 0; }
@@ -1989,6 +1989,16 @@ body.obs-mode #game-shell[data-scene="fishing"] #notification-area { top: calc(v
   .ds-tomorrow { margin-top: var(--sp-3); padding: 8px 12px; }
   .ds-quote { margin-top: var(--sp-3); } .ds-quote p { font-size: 13px; padding: 8px 12px; }
   #story-bubble { border-radius: 16px; }
+}
+/* short phones: the day summary must fit without hiding the cat's line under the button */
+@media (max-width: 740px) and (max-height: 760px) {
+  .ds-sky { height: 54px; } .ds-cat { width: 108px; height: 54px; }
+  .ds-head { padding-top: 0; } .ds-kicker { font-size: 12px; }
+  .ds-row { padding: 4px 0; gap: 2px 10px; } .ds-k { font-size: 13px; }
+  .ds-fish { padding: 1px 8px; }
+  .ds-tomorrow { margin-top: var(--sp-2); padding: 6px 12px; }
+  .ds-quote { margin-top: var(--sp-2); } .ds-face { width: 36px; height: 36px; }
+  .p5-summary .p5c-actions { padding: var(--sp-2) var(--sp-5) var(--sp-4); }
 }
 
 /* ===== PHASE 7 ===== */
