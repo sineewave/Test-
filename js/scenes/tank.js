@@ -433,9 +433,9 @@ class TankEnv {
   }
 }
 
-const TANK_FOOD_RADIUS = 140;   // fish notice pellets within this distance
+const TANK_FOOD_RADIUS = 140;   // minimum notice distance; scaled up with the tank width (see _foodRadius)
 const TANK_EAT_RADIUS  = 30;
-const TANK_CHASE_MULT  = 1.5;   // max chase speed = 1.5 × cruise
+const TANK_CHASE_MULT  = 4;     // fish hurry to food (cruise is deliberately slow and calm)
 const PELLET_REST_S    = 5;     // seconds a pellet lies on the sand…
 const PELLET_FADE_S    = 3;     // …then fades out (gone ≤ 8s after landing)
 const TANK_SAND_H      = 48;    // sand height of the classic PNG theme
@@ -654,13 +654,13 @@ class TankScene {
         for(const p of this._foodParticles){
           if(p.eaten) continue;
           const d=Math.hypot(p.x-f.x, p.y-f.y);
-          if(d<TANK_FOOD_RADIUS && d<td){ target=p; td=d; }
+          if(d<Math.max(TANK_FOOD_RADIUS, this.W*0.55) && d<td){ target=p; td=d; }
         }
       }
       if(target){
         const dx=target.x-f.x, maxV=cruise*TANK_CHASE_MULT;
         const dir=Math.abs(dx)>6 ? (dx>0?1:-1) : (f.vx>=0?1:-1);
-        f.vx+=dir*cruise*dt*4;
+        f.vx+=dir*cruise*dt*12;
         f.vx=Math.max(-maxV, Math.min(maxV, f.vx));
         if(Math.abs(dx)>6) this._setFacing(f, dir);
         const ty=Math.max(bnd.minY*0.6, Math.min(this._floorTop()+this._sandH()*0.3, target.y));
