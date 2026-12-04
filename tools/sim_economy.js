@@ -5,23 +5,34 @@
 // loot). Only the player's hands are modelled: hook timing, a fight controller with reaction delay,
 // and simple shopping / keeping / breeding rules.
 //
-// Usage: node tools/sim_economy.js [days=30] [seeds=4] [--json out.json] [--quiet]
+// V3-I: also plays the v3 systems — 远洋渔场 trolling (the real Trolling#update loop stepped headlessly, a
+// human-ish 抢竿 and the fight model incl. 巨物 boss fights), festivals (樱花赛 / 夏日祭 / 黄鱼汛 / 冰钓节),
+// chapters 7–8 (1200-coin supplies, night fishing, voyage, deep night legend), resident arcs and the v3
+// achievements' pearls — and benchmarks every zone + trolling for coins per stamina / per game hour (--bench).
+//
+// Usage: node tools/sim_economy.js [days=30] [seeds=4] [--json out.json] [--quiet] [--root dir] [--bench]
 // Prints a per-day table averaged over the seeds, the plan targets, and a few exploit checks.
 'use strict';
 const path = require('path');
 const { chromium } = require('playwright');
-const ROOT = path.resolve(__dirname, '..');
-
 const argv = process.argv.slice(2);
-const DAYS = Number(argv.find(a => /^\d+$/.test(a)) || 30);
-const SEEDS = Number(argv.filter(a => /^\d+$/.test(a))[1] || 4);
+// --root <dir>: run against another checkout (e.g. a worktree of the commit before a balance change)
+const ROOT = path.resolve(argv.includes('--root') ? argv[argv.indexOf('--root') + 1] : path.resolve(__dirname, '..'));
+const BENCH = argv.includes('--bench');
+// --ch6 <day>: if chapter 6 (a long, luck-heavy breeding quest) is still open on that day, treat it as finished,
+// so chapters 7–8 (V3) get played and measured "when the player gets there"
+const CH6_BY = argv.includes('--ch6') ? Number(argv[argv.indexOf('--ch6') + 1]) : 0;
+const DAYS_ARG = null, SEEDS_ARG = null; void DAYS_ARG; void SEEDS_ARG;
 const JSON_OUT = argv.includes('--json') ? argv[argv.indexOf('--json') + 1] : null;
 const QUIET = argv.includes('--quiet');
+const numArgs = argv.filter((a, i) => /^\d+$/.test(a) && !['--root', '--json', '--ch6'].includes(argv[i - 1]));
+const DAYS = Number(numArgs[0] || 30);
+const SEEDS = Number(numArgs[1] || 4);
 
 /* ======================================================================
    Everything below `simulate` runs inside the page.
    ====================================================================== */
-function simulate({ days, seed }) {
+function simulate({ days, seed, bench, ch6By }) {
   /* ---------- determinism & quiet ---------- */
   let _s = seed >>> 0 || 1;
   Math.random = () => { _s = (_s + 0x6D2B79F5) | 0; let t = Math.imul(_s ^ (_s >>> 15), 1 | _s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -35,7 +46,8 @@ function simulate({ days, seed }) {
   window.getMarketCatFactor = function (catKey) { // same formula as data.js, on the simulated date
     const s = realDateStr() + catKey; let h = 0;
     for (let i = 0; i < s.length; i++) h = Math.imul(31, h) + s.charCodeAt(i) | 0;
-    return Math.round((0.6 + (((h >>> 0) % 1000) / 1000) * 1.4) * 100) / 100;
+    const lo = typeof MARKET_FACTOR_MIN === 'number' ? MARKET_FACTOR_MIN : 0.6, span = typeof MARKET_FACTOR_SPAN === 'number' ? MARKET_FACTOR_SPAN : 1.4;
+    return Math.round((lo + (((h >>> 0) % 1000) / 1000) * span) * 100) / 100;
   };
   window.requestAnimationFrame = () => 0;
   if (Game.raf) cancelAnimationFrame(Game.raf);
@@ -45,6 +57,7 @@ function simulate({ days, seed }) {
   if (typeof JunkPop !== 'undefined') JunkPop.show = () => {};
   if (typeof StoryTalk !== 'undefined') StoryTalk.play = (l, o) => { o && o.onDone && o.onDone(); };
   UIManager.showDaySummary = () => {};
+  if (typeof V3HFinale !== 'undefined') V3HFinale.show = (t, cb) => cb && cb();
   const closeModals = () => { try { UIManager.p5CloseModal(true); } catch (e) { /* */ } };
 
   /* ---------- new game ---------- */
@@ -87,10 +100,12 @@ function simulate({ days, seed }) {
   /* ---------- fishing ---------- */
   const fakeScene = zone => ({ gs, zone, _fightGrade: 'good', _floater() {}, _geo() { return {}; } });
   // human-ish fight controller: sees tension 0.18 s late, aims for ~0.64, eases off on telegraphs
-  function fightOutcome(prof, gear, grade) {
-    const F = new FishFight(prof, gear, grade), lag = [], dt = 1 / 60, thr = 0.6 + R() * 0.1, careful = R() < 0.7;
+  function fightOutcome(prof, gear, grade, fish) {
+    // V3-F: passing the fish lets FishFight hand back a 巨物 BossFightModel (legendaries, trophy-size big game)
+    const F = new FishFight(prof, gear, grade, fish), lag = [], dt = 1 / 60, thr = 0.6 + R() * 0.1, careful = R() < 0.7;
     let hold = true, res = null, lapse = 0, lapseHold = false;
-    while (!res && F.t < 60) {
+    const boss = !!F.boss;
+    while (!res && F.t < (boss ? 150 : 60)) {
       lag.push({ T: F.T, warn: F.warn });
       const seen = lag.length > 11 ? lag.shift() : lag[0];
       hold = seen.T < thr && !(careful && seen.warn > 0.55);
@@ -98,12 +113,24 @@ function simulate({ days, seed }) {
       if (lapse > 0) { lapse -= dt; hold = lapseHold; } else if (R() < dt * 0.2) { lapse = U(0.4, 1.3); lapseHold = R() < 0.6; }
       res = F.update(dt, hold);
     }
-    return { res: res || 'shake', t: F.t };
+    if (boss) { stats.boss.fights++; if (res === 'land') stats.boss.won++; }
+    return { res: res || 'shake', t: F.t, boss };
   }
+  const evToday = () => (typeof GameEvents !== 'undefined' ? GameEvents.today() : {});
+  const zoneOpen = z => gs.unlockedZones.includes(z) && !(typeof GameEvents !== 'undefined' && GameEvents.zoneClosed(z));
   function bestZone() {
     // a reasonable player fishes the newest unlocked zone they can still land fish in
     const order = ['river', 'coastal', 'mangrove', 'ocean', 'tropical', 'polar', 'deep'];
-    const un = order.filter(z => gs.unlockedZones.includes(z));
+    const un = order.filter(zoneOpen).sort((a, b) => FISHING_ZONES.find(z => z.id === a).unlockScore - FISHING_ZONES.find(z => z.id === b).unlockScore); // newest = highest unlock score
+    // V3-G festivals: go where the festival fish are (a player who joins in)
+    const fest = evToday().festival;
+    if (fest && fest.id === 'sakura') return un.includes('coastal') && R() < 0.5 ? 'coastal' : 'river';
+    if (fest && (fest.id === 'croaker' || fest.id === 'icefest') && (un.includes(fest.zone) || (GameEvents.festivalPass && GameEvents.festivalPass(fest.zone)))) {
+      const en = (GameEvents.ensure().fest || {})[fest.key] || {}; if (!en.done) return fest.zone;
+    }
+    // chapter 8: the glowing fish bites in the deep at night
+    const c8 = gs.story?.ch8;
+    if (c8 && c8.stage === 'quest' && c8.prog?.mo && !c8.prog.legend && un.includes('deep') && V3HStory.night()) return 'deep';
     // stay in river/coastal while chapter 3 wants scrap
     const c3 = gs.story?.ch3;
     if (c3 && c3.stage === 'repair' && (c3.scrap || 0) < CH3_REPAIR.scrap) return un.includes('coastal') ? 'coastal' : 'river';
@@ -114,11 +141,21 @@ function simulate({ days, seed }) {
       if (!own.some(f => f.type === 8) && un.includes('tropical')) return 'tropical';
       if (!own.some(f => f.type === 9) && un.includes('polar')) return 'polar';
     }
-    return un[un.length - 1] || 'river';
+    // the richest open zone by the player's own running estimate (newest as a tie-break / before any data)
+    let best = un[un.length - 1] || 'river';
+    for (const z of un) if ((econ.zone[z] || 0) > (econ.zone[best] || 0) * 1.15) best = z;
+    return best;
   }
-  const stats = { casts: 0, hooks: 0, lands: 0, lost: 0, byRarity: {} };
+  const stats = { casts: 0, hooks: 0, lands: 0, lost: 0, byRarity: {}, boss: { fights: 0, won: 0 }, troll: { runs: 0, strikes: 0, lands: 0, coins: 0, stamina: 0, mins: 0 }, dock: { coins: 0, stamina: 0 } };
   /** One cast-to-result cycle. Returns the landed fish or null. */
-  function oneCatch(zoneId) {
+  function oneCatch(zoneId) { // dock fishing tally for the trolling comparison
+    const s0 = gs.stamina, f = oneCatchRaw(zoneId);
+    if (!gs.unlockedZones.includes('offshore')) return f; // compare like with like: only once trolling is open too
+    stats.dock.stamina += Math.max(0, s0 - gs.stamina);
+    if (f) stats.dock.coins += f.def.stackable ? f.def.basePrice * (typeof SELL_PRICE_MULT === 'number' ? SELL_PRICE_MULT : 1) : getSellPrice(f);
+    return f;
+  }
+  function oneCatchRaw(zoneId) {
     const zone = FISHING_ZONES.find(z => z.id === zoneId), gear = getFishingGear(gs);
     gs.currentZone = zoneId;
     spend(2); stats.casts++;
@@ -126,7 +163,8 @@ function simulate({ days, seed }) {
     let mins = 1.2 + 0.5 + 0.45 * df; // charge + flight
     const waitOnce = () => (R() < 0.14 ? U(9, 15) : U(0.8, 3.4)) * gear.biteSpeed / Math.sqrt(zone.spawnFactor) + 2.2;
     mins += waitOnce();
-    const def = FishingScene.prototype._pickSpecies.call(fakeScene(zone), df);
+    let def = FishingScene.prototype._pickSpecies.call(fakeScene(zone), df);
+    try { const L = typeof Chapter8 !== 'undefined' && Chapter8.legendBite(zoneId); if (L) def = L; } catch (e) { /* */ }
     const prof = fishFightProfile(def);
     mins += prof.nibbles * 0.7;
     // hook: a human hits most bites; a better window (hook / glow bait) helps
@@ -137,7 +175,7 @@ function simulate({ days, seed }) {
     stats.hooks++;
     const grade = R() < 0.35 * Math.min(1.5, gear.hookWindow) ? 'perfect' : 'good';
     const fish = FishingScene.prototype._makeFish.call(null, def, df);
-    const fo = fightOutcome(prof, gear, grade);
+    const fo = fightOutcome(prof, gear, grade, fish);
     mins += fo.t;
     const rk = def.rarity; const br = stats.byRarity[rk] || (stats.byRarity[rk] = { hooked: 0, landed: 0, t: 0 }); br.hooked++; br.t += fo.t;
     if (fo.res !== 'land') { spend(4); stats.lost++; advance(mins + 2); return null; }
@@ -148,6 +186,8 @@ function simulate({ days, seed }) {
     if (fish.def.stackable) { gs.stacks = gs.stacks || {}; gs.stacks[fish.type] = (gs.stacks[fish.type] || 0) + 1; }
     else { if (gs.basket.length >= 8) emptyBasket(); fish.scene = 'basket'; fish.age = 0; gs.basket.push(fish); }
     mins += 4.5; // leap, reveal card, decide
+    if (fo.boss) mins += 6; // the 巨物 show
+    econ.zone[zoneId] = 0.9 * (econ.zone[zoneId] || 0) + 0.1 * getSellPrice(fish) / (2 + 3 + 5 * Math.min(1, (fish.birthScale - 0.35) / 0.55));
     advance(mins);
     if (!day.firstFishMin) day.firstFishMin = minute();
     return fish;
@@ -156,7 +196,7 @@ function simulate({ days, seed }) {
   /* ---------- keeping / selling ---------- */
   const tankCap = () => Aquarium.capacity(gs);
   const breedStock = new Set(); // fish ids reserved for breeding plans
-  function sellFish(f, cat) { as(cat || (f.generation > 1 ? 'bred' : 'fishing'), () => { gs.coins += getSellPrice(f); }); }
+  function sellFish(f, cat) { as(cat || (f.generation > 1 ? 'bred' : f._simTroll ? 'troll' : 'fishing'), () => { gs.coins += getSellPrice(f); }); }
   function toTank(f) {
     Aquarium.ensureFish(f); f.moveTo('tank'); f.hunger = 25; f.mood = 60; gs.tankFish.push(f);
     if (!day.firstTankMin) day.firstTankMin = minute();
@@ -348,6 +388,38 @@ function simulate({ days, seed }) {
     const c6 = st.ch6;
     if (c6 && c6.stage === 'invited') { c6.stage = 'quest'; c6.pages = CH6_DIARY_PAGES.map(p => p.id); }
     if (c6 && c6.stage === 'quest') Chapter6.evalSteps();
+    if (ch6By && c6 && c6.stage !== 'done' && gs.clock.day >= ch6By) { c6.stage = 'done'; c6.doneDay = gs.clock.day - 1; day.ch6forced = true; }
+    if (c6 && c6.stage === 'grown') { c6.letter = c6.credits = true; as('chapter', () => Chapter6.finish()); } // letter + credits read
+    // V3-H chapter 7: logbook → turtle → night catches → 1200-coin supplies → voyage → beat the rival
+    if (typeof Chapter7 !== 'undefined') {
+      try { Chapter7.maybeStart(); } catch (e) { /* */ }
+      const c7 = st.ch7 || gs.story?.ch7;
+      if (c7) {
+        if (!day.ch7Seen) day.ch7Seen = c7.stage;
+        if (c7.stage === 'invited') Chapter7.intro();
+        if (c7.stage === 'quest' && !c7.prog.turtle) Chapter7.turtle();
+        if (c7.stage === 'quest' && !c7.prog.supply) {
+          const bars = SHOP('energy_bar').price * Math.max(0, CH7_CFG.supplyBars - (inv().energy_bar || 0));
+          if (gs.coins >= CH7_CFG.supplyCoins + bars + 60) {
+            while ((inv().energy_bar || 0) < CH7_CFG.supplyBars && buy('energy_bar', 'supply')) { /* */ }
+            as('supply', () => Chapter7.supply());
+            if (c7.prog.supply) day.ch7Supply = true;
+          }
+        }
+        if (c7.stage === 'quest' && c7.prog.supply && !c7.prog.met) Chapter7.meet();
+        if (c7.stage === 'ready') as('chapter', () => Chapter7.report());
+      }
+    }
+    // V3-H chapter 8: otter's brief → night dive + deep photo + 3 diary pages → meet 老墨 at night → the glowing fish
+    if (typeof Chapter8 !== 'undefined') {
+      try { Chapter8.maybeStart(); } catch (e) { /* */ }
+      const c8 = gs.story?.ch8;
+      if (c8) {
+        if (c8.stage === 'invited') Chapter8.intro();
+        if (c8.stage === 'quest') { Chapter8.evalSteps(); if (!c8.prog.mo && c8.prog.nightdive && V3HStory.night()) Chapter8.meetMo(); }
+        if (c8.stage === 'finale') { c8.cine = c8.talk = c8.letter = true; as('chapter', () => Chapter8.finish()); }
+      }
+    }
     closeModals();
   }
   function contestNight() {
@@ -359,6 +431,8 @@ function simulate({ days, seed }) {
   }
   const chapterNo = () => {
     const st = gs.story || {};
+    if (st.ch8?.stage === 'done') return 8.9; if (st.ch8) return 8;
+    if (st.ch7?.stage === 'done') return 7.9; if (st.ch7) return 7;
     if (st.ch6?.stage === 'done' || st.ch6?.stage === 'grown') return 6.9;
     if (st.ch6) return 6; if (st.ch5?.stage === 'done') return 5.9; if (st.ch5) return 5;
     if (st.ch4?.stage === 'done') return 4.9; if (st.ch4) return 4; if (st.ch3?.stage === 'done') return 3.9; if (st.ch3) return 3;
@@ -370,7 +444,7 @@ function simulate({ days, seed }) {
   const suit = () => { let s = null; for (let i = 0; i < SUIT_IDS.length; i++) if (has(SUIT_IDS[i])) s = DIVE_SUITS[i]; return s; };
   const diveStats = { dives: 0, chests: 0 };
   const chestDays = typeof DIVE_LOOT === 'object' ? DIVE_LOOT.chestDays : 3, clamDays = typeof DIVE_LOOT === 'object' ? DIVE_LOOT.clamDays : 2;
-  function dive() {
+  function dive(forceZone) {
     const S = suit(); if (!S || gs.stamina < DIVE_COST.stamina + 10) return false;
     const d = diveData(gs);
     // pick the zone with the most closed chests the suit can reach (fragments first)
@@ -381,7 +455,7 @@ function simulate({ days, seed }) {
       const W = Z.w, nChest = 4 + Math.round(W / 1500);
       let closed = 0;
       for (let i = 0; i < nChest; i++) { const od = d.opened[`${z}:c${i}`]; if (od == null || gs.clock.day - od >= chestDays) closed++; }
-      const sc = frag * 100 + closed + FISHING_ZONES.findIndex(q => q.id === z) * 0.3;
+      const sc = frag * 100 + closed + FISHING_ZONES.findIndex(q => q.id === z) * 0.3 + (z === forceZone ? 1e4 : 0);
       if (!best || sc > best.sc) best = { z, sc, nChest };
     }
     if (!best) return false;
@@ -390,7 +464,7 @@ function simulate({ days, seed }) {
     advance(DIVE_COST.minutes + 3);
     const lamp = has('dive_lamp') ? 1 : 0;
     const chestsPerDive = Math.round(S.o2 / 20) + lamp; // a careful diver opens ~3 chests on 60 s of air
-    const fake = { gs, world: { zone: z }, stats: { chests: 0 }, _floater() {}, _sparkle() {}, _sandPuff() {}, _foundFragment() {} };
+    const fake = { gs, world: { zone: z }, stats: { chests: 0 }, cat: { vx: 0, vy: 0 }, _floater() {}, _sparkle() {}, _sandPuff() {}, _foundFragment() {} };
     let opened = 0;
     for (let i = 0; i < best.nChest && opened < chestsPerDive; i++) {
       const key = `${z}:c${i}`, od = d.opened[key];
@@ -413,9 +487,100 @@ function simulate({ days, seed }) {
       f.scene = 'basket'; gs.basket.push(f);
     }
     // photos: first-ever photos give exploration score
-    for (const t of Z.photo) { const k = 'photo_' + t; if (!d['_simPh' + k]) { d['_simPh' + k] = 1; Game._addScore(25); } }
+    // (v3: the dive spawns 3 of the site's big creatures, a legendary one only 35 % of the time)
+    const bigPool = Z.photo.slice(), seen = [];
+    for (let i = 0; i < 3 && bigPool.length; i++) { const id = bigPool.splice(Math.floor(R() * bigPool.length), 1)[0]; if (FISH_TYPES[id]?.rarity === 'legendary' && R() > 0.35) continue; seen.push(id); }
+    gs.currentZone = z;
+    for (const t of seen) {
+      const k = 'photo_' + t; if (!d['_simPh' + k]) { d['_simPh' + k] = 1; Game._addScore(25); }
+      gs.collection[t] = gs.collection[t] || 1; // a photo fills the codex page
+      try { GameBus.emit('dive:photo', t, true); } catch (e) { /* */ }
+    }
+    if (typeof Chapter8 !== 'undefined' && Chapter8.s && Chapter8.s.stage === 'quest' && V3HStory.night()) Chapter8.latch('nightdive', '');
     closeModals();
     return true;
+  }
+
+  /* ---------- V3-E trolling: the real Trolling#update stepped headlessly ---------- */
+  const OFF = typeof FISHING_ZONES !== 'undefined' && FISHING_ZONES.find(z => z.id === 'offshore');
+  let trollScene = null;
+  function trollReady() {
+    if (!OFF || typeof Trolling === 'undefined' || !gs.unlockedZones.includes('offshore')) return false;
+    try { if (Trolling.closed()) return false; } catch (e) { /* */ }
+    return gs.coins >= TROLL_COST.coins + 40 && gs.stamina > TROLL_COST.stamina + 0.2 * gs.maxStamina;
+  }
+  /** One run: fuel + stamina, ~70 s of cruising; each strike a human grabs ~88 % of the time, then the fight model. */
+  function trollRun() {
+    const sc = Game.fishing; if (!sc) return false;
+    if (!trollScene) { sc.zone = OFF; sc.state = 'idle'; sc._ensureTroll(); if (!sc.W) { sc.W = 1280; sc.H = 800; } trollScene = sc; }
+    sc._troll.env.ensure(getCurrentTimeOfDay(), getCurrentWeather(), sc.W, sc.H, 1); // the sea's geometry (no drawing)
+    sc.zone = OFF; gs.currentZone = 'offshore'; sc.state = 'idle';
+    const T = sc._troll;
+    if (gs.basket.length >= 7) emptyBasket();
+    const c0 = gs.coins, s0 = gs.stamina;
+    let ok = false; as('fuel', () => { ok = T.startRun(); });
+    if (!ok) return false;
+    stats.troll.runs++;
+    const gear = getFishingGear(gs), dt = 1 / 15;
+    T.speed = R() < 0.5 ? 0 : 1 + (R() < 0.3 ? 1 : 0); // mostly 慢/中, sometimes 快 for 旗鱼
+    let t = 0, fightT = 0, value = 0;
+    while (T.running && t < 240) {
+      T.update(dt); sc.t += dt; t += dt;
+      if (sc.particles && sc.particles.length > 200) sc.particles.length = 0;
+      for (const r of T.rods) {
+        if (r.st !== 'strike') continue;
+        if (r.t < 0.5 + R() * 0.6) continue; // reaction time
+        const f = r.fish; stats.troll.strikes++;
+        if (R() > 0.9) { T._miss(r); continue; } // fumbled the grab
+        r.fish = null; r.st = 'reset'; r.t = 0; r.bend = 0;
+        const prof = f._prof || fishFightProfile(f.def), grade = R() < 0.3 ? 'perfect' : 'good';
+        const fo = fightOutcome(prof, gear, grade, f); fightT += fo.t + (fo.boss ? 6 : 3);
+        if (fo.res !== 'land') { spend(4); continue; }
+        spend(3 + 5 * Math.min(1, (f.birthScale - 0.35) / 0.55));
+        const fake = { gs, zone: OFF, _fightGrade: grade, _floater() {}, _geo() { return {}; }, _trollMode: () => true, _troll: T };
+        FishingScene.prototype._commitCatch.call(fake, f);
+        stats.troll.lands++; value += getSellPrice(f); stats.troll.value = (stats.troll.value || 0) + getSellPrice(f);
+        if (f.def.rarity === 'rare') stats.troll.rare = (stats.troll.rare || 0) + 1; if (f.def.rarity === 'legendary') stats.troll.legend = (stats.troll.legend || 0) + 1;
+        f._simTroll = true;
+        if (f.def.stackable) { gs.stacks = gs.stacks || {}; gs.stacks[f.type] = (gs.stacks[f.type] || 0) + 1; }
+        else { if (gs.basket.length >= 8) emptyBasket(); f.scene = 'basket'; f.age = 0; gs.basket.push(f); }
+      }
+    }
+    if (T.running) T.endRun();
+    advance(t + fightT);
+    const st = s0 - gs.stamina; stats.troll.stamina += st; stats.troll.coins += value - TROLL_COST.coins; stats.troll.mins += TROLL_COST.minutes + t + fightT;
+    (stats.troll.log = stats.troll.log || []).push([Math.round(t), stats.troll.strikes, stats.troll.lands, Math.round(st), minute(), T.speed]);
+    econ.zone.offshore = 0.8 * (econ.zone.offshore || 0) + 0.2 * (value - TROLL_COST.coins) / Math.max(1, st);
+    closeModals();
+    return true;
+  }
+
+  /* ---------- V3-G festivals ---------- */
+  function festivalDay() {
+    if (typeof GameEvents === 'undefined') return;
+    const f = evToday().festival; if (!f) return;
+    if (f.id === 'matsuri') {
+      // 夏日祭: up to 3 scooping games a day (score: red 1 / calico 2 / black 3 pts; a decent player scores 3–11)
+      while (GameEvents.matsuriPlaysLeft() > 0) {
+        const score = Math.round(U(3, 11)), count = Math.max(1, Math.round(score / 1.7));
+        GameEvents.matsuriResult(count, score);
+        advance(20); day.scoop = (day.scoop || 0) + 1;
+      }
+    }
+  }
+
+  /* ---------- V3-H residents ---------- */
+  function townVisit() {
+    if (typeof NPC === 'undefined' || typeof NpcArcs === 'undefined' || !gs.story?.done) return;
+    for (const id of NpcArcs.ids()) {
+      try { NPC.greet(id); NPC.talk(id); } catch (e) { /* */ }
+      try { if (NpcArcs.next(id)?.ready) as('arcs', () => NpcArcs.play(id)); } catch (e) { /* */ }
+    }
+    closeModals();
+  }
+  function achievements() {
+    try { gs.checkAchievements?.(); } catch (e) { /* */ }
+    try { if (typeof V3HAch !== 'undefined') as('ach', () => V3HAch.unlock(gs)); } catch (e) { /* */ }
   }
 
   /* ---------- bounties ---------- */
@@ -449,8 +614,59 @@ function simulate({ days, seed }) {
   /* ---------- the day ---------- */
   const rows = [];
   const firsts = {};
-  const econ = { perStamina: 1 };
+  const econ = { perStamina: 1, zone: {} };
+  if (typeof GameEvents !== 'undefined') { const og = GameEvents.give.bind(GameEvents); GameEvents.give = rew => as('festival', () => og(rew)); }
   let lastLogin = 1;
+  if (bench) return runBench();
+  /** --bench: what a catch / a trolling run is worth in every zone, over random days of the year (fresh sale value). */
+  function runBench() {
+    day = { day: 0, bought: [] };
+    const PRESETS = {
+      early: ['hook_sharp', 'braided_line'],
+      mid: ['hook_sharp', 'braided_line', 'smooth_reel', 'carbon_rod', 'rare_rod'],
+      late: ['hook_sharp', 'braided_line', 'smooth_reel', 'carbon_rod', 'rare_rod', 'glow_bait', 'alloy_rod', 'titan_line', 'pro_reel', 'lucky_bait*3'], // chests hand out 幸运鱼饵
+    };
+    const out = {};
+    gs.unlockedZones = FISHING_ZONES.map(z => z.id);
+    if (!gs.story.done) { gs.story.done = true; }
+    for (const [pk, items] of Object.entries(PRESETS)) {
+      gs.inventory = {}; for (const it of items) { const [id, n] = it.split('*'); gs.inventory[id] = Number(n || 1); }
+      const zones = FISHING_ZONES.map(z => z.id);
+      for (const z of zones) {
+        const acc = { n: 0, coins: 0, stamina: 0, mins: 0, rare: 0, legend: 0, boss: 0, bossWon: 0, runs: 0 };
+        const N = z === 'offshore' ? 40 : 160;
+        for (let i = 0; i < N; i++) {
+          gs.clock.day = 1 + Math.floor(R() * 112); gs.clock.minute = 420 + Math.floor(R() * 840);
+          gs.clock.wx = { today: Clock.rollFor(gs.clock.day), changeAt: null, changeTo: null, tomorrow: 'sunny' };
+          if (typeof GameEvents !== 'undefined') { GameEvents._memo = null; }
+          gs.basket = []; gs.stacks = {}; gs.stamina = gs.maxStamina = 400; gs.coins = 1e5;
+          const m0 = gs.clock.minute, bf = stats.boss.fights, bw = stats.boss.won;
+          let got = [];
+          if (z === 'offshore') {
+            if (typeof Trolling === 'undefined') break;
+            try { if (Trolling.closed()) { i--; continue; } } catch (e) { /* */ }
+            const L0 = stats.troll.lands, V0 = stats.troll.value || 0, r0 = stats.troll.rare || 0, l0 = stats.troll.legend || 0;
+            if (!trollRun()) continue; acc.runs++;
+            // count from the run's own tally (a run can fill the basket, which gets sold mid-run)
+            acc.n += stats.troll.lands - L0; acc.coins += (stats.troll.value || 0) - V0 - TROLL_COST.coins;
+            acc.rare += (stats.troll.rare || 0) - r0; acc.legend += (stats.troll.legend || 0) - l0; gs.basket = []; gs.stacks = {};
+          } else {
+            const f = oneCatch(z); if (f) got.push(f);
+          }
+          got = gs.basket.slice(); for (const [t, n] of Object.entries(gs.stacks || {})) for (let k = 0; k < n; k++) got.push({ def: FISH_TYPES[t], stack: true });
+          for (const f of got) {
+            acc.n++; acc.coins += f.stack ? f.def.basePrice * SELL_PRICE_MULT : getSellPrice(f);
+            if (f.def.rarity === 'rare') acc.rare++; if (f.def.rarity === 'legendary') acc.legend++;
+          }
+          acc.stamina += 400 - gs.stamina; acc.mins += gs.clock.minute - m0 + (z === 'offshore' ? 0 : 0);
+          acc.boss += stats.boss.fights - bf; acc.bossWon += stats.boss.won - bw;
+        }
+        gs.basket = []; gs.stacks = {};
+        out[pk + ':' + z] = acc;
+      }
+    }
+    return { bench: out };
+  }
   for (let d = 1; d <= days; d++) {
     day = { day: d, bought: [] };
     realMs = (d - 1) * 25 * 60000;
@@ -465,13 +681,32 @@ function simulate({ days, seed }) {
     manageBreeding(); emptyBasket();
     // out to town → dock → sea
     advance(15); claimBounties(); doLab(); chapters();
+    festivalDay(); townVisit();
     // fishing trips until ~20% stamina; a nap per trip; a dive every other day
     const isDiveDay = suit() && (d % 2 === 0 || !(diveData(gs).frags || []).length);
     let trips = 0;
     while (trips < 2 && gs.stamina > 0.2 * gs.maxStamina + 8 && minute() < 1260) {
       trips++;
+      const c7 = gs.story?.ch7, c8 = gs.story?.ch8;
+      // chapter 7 wants 3 catches after 19:00, chapter 8 a night dive, 老墨 at night and the deep at night:
+      // that day the player goes out late (the afternoon at home) and fishes into the night
+      const nightTrip = trips === 1 && ((c7 && c7.stage === 'quest' && c7.prog.turtle && !c7.prog.night) || (c8 && c8.stage === 'quest' && (!c8.prog.nightdive || (c8.prog.mo && !c8.prog.legend) || (c8.prog.nightdive && !c8.prog.mo))));
+      if (nightTrip) { advance(Math.max(0, (c8 && c8.stage === 'quest' ? 1140 : 1080) - minute())); chapters(); day.night = true; }
       advance(P5_TRAVEL_MIN);
-      if (isDiveDay && trips === 1) dive();
+      if (c8 && c8.stage === 'quest' && nightTrip && !c8.prog.nightdive) { dive('deep'); chapters(); }
+      else if (isDiveDay && trips === 1) dive();
+      // trolling: the voyage of chapter 7, or every other day once 远洋渔场 is open (the sim's player likes variety)
+      const voyage = c7 && c7.stage === 'quest' && c7.prog.supply && (!c7.prog.voyage || !c7.prog.rival);
+      if (trips === 1 && !nightTrip && trollReady() && (voyage || d % 2 === 1)) {
+        let napped = false;
+        while (minute() < 1290) {
+          if (!trollReady()) { if (!napped && gs.stamina < gs.maxStamina - 25) { napped = true; gs.stamina = Math.min(gs.maxStamina, gs.stamina + 25); continue; } break; }
+          if (!trollRun()) break;
+          day.trollRuns = (day.trollRuns || 0) + 1;
+        }
+        advance(P5_TRAVEL_MIN); emptyBasket(); sellStacks(); claimBounties(); chapters();
+        continue;
+      }
       const zone = bestZone();
       let napped = false;
       const st0 = gs.stamina, c0 = gs.coins + gs.basket.reduce((s, f) => s + getSellPrice(f), 0);
@@ -504,11 +739,13 @@ function simulate({ days, seed }) {
     // afternoon / evening: town, lab, shop, home
     doLab(); chapters();
     cashGrown();
-    const reserve = 80 + 100 * ((brRoom().fry || []).length > 0 ? 1 : 0);
+    let reserve = 80 + 100 * ((brRoom().fry || []).length > 0 ? 1 : 0);
+    const c7s = gs.story?.ch7; if (c7s && c7s.stage === 'quest' && !c7s.prog.supply) reserve = Math.max(reserve, CH7_CFG.supplyCoins + 240); // saving up for 小鲸号's supplies
     shop(reserve);
     advance(Math.max(0, 1200 - minute()));
     tankChores(); watchTank(TANK_VIEW_S * 0.6); manageBreeding(); emptyBasket();
     contestNight();
+    chapters(); achievements();
     advance(Math.max(0, 1380 - minute())); // 23:00, bed before midnight
     // record and sleep
     const t = gs.tank;
@@ -521,6 +758,9 @@ function simulate({ days, seed }) {
       pearlLegend: (gs.pearls || 0) >= ((_getDailyPearlStock(gs)[0] || {}).pricePearl || 1e9),
       maxGen: Math.max(day.maxGen || 1, ...gs.tankFish.map(f => f.generation || 1), ...gs.basket.map(f => f.generation || 1)),
       legend: [...gs.tankFish, ...gs.basket].some(f => f.def.rarity === 'legendary') || (brRoom().fry || []).some(f => FISH_TYPES[f.type]?.rarity === 'legendary'),
+      bossWins: Object.values(gs.bosses || {}).reduce((s, b) => s + (b.n || 0), 0), arcs: typeof NpcArcs !== 'undefined' ? NpcArcs.ids().reduce((s, id) => s + NpcArcs.done(id), 0) : 0,
+      ach: Object.keys(gs.achievements || {}).length, fest: (evToday().festival || {}).id || '',
+      ch7quest: gs.story?.ch7?.stage === 'quest' && !gs.story.ch7.prog.supply, ch7supply: !!gs.story?.ch7?.prog?.supply,
     });
     Game._sleeping = false; Game._p5Busy = false;
     Game._p5EndDay('sleep');
@@ -573,10 +813,38 @@ function exploitChecks() {
 /* ======================================================================
    Node side: run seeds, average, print
    ====================================================================== */
-const INCOME = ['fishing', 'tickets', 'bred', 'lab', 'bounty', 'dive', 'chapter', 'drops', 'login', 'other'];
-const SPEND = ['gear', 'decor', 'food', 'repair', 'other'];
+const INCOME = ['fishing', 'troll', 'tickets', 'bred', 'lab', 'bounty', 'dive', 'festival', 'arcs', 'ach', 'chapter', 'drops', 'login', 'other'];
+const SPEND = ['gear', 'decor', 'food', 'repair', 'fuel', 'supply', 'other'];
+
+async function bench() {
+  const browser = await chromium.launch();
+  const tot = {};
+  for (let s = 0; s < SEEDS; s++) {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    const errs = []; page.on('pageerror', e => errs.push(e.message));
+    await page.goto('file://' + path.join(ROOT, 'index.html'));
+    await page.waitForTimeout(400);
+    const r = await page.evaluate(simulate, { days: 0, seed: 777 + s * 7919, bench: true });
+    if (errs.length && !QUIET) console.error(`seed ${s}: ${errs.length} page errors, first: ${errs[0]}`);
+    for (const [k, a] of Object.entries(r.bench)) { const t = tot[k] || (tot[k] = {}); for (const [q, v] of Object.entries(a)) t[q] = (t[q] || 0) + v; }
+    await page.close();
+  }
+  await browser.close();
+  console.log('zone benchmark (fresh sale value, random days of the year, 07:00–21:00; per catch for fishing, per run for trolling)');
+  console.log('gear  zone        unlock  coins/catch  coins/stamina  coins/game-h   rare%  legend%  boss won/fights');
+  const out = {};
+  for (const [k, a] of Object.entries(tot)) {
+    const [pk, z] = k.split(':'), zd = await Promise.resolve(z);
+    const per = a.runs ? `${(a.coins / a.runs).toFixed(0)}/run` : (a.coins / Math.max(1, a.n)).toFixed(1);
+    const row = { gear: pk, zone: zd, perCatch: a.n ? a.coins / a.n : 0, perStamina: a.coins / Math.max(1, a.stamina), perHour: a.coins / Math.max(1, a.mins) * 60, rare: a.n ? a.rare / a.n : 0, legend: a.n ? a.legend / a.n : 0, boss: `${a.bossWon}/${a.boss}`, runs: a.runs, catchesPerRun: a.runs ? a.n / a.runs : null };
+    out[k] = row;
+    console.log(`${pk.padEnd(5)} ${zd.padEnd(10)} ${String(per).padStart(11)} ${row.perStamina.toFixed(1).padStart(13)} ${row.perHour.toFixed(0).padStart(13)} ${(row.rare * 100).toFixed(1).padStart(7)} ${(row.legend * 100).toFixed(2).padStart(7)}  ${row.boss}${a.runs ? `   (${row.catchesPerRun.toFixed(1)} fish/run)` : ''}`);
+  }
+  if (JSON_OUT) require('fs').writeFileSync(JSON_OUT, JSON.stringify(out, null, 1));
+}
 
 async function main() {
+  if (BENCH) return bench();
   const browser = await chromium.launch();
   const all = [];
   for (let s = 0; s < SEEDS; s++) {
@@ -585,7 +853,7 @@ async function main() {
     page.on('pageerror', e => errs.push(e.message));
     await page.goto('file://' + path.join(ROOT, 'index.html'));
     await page.waitForTimeout(400);
-    const r = await page.evaluate(simulate, { days: DAYS, seed: 1234 + s * 7919 });
+    const r = await page.evaluate(simulate, { days: DAYS, seed: 1234 + s * 7919, ch6By: CH6_BY });
     if (errs.length && !QUIET) console.error(`seed ${s}: ${errs.length} page errors, first: ${errs[0]}`);
     all.push(r);
     await page.close();
@@ -615,7 +883,7 @@ async function main() {
     row.bought = all[0].rows[d].bought.join(' ');
     table.push(row);
   }
-  const cols = ['day', 'income', 'earned', 'fishing', 'tickets', 'bred', 'lab', 'dive', 'bounty', 'chapter', 'spent', 'coins', 'visit', 'stars', 'pearls', 'zones', 'rod', 'ch', 'codex', 'gen', 'legend'];
+  const cols = ['day', 'income', 'earned', 'fishing', 'troll', 'tickets', 'bred', 'lab', 'dive', 'bounty', 'festival', 'chapter', 'spent', 'coins', 'visit', 'stars', 'pearls', 'zones', 'rod', 'ch', 'codex', 'gen', 'legend'];
   const line = r => cols.map(c => String(r[c]).padStart(c === 'rod' ? 6 : c === 'legend' ? 6 : 7)).join('');
   console.log(cols.map(c => c.padStart(c === 'rod' ? 6 : c === 'legend' ? 6 : 7)).join(''));
   for (const r of table) console.log(line(r) + (QUIET ? '' : '   ' + r.bought));
@@ -628,7 +896,19 @@ async function main() {
   console.log('  first bred fish raised day     :', firstDay(r => r.firstBredDay));
   console.log('  3rd zone unlocked day          :', firstDay(r => r.zones >= 3));
   for (const ch of [2, 3, 4, 5, 6]) console.log(`  chapter ${ch} started / done   :`, firstDay(r => r.chapter >= ch), '/', firstDay(r => r.chapter >= ch + 0.9));
+  for (const ch of [7, 8]) console.log(`  chapter ${ch} started / done   :`, firstDay(r => r.chapter >= ch), '/', firstDay(r => r.chapter >= ch + 0.9));
+  console.log('  ch7 supplies (1200) paid day   :', firstDay(r => r.ch7supply), '| coins on the day ch7 asks for them:', all.map(r => { const i = r.rows.findIndex(x => x.ch7quest); return i < 0 ? '—' : Math.round(r.rows[i].coinsEnd); }).join('/'));
   console.log('  first legendary owned day      :', firstDay(r => r.legend));
+  console.log('  boss wins (end) / resident arc parts / achievements:', all.map(r => { const x = r.rows[r.rows.length - 1]; return `${x.bossWins}/${x.arcs}/${x.ach}`; }).join(' | '));
+  console.log('  festivals seen                 :', [...new Set(all[0].rows.map(x => x.fest).filter(Boolean))].join(', ') || '—');
+  const tr = all.map(r => r.stats.troll);
+  console.log('  trolling runs / lands / coins-net per stamina:', tr.map(t => `${t.runs}/${t.lands}/${(t.coins / Math.max(1, t.stamina)).toFixed(1)}`).join(' | '));
+  if (process.env.SIMDEBUG) console.log('troll log', JSON.stringify(all[0].stats.troll.log.slice(0, 30)));
+  console.log('  dock fishing vs trolling, fresh coins per stamina (days with 远洋渔场 open, avg seeds):', (all.reduce((s, r) => s + r.stats.dock.coins / Math.max(1, r.stats.dock.stamina), 0) / all.length).toFixed(1), 'vs', (all.reduce((s, r) => s + r.stats.troll.coins / Math.max(1, r.stats.troll.stamina), 0) / all.length).toFixed(1));
+  console.log('  boss fights won/fought        :', all.map(r => `${r.stats.boss.won}/${r.stats.boss.fights}`).join(' | '));
+  const sumCat = (cat) => Math.round(all.reduce((s, r) => s + r.rows.reduce((a, x) => a + (x[cat] || 0), 0), 0) / all.length);
+  console.log('  totals over the run (avg)      :', INCOME.map(k => `${k} ${sumCat('in_' + k)}`).join(' · '));
+  console.log('  spent                          :', SPEND.map(k => `${k} ${sumCat('out_' + k)}`).join(' · '));
   console.log('  pearls enough for a pearl-shop legendary:', firstDay(r => r.pearlLegend));
   console.log('  contest nights                 :', all.map(r => r.rows.filter(x => x.contest).map(x => `d${x.day} ${x.contest}`).join(',') || '—').join(' | '));
   const st = all[0].stats;
