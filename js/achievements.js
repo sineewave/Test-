@@ -34,7 +34,8 @@ const V3HAch = {
       let m = 0;
       for (const [k, v] of Object.entries(b)) {
         if (['won', 'wins', 'beaten', 'caught', 'total', 'defeated', 'active', 'current', 'seen'].includes(k)) continue;
-        if (v === true || (typeof v === 'number' && v > 0)) m++;
+        if (v && typeof v === 'object' && Number.isFinite(v.n)) m += Math.max(0, v.n); // V3-F shape {n, best, ...}
+        else if (v === true || (typeof v === 'number' && v > 0)) m++;
         else if (v && typeof v === 'object' && (v.won || v.wins || v.caught || v.beaten || v.landed || v.count || v.best)) m++;
       }
       n = Math.max(n, m);
@@ -178,7 +179,8 @@ const V3HAch = {
       if (z === 'offshore' || z === 'ocean') gs.stats.v3sea = (gs.stats.v3sea || 0) + 1;
     } catch (e) { /* counters only */ }
   });
-  const boss = () => { const gs = Game.state; if (gs?.stats) gs.stats.v3boss = (gs.stats.v3boss || 0) + 1; setTimeout(() => V3HAch.check(), 800); };
+  // wins are counted from gs.bosses (V3-F); the event only triggers a re-check
+  const boss = () => { setTimeout(() => V3HAch.check(), 800); };
   for (const ev of ['boss:win', 'boss:won', 'boss:caught', 'boss:landed', 'boss:victory']) GameBus.on(ev, boss);
   const fest = () => {
     const gs = Game.state; if (!gs?.stats) return;
