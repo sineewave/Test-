@@ -1311,8 +1311,9 @@ body.obs-mode .hint-overlay { bottom: calc(var(--safe-b) + 72px); }
   cursor: pointer; overflow: hidden;
   transition: transform 220ms var(--ease), filter 220ms var(--ease);
 }
-.zone-blob:not(.zone-blob-locked):hover { transform: scale(1.05) translateY(-3px); filter: brightness(1.15); }
-.zone-blob:not(.zone-blob-locked):active { transform: scale(0.96); }
+/* not on the Phase 6 SVG chart zones: a CSS transform on an SVG <g> replaces its translate() and the icon jumps away from the cursor, swallowing the click */
+.zone-blob:not(.zone-blob-locked):not(.chart-zone):hover { transform: scale(1.05) translateY(-3px); filter: brightness(1.15); }
+.zone-blob:not(.zone-blob-locked):not(.chart-zone):active { transform: scale(0.96); }
 .zone-blob.zone-blob-locked { opacity: 0.55; cursor: default; filter: saturate(0.3) brightness(0.8); }
 .zone-blob.zone-blob-current { animation: blobPulse 2.8s ease-in-out infinite; }
 @keyframes blobPulse { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.2); } }
