@@ -3220,4 +3220,6 @@ html[data-quality="mid"] *, html[data-quality="low"] * { -webkit-backdrop-filter
 .boss-live { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
 /* during the 巨物 result show the canvas owns the screen: hide the dock buttons (小憩 / 回家) that would cover 继续 */
 body.boss-show #stamina-overlay { visibility: hidden; }
+/* toasts drop to the bottom during the show so they never sit on the title */
+body.boss-show #notification-area { top: auto; bottom: calc(var(--bottom-bar-h, 76px) + var(--safe-b, 0px) + var(--sp-4)); }
 /* ===== END V3-F BOSS ===== */
