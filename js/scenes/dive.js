@@ -15,6 +15,9 @@
    - Treasure: chests, clams and grandpa's tin boxes (外公的日记 fragments, DIVE_DIARY).
    State in the save: gs.story.dive = { frags:[], opened:{key:day}, photos:{type:n}, dives, best }.
    World geometry: js/scenes/dive_env.js (DiveWorld). Sounds: js/dive_sfx.js (DiveSfx).
+   v3 (小雪在水下): swim gait / expressions / act hooks here; looks, 摸摸鱼, 喂鱼, 骑乘, 躲藏 in js/dive_pals.js.
+   Taps: a quick tap on a fish / turtle / manta interacts (摸摸 / 骑上); the 互动 button (E) does the same
+   for whatever is nearest; 喂鱼 (F) scatters a pinch of food.
    ============================================ */
 const DIVE_NET_REACH = 92, DIVE_NET_ARC = 1.35, DIVE_NET_TIME = 0.32, DIVE_NET_CD = 0.5;
 const DIVE_FOCUS_TIME = 1.0;
@@ -101,7 +104,10 @@ class DiveScene {
     const w = this.world;
     this.gear = diveGear(gs);
     this.o2Max = this.gear.o2; this.o2 = this.o2Max;
-    this.cat = { x: w.boatX + 110, y: 6, vx: 0, vy: 0, facing: 1, pitch: 0, paddle: 0, hurt: 0, inv: 0, hidden: null, bubbleT: 0.4, puffT: 0 };
+    this.cat = { x: w.boatX + 110, y: 6, vx: 0, vy: 0, facing: 1, pitch: 0, paddle: 0, hurt: 0, inv: 0, hidden: null, bubbleT: 0.4, puffT: 0,
+      // v3 animation state: swim-cycle phase, smoothed facing (turn-around), bank, tail lag, dash, flow, look, act / expression timers
+      swimPh: 0, faceX: 1, bank: 0, tailLag: 0, dash: 0, flow: 0, lookX: 3, lookY: 0, idleT: 0, startT: 0, act: null, expr: null, _pp: 0, _stroke: 0, hideK: 0 };
+    this._palsEnter?.();
     this.cam = { x: this.cat.x, y: 120, z: 1 };
     this.charged = false; this.underT = 0; this.bag = [];
     this.netT = -1; this.netCd = 0; this.netHit = false;
@@ -211,20 +217,24 @@ class DiveScene {
       if (this._paused()) return;
       if (e.repeat) return;
       if (e.code === 'KeyJ' || e.code === 'Space') { e.preventDefault(); this.useNet(); }
+      else if (e.code === 'KeyE') { e.preventDefault(); this.interact?.(); }
+      else if (e.code === 'KeyF') { e.preventDefault(); this.feedFish?.(); }
       else if (e.code === 'KeyK' || e.code === 'KeyC') { e.preventDefault(); this.toggleCamera(); }
       else if (e.code === 'Escape' && this.photo.on) { e.preventDefault(); this.toggleCamera(false); }
     };
     const onKeyUp = e => { if (KEY[e.code]) this.keys[KEY[e.code]] = false; };
     const pt = e => Viewport.toLogical(c, e.clientX, e.clientY);
-    const onMouseDown = e => { if (e.button !== 0 || !this._isLive()) return; const p = pt(e); this.mouse = { down: true, x: p.x, y: p.y }; };
+    // a quick tap / click (short, barely moved) also interacts with what is under it (js/dive_pals.js tapAt)
+    const tapEnd = (t0, x0, y0, x, y) => { if (performance.now() - t0 < 300 && Math.hypot(x - x0, y - y0) < 14 && this._isLive() && !this._paused()) this.tapAt?.(x, y); };
+    const onMouseDown = e => { if (e.button !== 0 || !this._isLive()) return; const p = pt(e); this.mouse = { down: true, x: p.x, y: p.y, x0: p.x, y0: p.y, t0: performance.now() }; };
     const onMouseMove = e => { if (!this.mouse.down) return; const p = pt(e); this.mouse.x = p.x; this.mouse.y = p.y; };
-    const onMouseUp = () => { this.mouse.down = false; };
+    const onMouseUp = () => { const m = this.mouse; if (m.down) tapEnd(m.t0, m.x0, m.y0, m.x, m.y); m.down = false; };
     const onTouchStart = e => {
       if (!this._isLive()) return;
       e.preventDefault();
       for (const t of e.changedTouches) {
         if (this.joy) break;
-        const p = pt(t); this.joy = { id: t.identifier, ox: p.x, oy: p.y, x: p.x, y: p.y };
+        const p = pt(t); this.joy = { id: t.identifier, ox: p.x, oy: p.y, x: p.x, y: p.y, t0: performance.now() };
       }
     };
     const onTouchMove = e => {
@@ -232,7 +242,7 @@ class DiveScene {
       e.preventDefault();
       for (const t of e.changedTouches) if (t.identifier === this.joy.id) { const p = pt(t); this.joy.x = p.x; this.joy.y = p.y; }
     };
-    const onTouchEnd = e => { if (!this.joy) return; for (const t of e.changedTouches) if (t.identifier === this.joy.id) this.joy = null; };
+    const onTouchEnd = e => { const j = this.joy; if (!j) return; for (const t of e.changedTouches) if (t.identifier === j.id) { this.joy = null; if (e.type === 'touchend') tapEnd(j.t0, j.ox, j.oy, j.x, j.y); } };
     const onBlur = () => { this.keys = {}; this.mouse.down = false; this.joy = null; };
     const np = { passive: false };
     this._listeners = [
@@ -286,6 +296,7 @@ class DiveScene {
     const d = diveData(gs); d.dives++; this.stats.dives++;
     if (gs.today) gs.today.dives = (gs.today.dives || 0) + 1;
     this.charged = true; this.underT = 0; this.photosThisDive = new Set();
+    this._palsCharge?.();
     this.o2Max = this.gear.o2; this.o2 = Math.max(this.o2, this.o2Max * 0.999);
     Clock.release('dive');
     Clock.advance(DIVE_COST.minutes); UIManager._updateEnvStrip?.();
@@ -325,6 +336,7 @@ class DiveScene {
     if (this.cat.inv > 0 || this.black) return false;
     this.o2 = Math.max(0, this.o2 - n);
     this.cat.inv = 1.3; this.cat.hurt = 1; this.flash = 0.55; this.shake = 0.3;
+    this._startle(x, y, false);
     this._floater(`-${n} 氧气`, this.cat.x, this.cat.y - 40, '#ff8a6b', 18, 1.3);
     if (why) this._floater(why, this.cat.x, this.cat.y - 64, '#ffe3a3', 14, 1.6);
     const dx = this.cat.x - x, dy = this.cat.y - y, d = Math.hypot(dx, dy) || 1;
@@ -333,6 +345,7 @@ class DiveScene {
   }
   _blackout() {
     if (this.black) return;
+    if (this.ride) this.letGo?.(true);
     this.black = { t: 0, done: false };
     this.stats.blackouts++;
     this.photo.on = false; this._hudBtns();
@@ -368,15 +381,19 @@ class DiveScene {
     if (this.black) { this._updateBlackout(dt); this._updateCreatures(dt, true); this._updateParticles(dt); return; }
     const inp = this._input();
     const photoSlow = this.photo.on ? 0.5 : 1;
-    // swimming with gentle inertia
-    cat.vx += inp.x * DIVE_ACCEL * photoSlow * dt; cat.vy += inp.y * DIVE_ACCEL * photoSlow * dt;
-    const drag = Math.exp(-DIVE_DRAG * dt); cat.vx *= drag; cat.vy *= drag;
     const surfaced = cat.y < DIVE_SURFACE_Y;
-    if (!inp.y && !surfaced) cat.vy -= 10 * dt; // a little buoyancy
-    const cur = w.currentAt(cat.x, cat.y); cat.vx += cur.vx * 2.2 * dt; cat.vy += cur.vy * 2.2 * dt;
-    const sp = Math.hypot(cat.vx, cat.vy), maxSp = DIVE_SPEED * photoSlow + Math.hypot(cur.vx, cur.vy) * 0.7;
-    if (sp > maxSp) { cat.vx *= maxSp / sp; cat.vy *= maxSp / sp; }
-    cat.x += cat.vx * dt; cat.y += cat.vy * dt;
+    let sp;
+    if (this.ride && this._rideStep) { this._rideStep(dt, inp); sp = Math.hypot(cat.vx, cat.vy); } // holding on to a turtle / manta
+    else {
+      // swimming with gentle inertia
+      cat.vx += inp.x * DIVE_ACCEL * photoSlow * dt; cat.vy += inp.y * DIVE_ACCEL * photoSlow * dt;
+      const drag = Math.exp(-DIVE_DRAG * dt); cat.vx *= drag; cat.vy *= drag;
+      if (!inp.y && !surfaced) cat.vy -= 10 * dt; // a little buoyancy
+      const cur = w.currentAt(cat.x, cat.y); cat.vx += cur.vx * 2.2 * dt; cat.vy += cur.vy * 2.2 * dt;
+      sp = Math.hypot(cat.vx, cat.vy); const maxSp = DIVE_SPEED * photoSlow + Math.hypot(cur.vx, cur.vy) * 0.7;
+      if (sp > maxSp) { cat.vx *= maxSp / sp; cat.vy *= maxSp / sp; }
+      cat.x += cat.vx * dt; cat.y += cat.vy * dt;
+    }
     // bounds, floor, surface
     cat.x = Math.max(60, Math.min(w.W - 60, cat.x));
     const fl = w.floorAt(cat.x) - 24;
@@ -396,7 +413,8 @@ class DiveScene {
     cat.pitch += (tp - cat.pitch) * Math.min(1, dt * 6);
     cat.paddle += (Math.min(1, sp / DIVE_SPEED) - cat.paddle) * Math.min(1, dt * 5);
     cat.inv = Math.max(0, cat.inv - dt); cat.hurt = Math.max(0, cat.hurt - dt * 1.6);
-    cat.hidden = surfaced ? null : w.hiddenAt(cat.x, cat.y);
+    cat.hidden = surfaced || this.ride ? null : w.hiddenAt(cat.x, cat.y);
+    this._animCat(dt, sp, inp, surfaced);
     this._maxDepth = Math.max(this._maxDepth || 0, cat.y / DIVE_M);
     // dive start / end
     if (!this.charged && cat.y > 62) {
@@ -406,7 +424,7 @@ class DiveScene {
     // oxygen
     if (this.charged && !surfaced) {
       this.underT += dt;
-      this.o2 = Math.max(0, this.o2 - dt);
+      this.o2 = Math.max(0, this.o2 - dt * (this.ride ? DIVE_RIDE_O2 : 1)); // riding a pal: slow, easy breathing
       if (this.o2 <= 0) { this._blackout(); return; }
       const frac = this.o2 / this.o2Max;
       if (frac < 0.25) {
@@ -417,12 +435,14 @@ class DiveScene {
       const was = this.o2; this.o2 = Math.min(this.o2Max, this.o2 + this.o2Max * 0.9 * dt);
       if (was < this.o2Max && this.o2 >= this.o2Max) DiveSfx.refill();
     }
-    // bubbles from the regulator
+    // exhale: a burst of bubbles from the snorkel tip / regulator / helmet valve; holding the breath when oxygen is low
     if (!surfaced && (cat.bubbleT -= dt) <= 0) {
-      cat.bubbleT = 0.9 + Math.random() * 0.9;
-      const m = this._mouth(); const n = 2 + Math.floor(Math.random() * 3);
+      const hold = this._holdingBreath();
+      cat.bubbleT = hold ? 3.6 + Math.random() * 2 : (cat.dash > 0.5 ? 1.1 : 2) + Math.random() * 1.1;
+      const m = this._mouth(); const n = hold ? 1 : 3 + Math.floor(Math.random() * 3);
       for (let i = 0; i < n; i++) this.particles.push({ k: 'bub', x: m.x, y: m.y, vx: cat.facing * 10 + (Math.random() - 0.5) * 10, vy: -30 - Math.random() * 30, r: 1.6 + Math.random() * 2.6, life: 4, max: 4, ph: Math.random() * 6, d: i * 0.08 });
-      if (Math.random() < 0.35) DiveSfx.bubble(0.6);
+      if (Math.random() < (hold ? 1 : 0.45)) DiveSfx.bubble(hold ? 0.4 : 0.6);
+      else if (Math.random() < 0.5) { DiveSfx.pop(0.25); DiveSfx.pop(0.42); }
     }
     // net
     this.netCd = Math.max(0, this.netCd - dt);
@@ -433,6 +453,7 @@ class DiveScene {
     }
     for (const v of w.vents) if (Math.abs(v.x - cat.x) < 1400 && Math.random() < dt * 6) // the vent breathes warm bubbles
       this.particles.push({ k: 'bub', x: v.x + (Math.random() - 0.5) * 14, y: v.y - 120, vx: (Math.random() - 0.5) * 12, vy: -40 - Math.random() * 40, r: 1.5 + Math.random() * 3.5, life: 5, max: 5, ph: Math.random() * 6, d: 0 });
+    this._palsUpdate?.(dt); // v3: friends, food, turtle / manta
     this._updateCreatures(dt, false);
     this._updatePhoto(dt);
     this._updateChests(dt);
@@ -442,8 +463,64 @@ class DiveScene {
     if (this._warnT > 0) this._warnT -= dt;
   }
   _mouth() {
-    const c = this.cat, a = c.pitch * c.facing, ox = 30 * c.facing, oy = 4;
+    const c = this.cat, a = c.pitch * c.facing;
+    const b = Cat.swimBreath ? Cat.swimBreath(this._gearLook?.()) : { x: 30, y: 4 }, ox = b.x * c.facing, oy = b.y;
     return { x: c.x + ox * Math.cos(a) - oy * Math.sin(a), y: c.y + ox * Math.sin(a) + oy * Math.cos(a) };
+  }
+  _holdingBreath() { return this.charged && this.o2 / this.o2Max < 0.3 && !this.ride; }
+  /** v3: gait (idle float → cruise → dash), animated turn-around, bank, tail lag, flow, act / expression timers, paddle sounds. */
+  _animCat(dt, sp, inp, surfaced) {
+    const c = this.cat, spN = Math.min(1.3, sp / DIVE_SPEED), k = Math.min(1, dt * 6);
+    const riding = !!this.ride;
+    c.swimPh += dt * (riding ? 1.4 : 2.2 + 9 * Math.min(1, spN));
+    // sprinting = holding full speed for a moment: paws tuck in, body streamlines (short swims keep paddling)
+    c.fullT = !riding && !this.photo.on && spN > 0.86 && Math.hypot(inp.x, inp.y) > 0.8 ? (c.fullT || 0) + dt : 0;
+    const wantDash = c.fullT > 1.1 ? 1 : riding ? 0.7 : 0;
+    c.dash += (wantDash - c.dash) * Math.min(1, dt * (wantDash > c.dash ? 3 : 5));
+    // turning around: faceX sweeps through 0 instead of snapping (Cat.draw squashes the drawing)
+    const df = c.facing - c.faceX; c.faceX += Math.sign(df) * Math.min(Math.abs(df), dt * 7);
+    const pr = dt > 0 ? (c.pitch - c._pp) / dt : 0; c._pp = c.pitch;
+    c.bank += (Math.max(-1, Math.min(1, pr * 0.35)) - c.bank) * k;
+    c.tailLag += ((Math.max(-1, Math.min(1, -pr * 0.5)) + (1 - Math.abs(c.faceX)) * 0.9) - c.tailLag) * Math.min(1, dt * 5);
+    c.flow += (Math.min(1.4, spN * 1.05 + c.dash * 0.3 + (riding ? 0.4 : 0)) - c.flow) * k;
+    c.idleT = sp < 25 && !riding && !surfaced ? c.idleT + dt : 0;
+    c.startT = Math.max(0, c.startT - dt);
+    if (c.act && c.act.dur !== Infinity) { c.act.t += dt; if (c.act.t >= c.act.dur) c.act = null; }
+    if (c.expr && (c.expr.t -= dt) <= 0) c.expr = null;
+    c.hideK += ((c.hidden && !c.act ? 1 : 0) - c.hideK) * Math.min(1, dt * 4); // (a hug / pose shows through the cover)
+    // a soft swish on each stroke while really swimming
+    const st = Math.floor(c.swimPh / Math.PI);
+    if (st !== c._stroke) { c._stroke = st; if (!surfaced && !riding && spN > 0.25 && this.charged) DiveSfx.paddle?.(Math.min(1, spN)); }
+    this._lookAround(dt);
+  }
+  /** Head turns toward the nearest interesting creature; a new species makes the cat curious (? bubble). */
+  _lookAround(dt) {
+    const c = this.cat; let best = null, bd = 260, isNew = false;
+    const seen = this._curSeen || (this._curSeen = {}); // each new species is stared at for a few seconds, not forever
+    const consider = (x, y, type, big) => {
+      const d = Math.hypot(x - c.x, y - c.y) - (big ? 80 : 0); if (d >= bd) return;
+      bd = d; best = { x, y, type }; isNew = !this.gs.collection[type] && (seen[type] || 0) < 3.5;
+    };
+    for (const o of this.fish) consider(o.x, o.y, o.f.type, false);
+    for (const b of this.big) consider(b.x, b.y, b.f.type, true);
+    if (this.pal) { const d = Math.hypot(this.pal.x - c.x, this.pal.y - c.y) - 60; if (d < bd) { bd = d; best = { x: this.pal.x, y: this.pal.y }; isNew = false; } }
+    let lx = 3, ly = 0;
+    if (best) {
+      const fx = (best.x - c.x) * c.facing, fy = best.y - c.y;
+      lx = fx < -20 ? 0.6 : Math.max(2, Math.min(5.8, 3 + fx / 70));
+      ly = Math.max(-1, Math.min(1, fy / 140));
+    } else if (c.idleT > 1.5) { lx = 3 + Math.sin(this.t * 0.7) * 2.4; ly = Math.sin(this.t * 0.45) * 0.4; } // idle: look around
+    const k = Math.min(1, dt * 4); c.lookX += (lx - c.lookX) * k; c.lookY += (ly - c.lookY) * k;
+    c.curious = !!(best && isNew && this.charged && c.dash < 0.5);
+    if (c.curious) seen[best.type] = (seen[best.type] || 0) + dt;
+  }
+  /** Startled (eel / predator / sting): wide eyes, fur puff, a quick backpedal away from the source. */
+  _startle(x, y, push = true, kick = 150) {
+    const c = this.cat; if (this.black) return;
+    const fresh = c.startT <= 0.2;
+    c.startT = 1.1;
+    if (push && !this.ride && fresh) { const dx = c.x - x, dy = c.y - y, d = Math.hypot(dx, dy) || 1; c.vx += dx / d * kick; c.vy += dy / d * kick * 0.6; }
+    if (fresh && this.t - (this._startleSfx || -9) > 1.2) { this._startleSfx = this.t; DiveSfx.startle?.(); }
   }
   _updateCamera(dt) {
     const { cam, cat, world: w } = this;
@@ -463,7 +540,7 @@ class DiveScene {
     for (const o of this.fish) {
       const dx = o.x - cat.x, dy = o.y - cat.y, d = Math.hypot(dx, dy);
       const fear = calm ? 0 : this.photo.on ? 55 : csp > 150 ? 150 : csp > 70 ? 95 : 62;
-      if (d < fear && !cat.hidden) { o.flee = 1.1; o.fx = dx / (d || 1); o.fyv = dy / (d || 1); }
+      if (d < fear && !cat.hidden && !o.friend && !(this.feed && this.feed.t > 0 && csp < 150 && !calm)) { o.flee = 1.1; o.fx = dx / (d || 1); o.fyv = dy / (d || 1); }
       o.ph += dt;
       let tvx, tvy;
       if (o.flee > 0) { o.flee -= dt; tvx = (o.fx || 1) * o.sp * 3.2; tvy = (o.fyv || 0) * o.sp * 2; o.home = o.x; }
@@ -471,6 +548,8 @@ class DiveScene {
         if (Math.abs(o.x - o.home) > o.range && Math.sign(o.vx) === Math.sign(o.x - o.home)) o.vx = -o.vx;
         tvx = Math.sign(o.vx || 1) * o.sp; tvy = (o.fy - o.y) * 0.6 + Math.sin(o.ph * 0.8) * 10;
       }
+      const ov = this._palSteer ? this._palSteer(o, dt, calm) : null; // v3: friendship trail / food
+      if (ov) { tvx = ov.x; tvy = ov.y; o.flee = 0; }
       const cur = w.currentAt(o.x, o.y);
       o.vx += (tvx - o.vx) * Math.min(1, dt * 3); o.vy += (tvy - o.vy) * Math.min(1, dt * 3);
       o.x += (o.vx + cur.vx * 0.5) * dt; o.y += (o.vy + cur.vy * 0.5) * dt;
@@ -498,7 +577,9 @@ class DiveScene {
     // schools
     for (const s of this.schools) {
       const d = Math.hypot(s.x - cat.x, s.y - cat.y);
-      if (!calm && d < 190 && !cat.hidden) s.scare = 1.4;
+      const fd = this.feed && this.feed.t > 0 ? this.feed : null;
+      if (!calm && d < 190 && !cat.hidden && !(fd && csp < 150)) s.scare = 1.4;
+      if (fd && Math.hypot(s.x - fd.x, s.y - fd.y) < 800) { const kk = Math.min(1, dt * 0.8); s.x += (fd.x - s.x) * kk; s.y += (fd.y + 20 - s.y) * kk; }
       s.scare = Math.max(0, s.scare - dt);
       s.x += s.vx * dt;
       if (Math.abs(s.x - s.home) > 520) s.vx = -Math.sign(s.x - s.home) * Math.abs(s.vx);
@@ -523,6 +604,7 @@ class DiveScene {
       j.flash = Math.max(0, j.flash - dt * 2);
       if (!calm && this.charged) {
         const dx = cat.x - j.x, dy = cat.y - (j.y + j.r * 0.6);
+        if (Math.abs(dx) < j.r + 70 && Math.abs(dy) < j.r + 80 && cat.startT < 0.3) cat.startT = 0.5;
         if (Math.abs(dx) < j.r + 22 && dy > -j.r - 14 && dy < j.r * 2.6) {
           if (this._loseO2(DIVE_JELLY_O2, j.x, j.y, '被水母蛰了！')) { j.flash = 1; this.flashCol = '255,170,220'; this.stats.stings++; DiveSfx.sting(); }
         }
@@ -546,7 +628,7 @@ class DiveScene {
       case 'hide':
         e.ext += (0.12 + Math.sin(e.t * 0.8) * 0.04 - e.ext) * Math.min(1, dt * 3);
         if (e.glint <= 0) e.glint = 2.2 + Math.random() * 2;
-        if (!calm && this.charged && e.cd <= 0 && d < 250 && facingOk) { e.st = 'warn'; e.t = 0; e.aim = Math.atan2(dy, dx); DiveSfx.eelWarn(); }
+        if (!calm && this.charged && e.cd <= 0 && d < 250 && facingOk && !cat.hidden) { e.st = 'warn'; e.t = 0; e.aim = Math.atan2(dy, dx); DiveSfx.eelWarn(); this._startle(l.x, l.y, true, 70); }
         break;
       case 'warn': // 0.9 s telegraph: eyes glint, head pokes out and trembles
         e.ext += (0.3 - e.ext) * Math.min(1, dt * 6);
@@ -590,6 +672,8 @@ class DiveScene {
           p.st = 'warn'; p.t = 0; p.dir = Math.random() < 0.5 ? 1 : -1; p.spotted = false;
           this._warn('有个巨大的影子靠近了……快躲进海草或岩石后面！', 4);
           DiveSfx.rumble();
+          p.lost = false;
+          if (!cat.hidden) this._startle(cat.x - p.dir * 300, cat.y, true);
         }
         break;
       case 'warn':
@@ -608,7 +692,13 @@ class DiveScene {
           const dx = cat.x - hx, dy = cat.y - hy;
           const seen = !cat.hidden && Math.abs(dy) < 300 && dx * p.dir > -380 && dx * p.dir < 520;
           if (seen) this._predatorSpot();
+          else if (cat.hidden && !p.lost && Math.abs(dy) < 340 && dx * p.dir > -420 && dx * p.dir < 560) { // it sniffs around, then loses interest
+            p.lost = true; this.stats.hidPred = (this.stats.hidPred || 0) + 1;
+            this._floater('它没发现你～', cat.x, cat.y - 70, '#a8e0e3', 16, 2);
+            DiveSfx.hideSafe?.(); GameBus.emit('dive:hid', 'predator');
+          }
         }
+        if (p.lost) { p.y += Math.sign(p.y - cat.y || 1) * 50 * dt; p.sp = Math.min(300, p.sp + 40 * dt); } // veers away
         if ((p.dir > 0 && p.x - 700 > this.cam.x + vw / 2) || (p.dir < 0 && p.x + 700 < this.cam.x - vw / 2)) { p.st = 'idle'; p.next = 30 + Math.random() * 20; }
         break;
       }
@@ -617,6 +707,7 @@ class DiveScene {
   _predatorSpot() {
     const p = this.pred; p.spotted = true; p.sp = 420; p.eye = 1;
     DiveSfx.roar(); this.shake = 0.6;
+    this._startle(p.x + p.dir * 330, p.y, false);
     const lostFish = this.bag.length;
     for (const f of this.bag) this._dropFish(f, this.cat.x, this.cat.y);
     this.bag = []; this._hudNet();
@@ -636,7 +727,7 @@ class DiveScene {
     for (const e of this.eels) if (e.st !== 'scared' && e.st !== 'hide') { const h = this._eelHead(e); if (hit(h.x, h.y, DIVE_NET_REACH + 30)) this.scareEel(e); }
     let caught = 0, full = false, rare = null;
     for (let i = this.fish.length - 1; i >= 0; i--) {
-      const o = this.fish[i]; if (!hit(o.x, o.y, DIVE_NET_REACH)) continue;
+      const o = this.fish[i]; if (o.friend || !hit(o.x, o.y, DIVE_NET_REACH)) continue; // friends are never netted
       if (this.bag.length >= this.gear.net) { full = true; continue; }
       this.fish.splice(i, 1); o.f.captured = true;
       this.bag.push(o.f); caught++; this.stats.netted++;
@@ -645,7 +736,7 @@ class DiveScene {
       this._sparkle(o.x, o.y, 12, o.f.def.rarity === 'common' ? '#ffe3a3' : col);
     }
     for (const b of this.big) if (hit(b.x, b.y, DIVE_NET_REACH + 20)) rare = b;
-    if (caught) { DiveSfx.netCatch(); this._hudNet(); this.shake = 0.12; }
+    if (caught) { DiveSfx.netCatch(); this._hudNet(); this.shake = 0.12; cat.expr = { k: 'happy', t: 1.5 }; }
     else if (full) { DiveSfx.netFull(); this._floater('网兜满了！浮上去倒进鱼篮', cat.x, cat.y - 50, '#ffe3a3', 15, 1.8); }
     else if (rare) this._floater(rare.large ? '太大了，网不住！拍张照吧' : '太稀有了，用相机记录它吧', cat.x, cat.y - 50, '#a8e0e3', 15, 1.8);
   }
@@ -662,6 +753,7 @@ class DiveScene {
     const out = [];
     for (const o of this.fish) out.push({ o, x: o.x, y: o.y, f: o.f });
     for (const b of this.big) out.push({ o: b, x: b.x, y: b.y, f: b.f, big: true });
+    if (this.pal && this.pal.f) out.push({ o: this.pal, x: this.pal.x, y: this.pal.y, f: this.pal.f, big: true }); // v3: the manta you can ride
     for (const e of this.eels) if (e.ext > 0.3) { const h = this._eelHead(e); if (!e.f) { e.f = new Fish(10, 'wild'); e.f.age = 7200; e.f.birthScale = 1; } out.push({ o: e, x: h.x, y: h.y, f: e.f, eel: true }); }
     return out;
   }
@@ -703,18 +795,24 @@ class DiveScene {
     if (pts) Game._addScore?.(pts);
     if (isNew) { DiveSfx.newSpecies(); Game.notify(`📷 新图鉴（照片）：${def.name}！探索分 +${pts}`, 'achievement'); }
     this._floater(`📷 ${def.name}${pts ? `  探索 +${pts}` : ''}`, c.x, c.y - 40, isNew ? '#ffcf5a' : '#eaf6f7', 17, 1.8, true);
-    this._showPhoto(c, def, isNew);
+    // the cat strikes a pose for the shot (and looks proud after a great one); the polaroid shows the selfie
+    const kind = Math.random() < 0.5 ? 'peace' : 'thumb';
+    this.cat.act = { k: 'pose', t: 0, dur: 1.5, kind };
+    if (isNew || c.big || (def.rarity && def.rarity !== 'common')) this.cat.expr = { k: 'proud', t: 3.4 };
+    DiveSfx.pose?.();
+    this._showPhoto(c, def, isNew, kind);
     UIManager.updateHUD(); Game._requestAutosave?.();
     GameBus.emit('dive:photo', type, isNew);
   }
 
   /* ---------- treasure ---------- */
   _updateChests(dt) {
-    const cat = this.cat;
+    const cat = this.cat; this._grabChest = null;
     for (const c of this.world.chests) {
       if (c.open) { c.anim = Math.min(1, c.anim + dt * 2.2); continue; }
       const near = Math.hypot(cat.x - c.x, cat.y - (c.y - 20)) < (c.kind === 'clam' ? 50 : 60);
       if (near && this.charged) {
+        this._grabChest = c;
         c.prog += dt / 0.55;
         if (c.prog >= 1) this._openChest(c);
       } else c.prog = Math.max(0, c.prog - dt * 2);
@@ -723,6 +821,7 @@ class DiveScene {
   _openChest(c) {
     const gs = this.gs, d = diveData(gs), day = Clock.state().day, inv = gs.inventory || (gs.inventory = {});
     c.open = 1; c.anim = 0; c.prog = 0; d.opened[c.key] = day; this.stats.chests++;
+    this.cat.act = { k: 'hug', t: 0, dur: 1.9, item: c.kind }; this.cat.expr = { k: 'happy', t: 1.9 }; this.cat.vy = -150; this.cat.vx *= 0.3; DiveSfx.hug?.(); // grab-and-hug
     const depthK = 1 + c.y / DIVE_LOOT.chestDepth, zi = Math.max(0, FISHING_ZONES.findIndex(z => z.id === this.world.zone));
     const loot = [];
     if (c.kind === 'tin') {
@@ -789,6 +888,7 @@ class DiveScene {
       if (p.d > 0) { p.d -= dt; continue; }
       p.life -= dt;
       if (p.k === 'bub') { p.ph += dt * 4; p.x += (p.vx + Math.sin(p.ph) * 14) * dt; p.y += p.vy * dt; p.vy = Math.max(-90, p.vy - 40 * dt); p.vx *= Math.exp(-dt); if (p.y < this.world.waveY(p.x, this.t) + 2) p.life = 0; }
+      else if (p.k === 'heart') { p.x += (p.vx + Math.sin(p.life * 5) * 12) * dt; p.y += p.vy * dt; p.vy *= Math.exp(-0.8 * dt); }
       else if (p.k === 'sand') { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.exp(-2 * dt); p.vy *= Math.exp(-2 * dt); p.r += dt * 10; }
       else { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.exp(-2.5 * dt); p.vy = p.vy * Math.exp(-2.5 * dt) + 20 * dt; }
     }
@@ -855,7 +955,10 @@ class DiveScene {
     const vis = o => o.x > x0 - 140 && o.x < x1 + 140;
     for (const o of this.fish) {
       if (!vis(o)) { o.f.wobblePhase = (o.f.wobblePhase || 0) + dt * 3.5; continue; }
-      o.f.x = o.x; o.f.y = o.y; drawFish(ctx, o.f, dt);
+      if (o.wig > 0) { // petted: a happy wiggle
+        ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(Math.sin(this.t * 38) * 0.22 * o.wig); ctx.scale(1 + 0.08 * o.wig, 1 - 0.06 * o.wig);
+        o.f.x = 0; o.f.y = 0; drawFish(ctx, o.f, dt); ctx.restore(); o.f.x = o.x; o.f.y = o.y;
+      } else { o.f.x = o.x; o.f.y = o.y; drawFish(ctx, o.f, dt); }
     }
     for (const b of this.big) {
       if (b.x < x0 - 400 || b.x > x1 + 400) continue;
@@ -1036,21 +1139,43 @@ class DiveScene {
       }
     }
   }
+  /** Everything Cat.draw needs for the swim pose: gait, turn, expression, current act, outfit. */
+  _catDrawOpts() {
+    const c = this.cat, surf = c.y < DIVE_SURFACE_Y, t = this.t;
+    const mood = this.o2 / this.o2Max < 0.25 && this.charged ? 'tense' : surf ? 'happy' : 'neutral';
+    let expr = null;
+    if (c.startT > 0) expr = 'startled';
+    else if (this._holdingBreath()) expr = 'puff';
+    else if (c.expr) expr = c.expr.k;
+    else if (c.curious) expr = 'curious';
+    else if (c.idleT > 5 && !surf) expr = 'sleepy';
+    else if (this.ride) expr = 'happy';
+    let act = null, actK = 0.5, extra = {};
+    if (c.act) { act = c.act.k; actK = c.act.dur === Infinity ? 0.5 : c.act.t / c.act.dur; extra = { item: c.act.item, poseKind: c.act.kind }; }
+    else if (c.startT > 0.6 && !surf) { act = 'startle'; actK = Math.min(0.5, (1.1 - c.startT) * 2); }
+    else if (this._grabChest) { act = 'grab'; actK = 0.5; extra.reachY = Math.max(0, Math.min(12, this._grabChest.y - c.y - 20)); }
+    else if (c.hideK > 0.5) { act = 'hide'; actK = 0.5; }
+    const turn = c.faceX;
+    return { pose: 'swim', t, scale: 1, facing: turn >= 0 ? 1 : -1, turn,
+      pitch: surf ? 0 : c.pitch - (1 - Math.abs(c.faceX)) * 0.3, paddle: surf ? 0.3 : c.paddle, phase: c.swimPh,
+      dash: surf ? 0 : c.dash, bank: c.bank, tailLag: c.tailLag, flow: surf ? 0.1 : c.flow, look: c.lookX, lookY: c.lookY,
+      hurt: c.hurt, surface: surf, mood, expr, act, actK, ...extra, fluff: Math.min(1, c.startT * 1.4),
+      gear: this._gearLook?.(), lite: Quality.level === '低',
+      tint: c.hideK > 0.05 ? `rgba(18,62,52,${(0.42 * c.hideK).toFixed(3)})` : null };
+  }
   _drawCat(ctx) {
     const c = this.cat, surf = c.y < DIVE_SURFACE_Y, t = this.t;
     const blink = c.inv > 0 && Math.floor(c.inv * 12) % 2 === 0;
+    this._drawPalsUnder?.(ctx);
     ctx.save();
     if (blink) ctx.globalAlpha = 0.55;
-    const mood = this.o2 / this.o2Max < 0.25 && this.charged ? 'tense' : surf ? 'happy' : 'neutral';
-    Cat.draw(ctx, c.x, c.y + (surf ? Math.sin(t * 2) * 2 : 0), { pose: 'swim', t, scale: 1, facing: c.facing, pitch: surf ? 0 : c.pitch, paddle: surf ? 0.3 : c.paddle, hurt: c.hurt, surface: surf, mood });
+    Cat.draw(ctx, c.x, c.y + (surf ? Math.sin(t * 2) * 2 : 0), this._catDrawOpts());
     ctx.restore();
-    if (c.hidden) { // tuck the cat behind its hiding place
-      const h = c.hidden;
-      ctx.save(); ctx.globalAlpha = 0.5;
-      if (h.plant) { const k = this.world; const pl = h.plant, save = k.plants; k.plants = [pl]; k.drawPlants(ctx, 0.6, t, pl.x - 300, pl.x + 300, 0); k.plants = save; }
-      ctx.restore();
+    this._drawPalsOver?.(ctx);
+    if (c.hidden && c.hideK > 0.3) { // tuck the cat behind its hiding place (own foreground blades: independent of the environment renderer)
+      this._drawHideCover?.(ctx, c.hidden);
       ctx.font = `700 13px ${_DV_FONT}`; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(168,224,227,0.95)';
-      ctx.fillText('藏好了', c.x, c.y - 44);
+      ctx.fillText('藏好了', c.x, c.y - 52);
     }
     if (this._limitT > 0 && !surf) {
       ctx.font = `700 14px ${_DV_FONT}`; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,227,163,0.95)';
@@ -1082,7 +1207,11 @@ class DiveScene {
     for (const p of this.particles) {
       if (p.d > 0) continue;
       const a = Math.max(0, Math.min(1, p.life / p.max));
-      if (p.k === 'bub') {
+      if (p.k === 'heart') {
+        const s = p.r; ctx.globalAlpha = Math.min(1, a * 1.5); ctx.fillStyle = p.col || '#ff8fab';
+        ctx.beginPath(); ctx.moveTo(p.x, p.y + s * 0.9); ctx.bezierCurveTo(p.x - s * 1.6, p.y - s * 0.2, p.x - s * 0.7, p.y - s * 1.4, p.x, p.y - s * 0.5);
+        ctx.bezierCurveTo(p.x + s * 0.7, p.y - s * 1.4, p.x + s * 1.6, p.y - s * 0.2, p.x, p.y + s * 0.9); ctx.fill(); ctx.globalAlpha = 1;
+      } else if (p.k === 'bub') {
         ctx.strokeStyle = `rgba(230,248,255,${0.75 * Math.min(1, a * 2)})`; ctx.lineWidth = 1.1;
         ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.stroke();
         ctx.fillStyle = `rgba(255,255,255,${0.55 * a})`; ctx.beginPath(); ctx.arc(p.x - p.r * 0.35, p.y - p.r * 0.35, p.r * 0.3, 0, Math.PI * 2); ctx.fill();
@@ -1303,13 +1432,16 @@ class DiveScene {
       <div class="dv-photo hidden"><div class="dv-photo-pic"><canvas width="168" height="112"></canvas></div><b></b><small></small></div>
       <div class="dv-surface hidden">
         <div class="dv-surface-txt">往下游就是下潜 · <b>${DIVE_COST.stamina}</b> 体力 / <b>${DIVE_COST.minutes}</b> 分钟一次</div>
-        <div class="dv-surface-btns"><button class="btn btn-sm" data-a="boat">${icon('fishing', 16)}回船钓鱼</button><button class="btn btn-sm" data-a="home">${icon('home', 16)}回家</button></div>
+        <div class="dv-surface-btns"><button class="btn btn-sm" data-a="look">${icon('palette', 16)}换装</button><button class="btn btn-sm" data-a="boat">${icon('fishing', 16)}回船钓鱼</button><button class="btn btn-sm" data-a="home">${icon('home', 16)}回家</button></div>
       </div>
       <div class="dv-actions">
+        <button class="dv-btn dv-btn-act hidden" data-a="act" aria-label="互动（E）">${icon('heart', 24)}<span>摸摸</span><kbd>E</kbd></button>
+        <button class="dv-btn dv-btn-feed" data-a="feed" aria-label="喂鱼（F）">${icon('food', 24)}<span>喂鱼</span><b class="dv-cnt">${DIVE_FEED_PER_DIVE}</b><kbd>F</kbd></button>
         <button class="dv-btn dv-btn-cam" data-a="cam" aria-label="拍照（K）">${icon('camera', 28)}<span>拍照</span><kbd>K</kbd></button>
         <button class="dv-btn dv-btn-net" data-a="net" aria-label="挥网（J）">${icon('net', 30)}<span>网</span><kbd>J</kbd></button>
       </div>`;
-    const act = a => { if (a === 'net') this.useNet(); else if (a === 'cam') this.toggleCamera(); else if (a === 'boat') this.toBoat(); else if (a === 'home') this.toHome(); };
+    const act = a => { if (a === 'net') this.useNet(); else if (a === 'cam') this.toggleCamera(); else if (a === 'boat') this.toBoat(); else if (a === 'home') this.toHome();
+      else if (a === 'act') this.interact?.(); else if (a === 'feed') this.feedFish?.(); else if (a === 'look') this.openLooks?.(); };
     el.querySelectorAll('[data-a]').forEach(b => {
       b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); b._pd = performance.now(); act(b.dataset.a); });
       b.addEventListener('click', e => { e.preventDefault(); if (performance.now() - (b._pd || 0) > 600) act(b.dataset.a); });
@@ -1352,8 +1484,9 @@ class DiveScene {
     else if (this.charged && frac < 0.25) warn = '氧气不足！快上浮换气';
     if (this.black) warn = '';
     if (C.warn !== warn) { C.warn = warn; const w = el.querySelector('.dv-warn'); w.textContent = warn; w.classList.toggle('hidden', !warn); }
+    this._hudPals?.(el, C);
   }
-  _showPhoto(c, def, isNew) {
+  _showPhoto(c, def, isNew, poseKind) {
     const el = this.hudEl?.querySelector('.dv-photo'); if (!el) return;
     const cv = el.querySelector('canvas'), x = cv.getContext('2d');
     x.setTransform(1, 0, 0, 1, 0, 0);
@@ -1363,10 +1496,13 @@ class DiveScene {
     const def0 = c.f.def, bs = c.f.birthScale || 1;
     const sc = Math.min(1.25, 130 / def0.size.w, 86 / def0.size.h) / Math.max(0.4, bs);
     try {
-      const save = { x: c.f.x, y: c.f.y }; x.save(); x.translate(84, 58); x.scale(sc, sc); c.f.x = 0; c.f.y = 0; drawFish(x, c.f, 0); x.restore(); c.f.x = save.x; c.f.y = save.y;
+      const k = poseKind ? 0.72 : 1;
+      const save = { x: c.f.x, y: c.f.y }; x.save(); x.translate(poseKind ? 110 : 84, poseKind ? 46 : 58); x.scale(sc * k, sc * k); c.f.x = 0; c.f.y = 0; drawFish(x, c.f, 0); x.restore(); c.f.x = save.x; c.f.y = save.y;
+      // selfie: 小雪 posing in the corner
+      if (poseKind) Cat.draw(x, 36, 88, { pose: 'swim', t: this.t, scale: 0.58, facing: 1, act: 'pose', actK: 0.5, poseKind, paddle: 0.1, gear: this._gearLook?.(), lite: true });
     } catch (e) { /* the polaroid is decoration */ }
     el.querySelector('b').textContent = def.name;
-    el.querySelector('small').textContent = isNew ? '新图鉴！' : `第 ${diveData(this.gs).photos[def.id]} 张`;
+    el.querySelector('small').textContent = (isNew ? '新图鉴！' : `第 ${diveData(this.gs).photos[def.id]} 张`) + (poseKind ? ' · 合影' : '');
     el.classList.toggle('new', !!isNew);
     el.classList.remove('hidden', 'show'); void el.offsetWidth; el.classList.add('show');
     clearTimeout(this._photoT); this._photoT = setTimeout(() => el.classList.remove('show'), 2600);

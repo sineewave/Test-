@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小雪 · 水下动作表</title>
+<style>
+  body { margin: 0; background: #071624; color: #eaf6f7; font: 14px "PingFang SC","Noto Sans SC",system-ui,sans-serif; }
+  h1 { font-size: 20px; margin: 16px 20px 4px; }
+  h2 { font-size: 15px; margin: 18px 20px 6px; color: #a8e0e3; font-weight: 700; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 20px; }
+  figure { margin: 0; text-align: center; }
+  canvas { border-radius: 10px; display: block; }
+  figcaption { font-size: 12px; color: #9fbac2; margin-top: 3px; }
+  .ctl { margin: 6px 20px; }
+</style>
+</head>
+<body>
+<h1>小雪 · 水下动作表（v3-D）</h1>
+<div class="ctl"><label><input type="checkbox" id="live"> 动起来</label> · <label>画质低 <input type="checkbox" id="lite"></label></div>
+<div id="root"></div>
+<script src="../js/render/cat.js"></script>
+<script src="../js/dive_pals.js"></script>
+<script>
+'use strict';
+const SC = Number(new URLSearchParams(location.search).get('scale') || 1.5);
+const CW = 150 * SC / 1.5 * 1.3, CH = 118 * SC / 1.5 * 1.3;
+const look = id => diveOutfit(id).look;
+const PH = i => i / 12 * Math.PI * 2;
+const sections = [
+  ['划水循环（巡游，12 帧 = 一个周期）', [...Array(12)].map((_, i) => ({ cap: `#${i + 1}`, o: { phase: PH(i), paddle: 0.8, flow: 0.8, t: 2 + i * 0.05 } }))],
+  ['悬停（慢慢划、眨眼、四处看）', [...Array(6)].map((_, i) => ({ cap: `${(i * 0.5).toFixed(1)}s`, o: { phase: i * 0.5 * 2.2, paddle: 0.05, flow: 0.05, t: i * 0.5, look: [3, 4.5, 5.5, 3, 1, 3][i], lookY: [0, -0.5, 0, 0.5, 0, 0][i] } }))],
+  ['冲刺（身体拉直、前爪收起、尾巴甩动）', [...Array(6)].map((_, i) => ({ cap: `#${i + 1}`, o: { phase: i * 1.1, paddle: 1, dash: 1, flow: 1.3, t: 3 + i * 0.06 } }))],
+  ['转身（不再瞬间翻转：挤压 → 正面 → 新方向，尾巴滞后）', [...Array(8)].map((_, i) => { const u = i / 7, fx = Math.cos(u * Math.PI); return { cap: `${Math.round(u * 100)}%`, o: { phase: i * 0.8, paddle: 0.6, flow: 0.5, t: 1 + i * 0.05, turn: fx, facing: fx >= 0 ? 1 : -1, tailLag: Math.sin(u * Math.PI) * 0.9, pitch: -Math.sin(u * Math.PI) * 0.25 } }; })],
+  ['倾斜 / 转弯（俯冲、上浮、侧倾挤压）', [
+    { cap: '俯冲', o: { phase: 1, paddle: 0.8, pitch: 0.6, tailLag: -0.5, bank: 0.6 } },
+    { cap: '上浮', o: { phase: 2, paddle: 0.8, pitch: -0.6, tailLag: 0.5, bank: -0.6 } },
+    { cap: '急转', o: { phase: 3, paddle: 0.9, pitch: 0.2, tailLag: 1, bank: 1 } }]],
+  ['表情', [
+    { cap: '普通', o: { paddle: 0.4, t: 1 } },
+    { cap: '开心（网到鱼）', o: { paddle: 0.4, expr: 'happy', t: 1.3 } },
+    { cap: '摸摸鱼', o: { paddle: 0.3, expr: 'pet', act: 'reach', actK: 0.5, t: 1.6 } },
+    { cap: '好奇（新物种）', o: { paddle: 0.2, expr: 'curious', look: 5.5, lookY: -0.4, t: 1 } },
+    { cap: '吓一跳', o: { paddle: 0.6, expr: 'startled', act: 'startle', actK: 0.5, t: 1.1 } },
+    { cap: '憋气（氧气低）', o: { paddle: 0.5, expr: 'puff', t: 1 } },
+    { cap: '得意（好照片）', o: { paddle: 0.2, expr: 'proud', t: 1.4 } },
+    { cap: '犯困（漂着不动）', o: { paddle: 0.02, expr: 'sleepy', t: 1 } },
+    { cap: '受伤', o: { paddle: 0.4, hurt: 1, t: 1 } }]],
+  ['互动动作', [
+    { cap: '摸摸（伸爪）', o: { paddle: 0.2, act: 'reach', actK: 0.5, expr: 'pet', t: 1.2 } },
+    { cap: '喂鱼 · 抬手', o: { paddle: 0.2, act: 'feed', actK: 0.3, t: 1 } },
+    { cap: '喂鱼 · 撒', o: { paddle: 0.2, act: 'feed', actK: 0.6, t: 1, expr: 'happy' } },
+    { cap: '骑乘', o: { paddle: 0.5, act: 'ride', actK: 0.5, expr: 'happy', flow: 1.3, t: 1 } },
+    { cap: '躲藏', o: { paddle: 0.1, act: 'hide', actK: 0.5, t: 1, tint: 'rgba(30,80,60,0.35)' } },
+    { cap: '拍照 · 剪刀手', o: { paddle: 0.1, act: 'pose', actK: 0.5, poseKind: 'peace', t: 1 } },
+    { cap: '拍照 · 点赞', o: { paddle: 0.1, act: 'pose', actK: 0.5, poseKind: 'thumb', t: 1.2 } },
+    { cap: '开宝箱', o: { paddle: 0.1, act: 'grab', actK: 0.5, t: 1, pitch: 0.3 } },
+    { cap: '抱宝箱', o: { paddle: 0.1, act: 'hug', actK: 0.5, item: 'chest', t: 1 } },
+    { cap: '抱贝壳', o: { paddle: 0.1, act: 'hug', actK: 0.5, item: 'clam', t: 1.3 } },
+    { cap: '抱日记铁盒', o: { paddle: 0.1, act: 'hug', actK: 0.5, item: 'tin', t: 1.6 } }]],
+  ['装扮（DIVE_OUTFITS）', DIVE_OUTFITS.map(d => ({ cap: d.name, o: { paddle: 0.7, phase: 1.3, gear: d.look, t: 1 } }))],
+  ['装扮 · 表情', DIVE_OUTFITS.map((d, i) => ({ cap: d.name, o: { paddle: 0.3, phase: 2.3, gear: d.look, expr: ['happy', 'curious', 'startled', 'puff', 'proud', 'pet'][i], t: 1.2 } }))],
+];
+const cells = [];
+const root = document.getElementById('root');
+const ONLY = new URLSearchParams(location.search).get('sec');
+for (const [si, [title, items]] of sections.entries()) {
+  if (ONLY != null && !ONLY.split(',').includes(String(si))) continue;
+  const h = document.createElement('h2'); h.textContent = title; root.appendChild(h);
+  const row = document.createElement('div'); row.className = 'row'; root.appendChild(row);
+  for (const it of items) {
+    const fig = document.createElement('figure'), cv = document.createElement('canvas'), cap = document.createElement('figcaption');
+    const dpr = 2; cv.width = CW * dpr; cv.height = CH * dpr; cv.style.width = CW + 'px'; cv.style.height = CH + 'px';
+    cap.textContent = it.cap; fig.append(cv, cap); row.appendChild(fig);
+    cells.push({ cv, it });
+  }
+}
+function paint(now) {
+  const live = document.getElementById('live').checked, lite = document.getElementById('lite').checked;
+  for (const { cv, it } of cells) {
+    const x = cv.getContext('2d'); x.setTransform(2, 0, 0, 2, 0, 0);
+    const g = x.createLinearGradient(0, 0, 0, CH); g.addColorStop(0, '#2f7f9a'); g.addColorStop(1, '#12344f');
+    x.fillStyle = g; x.fillRect(0, 0, CW, CH);
+    const o = { pose: 'swim', scale: SC * 0.9, facing: 1, gear: diveOutfit('snorkel').look, lite, ...it.o };
+    if (live) { const tt = now / 1000; o.t = (o.t || 0) + tt; o.phase = (o.phase || 0) + tt * (2.2 + (o.paddle || 0) * 9); }
+    Cat.draw(x, CW * 0.52, CH * 0.6, o);
+  }
+  if (live) requestAnimationFrame(paint);
+}
+document.getElementById('live').onchange = () => requestAnimationFrame(paint);
+document.getElementById('lite').onchange = () => paint(0);
+paint(0);
+window.__ready = true;
+</script>
+</body>
+</html>
