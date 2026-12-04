@@ -135,8 +135,10 @@ function _refreshBounties(gs, now) {
   const usedIds=new Set(kept.map(o=>o.fishTypeId));
   const newOrders=[...kept];
   const need=3-newOrders.length;
+  const evHint=typeof GameEvents!=='undefined'&&Game.state===gs?GameEvents.bountyHint():null; // V3-G: today's fish run / 黄鱼汛 species gets an order first
   for(let i=0;i<need;i++){
-    const eligible=pool.filter(f=>!usedIds.has(f.id));
+    const hinted=i===0&&evHint&&!usedIds.has(evHint)?pool.find(f=>f.id===evHint):null; // V3-G
+    const eligible=hinted?[hinted]:pool.filter(f=>!usedIds.has(f.id));
     if(!eligible.length)break;
     const fish=eligible[Math.floor(rng()*eligible.length)];
     usedIds.add(fish.id);

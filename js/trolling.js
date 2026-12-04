@@ -105,6 +105,8 @@ class Trolling {
     const sc = this.sc, gs = this.gs;
     if (this.running || sc.state !== 'idle') return false;
     if (typeof Game !== 'undefined' && (Game._p5Busy || Game._sleeping)) return false;
+    const closed = Trolling.closed(); // V3-G 台风封海
+    if (closed) { Game.notify(closed, 'warning'); return false; }
     if ((gs.stamina ?? 100) < TROLL_COST.stamina) { Game.notify('体力不够出航拖钓了，吃根能量棒或者回家睡一觉吧 😴', 'warning'); return false; }
     if ((gs.coins || 0) < TROLL_COST.coins) { Game.notify(`油费不够（需要 ${TROLL_COST.coins} 金币）`, 'warning'); return false; }
     if (sc._basketSpaceLeft() <= 0) { Game.notify('鱼篮已满，先去整理鱼篮', 'warning'); return false; }
@@ -185,12 +187,14 @@ class Trolling {
     const w = id => {
       const T = TROLL_FISH[id];
       return T.w * (T.lure[rod.lure.id] ?? 0.15) * (T.sp.includes(this.speed) ? 1.5 : 0.4)
-        * (near ? (T.sign && (T.sign === near.kind) ? 4 : 1.3) : 1) * (rare(id) ? gear.rareBoost * wt.rareMult : wt.commonMult);
+        * (near ? (T.sign && (T.sign === near.kind) ? 4 : 1.3) : 1) * (rare(id) ? gear.rareBoost * wt.rareMult : wt.commonMult)
+        * (typeof GameEvents !== 'undefined' ? GameEvents.biteBonus(TROLL_ZONE, id) : 1); // V3-G 鱼汛 / night bonus
     };
     const roll = list => { const tot = list.reduce((s, id) => s + w(id), 0); let r = Math.random() * tot; for (const id of list) { r -= w(id); if (r <= 0) return id; } return list[list.length - 1]; };
     let id = roll(ids);
     // big fish are wary: they often turn away at the last second (less so under birds / weed)
-    if (rare(id) && Math.random() > 0.45 + (near ? 0.25 : 0)) {
+    const boosted = typeof GameEvents !== 'undefined' && GameEvents.biteBonus(TROLL_ZONE, id) >= 2;
+    if (rare(id) && !boosted && Math.random() > 0.45 + (near ? 0.25 : 0)) {
       const small = ids.filter(x => !rare(x));
       if (!small.length) return null; // a short strike: something hit, nothing stuck
       id = roll(small);
@@ -318,7 +322,8 @@ class Trolling {
         r.cool -= dt;
         if (this.running && this.fuel > 0 && st === 'idle' && this.v > 0.3 && r.cool <= 0) {
           const near = this.signAt(lp.x, G);
-          const rate = TROLL_BITE.base / gear.biteSpeed * (near ? 1 + (TROLL_BITE.sign - 1) * near.k : 1) * (0.7 + 0.3 * Math.min(1.4, this.v));
+          const evWait = typeof GameEvents !== 'undefined' ? GameEvents.biteSpeed(TROLL_ZONE) : 1; // V3-G: < 1 = bites come sooner
+          const rate = TROLL_BITE.base / gear.biteSpeed / Math.max(0.2, evWait) * (near ? 1 + (TROLL_BITE.sign - 1) * near.k : 1) * (0.7 + 0.3 * Math.min(1.4, this.v));
           if (Math.random() < rate * dt) {
             const def = this.pickSpecies(r, G);
             if (def) this._startChase(r, def, G);
@@ -675,6 +680,8 @@ class Trolling {
     if (!quiet) { Game.notify('🌊 解锁新区域：远洋渔场！小鲸号可以去远洋拖钓了', 'achievement'); AudioManager.sfxAchievement?.(); }
     return true;
   }
+  /** null, or why trolling can't run today (V3-G typhoon). */
+  static closed() { try { return typeof GameEvents !== 'undefined' && GameEvents.zoneClosed ? GameEvents.zoneClosed(TROLL_ZONE) : null; } catch (e) { return null; } }
   static lockedTap() {
     const z = FISHING_ZONES.find(x => x.id === TROLL_ZONE), gs = Game.state;
     Game.notify(`${z.name}：探索分达到 ${z.unlockScore}（现在 ${gs.score}），或者解锁「开放海洋」并修好小鲸号`, 'warning');
@@ -739,7 +746,9 @@ const TrollHud = {
     const live = T.running || T.rods.some(r => r.st !== 'stow');
     this._set('live', live, v => { el.querySelector('.tr-start').classList.toggle('hidden', v); el.querySelector('.tr-ctrl').classList.toggle('hidden', !v); el.querySelector('.tr-rods').classList.toggle('hidden', !v); });
     if (!live) {
-      const L = T.last, txt = L ? (L.n ? `上一趟：${L.n} 条 · ${[...new Set(L.names)].join('、')}` : `上一趟：空军${L.strikes ? `（响竿 ${L.strikes} 次）` : ''}`) : '鸟山和漂流物下面鱼最多 · 船速决定来什么鱼';
+      const closed = Trolling.closed();
+      this._set('closed', !!closed, v => { const b = el.querySelector('.tr-go'); b.classList.toggle('tr-closed', v); b.setAttribute('aria-disabled', v ? 'true' : 'false'); });
+      const L = T.last, txt = closed ? closed : L ? (L.n ? `上一趟：${L.n} 条 · ${[...new Set(L.names)].join('、')}` : `上一趟：空军${L.strikes ? `（响竿 ${L.strikes} 次）` : ''}`) : '鸟山和漂流物下面鱼最多 · 船速决定来什么鱼';
       this._set('last', txt, v => { el.querySelector('.tr-last').textContent = v; });
       return;
     }

@@ -23,7 +23,8 @@ async function boot(kind) {
   await page.evaluate(() => {
     Game.newGame(1); Story.skip?.(); UIManager.p5CloseModal?.(true);
     window.getCurrentTimeOfDay = () => 'noon'; window.getCurrentWeather = () => 'sunny'; window.getCurrentSeason = () => 'summer';
-    window.__catches = []; GameBus.on('catch', (f, info) => window.__catches.push({ type: f.type, troll: !!(info && info.troll) }));
+    window.__catches = []; GameBus.on('catch', (f, info) => window.__catches.push({ type: f.type, troll: !!(info && info.troll), zone: Game.state.currentZone }));
+    if (typeof GameEvents !== 'undefined') GameEvents.debug.typhoon(false); // deterministic: no typhoon closing the sea today
   });
   await page.waitForTimeout(900);
   await page.evaluate(() => UIManager.p5CloseModal?.(true));
@@ -191,7 +192,7 @@ async function run(kind) {
   await page.screenshot({ path: OUT + `${K}_5_reveal.png` });
   s = await S(page);
   ok(s.caught === c0.caught + 1, 'catch committed once (stats.caught +1)');
-  ok(await E(page, () => window.__catches.length === 1 && window.__catches[0].troll), "GameBus 'catch' fired with the trolling flag");
+  ok(await E(page, () => window.__catches.length === 1 && window.__catches[0].troll && window.__catches[0].zone === 'offshore'), "GameBus 'catch' fired with the trolling flag, currentZone = offshore");
   ok(await E(page, () => !!Game.state.collection[51]), 'collection / codex knows 鬼头刀');
   ok(await E(page, () => !Game.state.codexRecords || !!Game.state.codexRecords[51]), 'codex record written');
   ok(s.tr.catches === 1 && s.tr.best[51] > 0, 'trolling log: catches + personal best');
@@ -258,6 +259,18 @@ async function run(kind) {
   s = await S(page);
   ok(s.rods.every(r => r === 'stow') && s.hud, 'rods stowed, start card back');
   ok(await E(page, () => /上一趟：\d+ 条/.test(document.querySelector('#troll-hud .tr-last')?.textContent || '')), 'start card shows the last run');
+
+  // ── 7b. V3-G events: a typhoon closes the sea; 鱼汛 bonuses steer the species pick ──
+  if (await E(page, () => typeof GameEvents !== 'undefined')) {
+    await E(page, () => { window.__n = []; const o = Game.notify; Game.notify = (m, k) => { window.__n.push(m); return o.call(Game, m, k); }; GameEvents.debug.typhoon(true); });
+    await page.waitForTimeout(300);
+    ok(await E(page, () => /台风/.test(document.querySelector('#troll-hud .tr-last')?.textContent || '') && document.querySelector('#troll-hud .tr-go').classList.contains('tr-closed')), 'typhoon: the start card shows why the sea is closed');
+    await E(page, () => Game.fishing._troll.startRun());
+    ok(await E(page, () => !Game.fishing._troll.running && window.__n.some(m => /台风/.test(m))), 'typhoon: a run cannot start (reason shown)');
+    const pick = await E(page, () => { const o = GameEvents.biteBonus; GameEvents.biteBonus = (z, id) => (z === 'offshore' && id === 54 ? 60 : 1); const T = Game.fishing._troll, G = T.geo(); T.speed = 1; let n = 0; for (let i = 0; i < 400; i++) { const d = T.pickSpecies(T.rods[1], G); if (d && d.id === 54) n++; } GameEvents.biteBonus = o; return n; });
+    ok(pick > 200, `GameEvents.biteBonus steers the trolling pick (锤头鲨 ${pick}/400)`);
+    await E(page, () => GameEvents.debug.typhoon(false));
+  }
 
   // ── 8. save / load (and an old save without gs.trolling) ──
   const trBefore = (await S(page)).tr;

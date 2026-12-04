@@ -215,7 +215,7 @@ class FishingScene {
     return { ...L, boat, dockW, deckY, butt, rodLen, vs, castMin, castMax, catSpot: { x: butt.x - Math.max(16, dockW * 0.16), y: deckY } };
   }
   _rodTip(G, bend = 0, swing = 0) {
-    const a = -0.92 + swing - bend * 0.35;
+    const a = (G.rodA ?? -0.92) + swing - bend * 0.35; // V3-G: ice mode holds a short rod low over the hole
     return { x: G.butt.x + Math.cos(a) * G.rodLen, y: G.butt.y + Math.sin(a) * G.rodLen, a };
   }
   _distFrac(x, G) { return Math.max(0, Math.min(1, (x - G.castMin) / (G.castMax - G.castMin))); }
@@ -291,6 +291,7 @@ class FishingScene {
     switch (this.state) {
       case 'idle':
         if (!this._canCast()) return;
+        if (typeof IceFish !== 'undefined' && IceFish.onPress(this)) return; // V3-G: first press on the ice drills the hole
         this._setState('charge'); this.chargeT = 0; this.power = 0; AudioManager.sfxButton?.();
         break;
       case 'wait':
@@ -326,15 +327,16 @@ class FishingScene {
     const wt = WEATHER_TYPES[getCurrentWeather()] || WEATHER_TYPES.sunny;
     // deeper (farther) casts favour rarer fish
     const depthBias = r => Math.pow(0.55 + 0.9 * df, r);
+    const ev = typeof GameEvents !== 'undefined' ? GameEvents : null; // V3-G: fish runs, festivals, night / rain / ice bonuses
     const w = f => {
       const r = _FISH_RANK[f.rarity] || 0;
-      return f.catchRate * (r >= 2 ? gear.rareBoost * wt.rareMult : wt.commonMult) * depthBias(r);
+      return f.catchRate * (r >= 2 ? gear.rareBoost * wt.rareMult : wt.commonMult) * depthBias(r) * (ev ? ev.biteBonus(zone.id, f.id) : 1);
     };
     const total = eligible.reduce((s, f) => s + w(f), 0);
     let r = Math.random() * total, def = eligible[0];
     for (const f of eligible) { r -= w(f); if (r <= 0) { def = f; break; } }
     // rare fish only show up some of the time, more often on deep casts
-    if ((def.rarity === 'rare' || def.rarity === 'legendary') && Math.random() > 0.3 + 0.35 * df) {
+    if ((def.rarity === 'rare' || def.rarity === 'legendary') && !(ev && ev.biteBonus(zone.id, def.id) >= 2) && Math.random() > 0.3 + 0.35 * df) { // V3-G: a boosted species is not re-rolled away
       const commons = eligible.filter(f => f.rarity === 'common');
       if (commons.length) def = commons[Math.floor(Math.random() * commons.length)];
     }
@@ -383,7 +385,7 @@ class FishingScene {
     const quiet = Math.random() < 0.14;
     const gear = getFishingGear(this.gs);
     const base = quiet ? 9 + Math.random() * 6 : 0.8 + Math.random() * 2.6;
-    this._noticeAt = this.t + base * gear.biteSpeed / Math.sqrt(this.zone.spawnFactor);
+    this._noticeAt = this.t + base * gear.biteSpeed / Math.sqrt(this.zone.spawnFactor) * (typeof GameEvents !== 'undefined' ? GameEvents.biteSpeed(this.zone.id) : 1); // V3-G
     this._waitStart = this.t;
     void G;
   }
@@ -869,7 +871,7 @@ class FishingScene {
     ctx.beginPath(); ctx.ellipse(cs.x, deckY - 8 - (G.boat ? 4 : 0), Math.min(24, dockW * 0.2), 5, 0, 0, Math.PI * 2); ctx.fill();
     // tackle box + bucket
     ctx.fillStyle = _envCss(_envMul('#3f8a5f', 0.45 + 0.55 * lk)); ctx.fillRect(dockW * 0.78, deckY - 18 - (G.boat ? 4 : 0), 14, 11);
-    if (this.env.tod === 'night' || this.env.tod === 'evening') { // little lantern
+    if (this.env.tod === 'evening' || (this.env.tod === 'night' && typeof NightFish === 'undefined')) { // little lantern (V3-G: at night NightFish draws 小雪's big lantern)
       const lx = dockW * 0.08 + 4, ly = deckY - 24;
       ctx.fillStyle = woodD; ctx.fillRect(lx - 1, ly, 2, 18);
       const g = ctx.createRadialGradient(lx, ly - 4, 0, lx, ly - 4, 40); g.addColorStop(0, 'rgba(255,207,120,0.55)'); g.addColorStop(1, 'rgba(255,207,120,0)');

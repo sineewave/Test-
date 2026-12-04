@@ -44,6 +44,8 @@ const QuestLog = {
     if (n === 4) return this.ch4();
     if (n === 5) return Chapter5.info();
     if (n === 6) return Chapter6.info();
+    if (n === 7 && typeof Chapter7 !== 'undefined') return Chapter7.info(); // V3-H (js/chapters78.js)
+    if (n === 8 && typeof Chapter8 !== 'undefined') return Chapter8.info();
     return { ...base, status: 'locked' };
   },
   /** Chapter 4 「深蓝」 lives in the dive mode (merged separately). */
@@ -60,7 +62,21 @@ const QuestLog = {
     }
     return { ...base, status: 'locked', objective: '潜水篇即将开放。' };
   },
-  all() { return [1, 2, 3, 4, 5, 6].map(n => this.info(n)); },
+  all() { return (typeof STORY_CHAPTERS !== 'undefined' ? STORY_CHAPTERS.map(c => c.n) : [1, 2, 3, 4, 5, 6]).map(n => this.info(n)); },
+  /** After the last chapter: the long goals (60-species codex, prints, resident stories). */
+  post() {
+    const gs = Game.state, st = gs?.story;
+    if (!st || !st.post || typeof V3HAch === 'undefined') return null;
+    const T = V3HAch.total(), sp = V3HAch.species(gs), pr = V3HAch.prints(gs);
+    const arcs = typeof NpcArcs !== 'undefined' ? [NpcArcs.completedCount(), NpcArcs.ids().length] : [0, 0];
+    const steps = [
+      { icon: 'codex', label: `图鉴 ${T} 种全收集`, cur: sp, max: T, done: sp >= T, note: sp >= T ? '' : '缺的鱼在图鉴里有线索剪影' },
+      { icon: 'sparkle', label: '鱼拓收藏', cur: Math.min(pr, 20), max: 20, done: pr >= 20 },
+      { icon: 'heart', label: '居民支线', cur: arcs[0], max: arcs[1], done: arcs[1] > 0 && arcs[0] >= arcs[1] },
+    ];
+    return { n: 9, kicker: '自由探索 · 终章之后', title: sp >= T ? '博物馆馆长' : '把外公的图鉴写满', status: 'post', who: 'otter', steps,
+      objective: sp >= T ? '60 种鱼全部收集！外公的图鉴，终于写满了。' : `「剩下的海，交给你了。」还差 ${T - sp} 种鱼。`, tip: '缺的鱼在图鉴里都有线索。夜里、节日、远洋、深海……去找找看！' };
+  },
   /** The chapter to show on top: the first active one, else the first waiting one. */
   current(list = this.all()) {
     // "all done" only when literally every chapter is done; otherwise surface the next unfinished one
@@ -96,7 +112,8 @@ const QuestLog = {
         ${i.tip && who ? `<div class="ql-tip"><span class="ql-tface" style="background:${Portraits.BG[who]}">${Portraits.svg(who, { size: 40, mood: 'happy' })}</span><span>${_esc(i.tip)}</span></div>` : ''}
       </div>`;
     };
-    const top = actives.length ? actives.slice().reverse().map(curCard).join('') : cur ? curCard(cur) : `<div class="ql-cur ql-free"><div class="ql-title">自由探索</div><div class="ql-obj">所有章节都完成了！去研究所接「传说委托」，或者把水族馆升到五星吧。</div></div>`;
+    const post = this.post();
+    const top = actives.length ? actives.slice().reverse().map(curCard).join('') : cur ? curCard(cur) : post ? curCard(post) : `<div class="ql-cur ql-free"><div class="ql-title">自由探索</div><div class="ql-obj">所有章节都完成了！去研究所接「传说委托」，或者把水族馆升到五星吧。</div></div>`;
     const rows = list.map(i => {
       const st = i.status, date = st === 'done' && i.doneDay ? Clock.dateLabel(i.doneDay) : '';
       const mark = st === 'done' ? icon('check', 16) : st === 'active' ? icon('star', 16) : st === 'waiting' ? icon('time', 16) : icon('lock', 16);
@@ -107,6 +124,8 @@ const QuestLog = {
     return `<div class="ql-wrap">${top}
       <div class="section-head">${icon('codex', 16)}章节 <span class="ql-prog">${doneN}/${list.length}</span></div>
       <div class="ql-list">${rows}</div>
+      ${typeof NpcArcs !== 'undefined' ? NpcArcs.overviewHTML() : ''}
+      ${typeof V3HAch !== 'undefined' ? `<div class="v3h-ql-links"><button class="btn btn-sm" onclick="UIManager.openPanel('ach')">${icon('trophy', 16)}成就 ${V3HAch.counts().got}/${V3HAch.counts().all}</button></div>` : ''}
       <div class="ql-foot">${icon('time', 14)}今天是 ${Clock.longDateLabel()}</div></div>`;
   },
 };

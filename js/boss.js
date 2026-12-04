@@ -390,7 +390,8 @@ const BossFight = (() => {
     if (silent) { sc.state = 'reveal'; return; }
     const first = sc._bossFirst; sc._bossFirst = false;
     sc._openReveal();
-    if (first && typeof Game !== 'undefined') setTimeout(() => { try { Game.notify('🏆 成就：巨物猎人', 'achievement'); } catch (e) { /* */ } }, 300);
+    // the achievement system (js/achievements.js) owns the 巨物猎人 toast; tell it after the show
+    setTimeout(() => { try { if (typeof GameBus !== 'undefined') GameBus.emit('boss:win', { first }); } catch (e) { /* */ } }, 300);
     const q = _momentQueue.splice(0); for (const a of q) setTimeout(() => { try { _origMoment && _origMoment.apply(Codex, a); } catch (e) { /* */ } }, 600);
   }
   function press(sc, x, y) {
