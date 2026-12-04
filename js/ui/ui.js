@@ -141,7 +141,7 @@ const UIManager = {
       this.toggleEnvPop(false);
     });
     // Scroll cues (fade edge) on scrollable scene areas and panel bodies
-    ['shop-shelves','aqua-floor','bounty-board'].forEach(id=>this._watchScroll(document.getElementById(id)));
+    ['shop-shelves','aqua-floor','bounty-board','lab-body'].forEach(id=>this._watchScroll(document.getElementById(id)));
     document.querySelectorAll('.panel-content').forEach(el=>this._watchScroll(el));
     this.updateSoundBtn();
     this._wrapGame();
@@ -232,6 +232,7 @@ const UIManager = {
     this.refreshActive();
     if(Game.scene==='shop') this._renderShop(Game.state);
     else if(Game.scene==='bounty') this._renderBounty(Game.state);
+    else if(Game.scene==='lab') this._renderLab(Game.state);
   },
   /** Re-render whichever panel is open (codex keeps its own navigation state). */
   refreshActive(){ if(this.active && this.active!=='codex') this.refresh(this.active); },
@@ -1076,7 +1077,297 @@ const UIManager = {
     }
   },
 
+  // ── Sea chart (#zone-view) ─────────────────────────────────
+  // Parchment nautical chart drawn as one SVG in chart units (ZONE_CHART.land 1000×620 or .port 600×900,
+  // picked by the screen's shape). Zones are illustrated islands/areas (g.zone-blob[onclick*=zoneId]).
+  // #zone-boat-global sits on top in % of the chart; Game.goToZone sails it along the dotted route.
+  _chartMode(){
+    const wrap=document.getElementById('zone-water-map'); if(!wrap) return 'land';
+    const r=wrap.getBoundingClientRect(); return r.width && r.width/r.height<0.95 ? 'port' : 'land';
+  },
+  /** Route (port → zone) as a quadratic curve in chart units; same curve the chart draws and the boat sails. */
+  _zoneRoute(zoneId, mode){
+    const C=ZONE_CHART[mode||this._chartMode()], a=C.port, b=C.pos[zoneId]; if(!b) return null;
+    const mx=(a.x+b.x)/2, my=(a.y+b.y)/2, dx=b.x-a.x, dy=b.y-a.y, len=Math.hypot(dx,dy)||1;
+    const k=(FISHING_ZONES.findIndex(z=>z.id===zoneId)%2?1:-1)*0.16*len;
+    const c={x:mx-dy/len*k, y:my+dx/len*k};
+    return { a, b:{x:b.x,y:b.y}, c, W:C.w, H:C.h,
+      at(t){ const u=1-t; return { x:u*u*a.x+2*u*t*c.x+t*t*b.x, y:u*u*a.y+2*u*t*c.y+t*t*b.y }; },
+      d:`M${a.x} ${a.y} Q${c.x.toFixed(1)} ${c.y.toFixed(1)} ${b.x} ${b.y}` };
+  },
+  _ZONE_ART:{
+    river:`<path d="M-50 10 C-56 -20 -30 -42 0 -40 C30 -44 54 -22 50 6 C48 34 20 44 -6 42 C-34 44 -46 32 -50 10 Z" fill="#b9d59a" stroke="#6b4f3a" stroke-width="2"/>
+      <path d="M-20 -38 C-10 -20 -24 -6 -6 6 C8 16 -4 30 6 42" fill="none" stroke="#7cc6cf" stroke-width="7" stroke-linecap="round"/>
+      <path d="M-20 -38 C-10 -20 -24 -6 -6 6 C8 16 -4 30 6 42" fill="none" stroke="#6b4f3a" stroke-width="1" stroke-dasharray="3 4" opacity=".5"/>
+      <g fill="#7fae6a" stroke="#6b4f3a" stroke-width="1.6"><circle cx="24" cy="-14" r="11"/><circle cx="32" cy="2" r="8"/><circle cx="-32" cy="10" r="9"/></g>
+      <path d="M14 22 v-12 M18 24 v-14 M22 22 v-10 M-30 -14 v-10 M-26 -12 v-12" stroke="#5f7d52" stroke-width="2" stroke-linecap="round"/>`,
+    coastal:`<path d="M-54 14 C-50 -14 -24 -30 6 -28 C34 -28 56 -10 52 12 C48 32 22 36 -4 34 C-30 36 -56 32 -54 14 Z" fill="#efd9a6" stroke="#6b4f3a" stroke-width="2"/>
+      <ellipse cx="-16" cy="4" rx="16" ry="8" fill="#9fdcd9" stroke="#6b4f3a" stroke-width="1.4"/><ellipse cx="22" cy="14" rx="11" ry="6" fill="#9fdcd9" stroke="#6b4f3a" stroke-width="1.4"/>
+      <path d="M20 -12 l3 6 l7 1 l-5 4 l2 7 l-7 -4 l-6 4 l2 -7 l-5 -4 l7 -1 z" fill="#ff8a6b" stroke="#6b4f3a" stroke-width="1.2"/>
+      <path d="M-34 -10 q5 -8 10 0 z M-40 20 q4 -6 8 0 z" fill="#fff4e6" stroke="#6b4f3a" stroke-width="1.2"/>`,
+    mangrove:`<path d="M-52 12 C-54 -18 -26 -38 4 -36 C34 -36 56 -16 52 10 C48 34 22 42 -6 40 C-34 42 -50 34 -52 12 Z" fill="#8fae6a" stroke="#6b4f3a" stroke-width="2"/>
+      <g stroke="#6b4f3a" stroke-width="1.6"><path d="M-24 18 l-6 12 M-20 18 v12 M-16 18 l6 12 M14 12 l-6 14 M18 12 v14 M22 12 l6 14" fill="none" stroke="#8a6340" stroke-width="2.2"/>
+      <ellipse cx="-20" cy="6" rx="18" ry="14" fill="#5f8d55"/><ellipse cx="18" cy="-2" rx="20" ry="15" fill="#6a9a5e"/><ellipse cx="-2" cy="-20" rx="16" ry="11" fill="#77a868"/></g>`,
+    ocean:`<path d="M-56 18 q14 -16 28 0 q14 16 28 0 q14 -16 28 0 q14 16 28 0" fill="none" stroke="#2f7f9a" stroke-width="3" stroke-linecap="round"/>
+      <path d="M-46 34 q12 -12 24 0 q12 12 24 0 q12 -12 24 0" fill="none" stroke="#5fb3c4" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M-10 6 C-12 -10 -4 -22 4 -28 C2 -20 6 -14 12 -12 C18 -16 26 -20 34 -18 C26 -12 18 -6 14 0 C10 6 0 10 -10 6 Z" fill="#4f7d99" stroke="#6b4f3a" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M-30 -18 q2 -10 0 -16 M-26 -20 q4 -8 8 -10 M-34 -20 q-4 -8 -8 -10" fill="none" stroke="#7cc6cf" stroke-width="2" stroke-linecap="round"/>`,
+    tropical:`<ellipse cx="0" cy="6" rx="52" ry="34" fill="#efd9a6" stroke="#6b4f3a" stroke-width="2"/><ellipse cx="2" cy="8" rx="34" ry="20" fill="#6fd0cc" stroke="#6b4f3a" stroke-width="1.4"/>
+      <g fill="#ff8aa0" stroke="#6b4f3a" stroke-width="1.2"><path d="M-10 14 q-2 -10 4 -12 q2 6 6 2 q4 6 -2 10 z"/><path d="M14 10 q0 -8 6 -8 q0 6 4 4 q2 6 -4 6 z"/></g>
+      <path d="M-34 -6 q4 -26 2 -36" fill="none" stroke="#8a6340" stroke-width="3" stroke-linecap="round"/>
+      <g fill="#6aa85e" stroke="#6b4f3a" stroke-width="1.4"><path d="M-32 -42 q-18 -2 -24 10 q12 -6 24 -10 z"/><path d="M-32 -42 q16 -6 24 4 q-12 -4 -24 -4 z"/><path d="M-32 -42 q-4 -12 4 -18 q0 10 -4 18 z"/></g>`,
+    polar:`<path d="M-48 22 L-36 -8 L-20 -14 L-10 -40 L8 -30 L22 -44 L34 -12 L50 22 Z" fill="#f4fbff" stroke="#6b4f3a" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M-10 -40 L-4 4 L8 -30 M22 -44 L18 2" fill="none" stroke="#a8d3e6" stroke-width="2"/>
+      <path d="M-48 22 L50 22 L42 32 L-40 32 Z" fill="#cde8f2" stroke="#6b4f3a" stroke-width="1.6"/>
+      <g transform="translate(30 8)"><ellipse rx="6" ry="9" fill="#3c4a5a" stroke="#6b4f3a" stroke-width="1"/><ellipse cx="1" cy="2" rx="3.6" ry="6" fill="#fff"/><circle cx="1" cy="-5" r="1" fill="#fff"/><path d="M3 -4 l4 1 l-4 1 z" fill="#ffb86b"/></g>`,
+    deep:`<circle r="46" fill="#24466a" stroke="#6b4f3a" stroke-width="2"/>
+      <path d="M0 0 m-4 0 a4 4 0 1 1 8 0 a10 10 0 1 1 -18 2 a18 18 0 1 1 30 -6 a26 26 0 1 1 -40 14" fill="none" stroke="#5fb3c4" stroke-width="2.4" stroke-linecap="round" opacity=".85"/>
+      <path d="M12 -24 q8 -10 14 -2" fill="none" stroke="#a8e0e3" stroke-width="1.6"/><circle cx="27" cy="-25" r="4" fill="#d6ff8a" class="zc-lure"/>`,
+  },
+  _refreshZoneView(gs){
+    const map=document.getElementById('zone-water-map'); if(!map)return;
+    const mode=this._chartMode(), C=ZONE_CHART[mode], W=C.w, H=C.h;
+    const fs=mode==='port'?21:17, ink='#6b4f3a';
+    // fit the chart (fixed aspect) inside the area: contain, centred
+    const r=map.getBoundingClientRect(), pad=r.width<500?8:22;
+    const s=Math.min((r.width-pad*2)/W,(r.height-pad*2)/H)||1;
+    let chart=map.querySelector('.zone-chart');
+    if(!chart){ chart=document.createElement('div'); chart.className='zone-chart'; map.appendChild(chart); }
+    chart.style.width=`${W*s}px`; chart.style.height=`${H*s}px`;
+    chart.dataset.mode=mode;
+    const rnd=_seededRand(mode==='port'?77:41);
+    // depth washes: shallow near the port, darkest toward the deep zone
+    const dp=C.pos.deep, oc=C.pos.ocean;
+    const soundings=[...Array(22)].map(()=>{ const x=40+rnd()*(W-80), y=40+rnd()*(H-80);
+      const d=Math.round(4+Math.hypot(x-C.port.x,y-C.port.y)/W*120); return `<text x="${x.toFixed(0)}" y="${y.toFixed(0)}">${d}</text>`; }).join('');
+    const grid=[...Array(9)].map((_,i)=>`<path d="M${(i+1)*W/10} 0 V${H}"/>`).join('')+[...Array(Math.floor(H/W*10))].map((_,i)=>`<path d="M0 ${(i+1)*W/10} H${W}"/>`).join('');
+    const ribbon=(x,y,text,sub,locked)=>{
+      const w=text.length*fs+28, sw=sub?Math.max(w-8,sub.length*fs*0.62+18):0;
+      return `<g transform="translate(${x} ${y})">
+        <path d="M${-w/2-10} ${-fs*0.45} L${-w/2} ${-fs*0.95} H${w/2} L${w/2+10} ${-fs*0.45} L${w/2} ${fs*0.05} H${-w/2} Z" fill="${locked?'#e6d8b9':'#fff4dc'}" stroke="${ink}" stroke-width="1.6" stroke-linejoin="round"/>
+        <text class="zc-name" y="${-fs*0.27}" font-size="${fs}">${_esc(text)}</text>
+        ${sub?`<text class="zc-sub${locked?' lk':''}" y="${fs*0.95}" font-size="${(fs*0.66).toFixed(1)}">${_esc(sub)}</text>`:''}
+      </g>`;
+    };
+    const routes=[], zones=[];
+    for(const z of FISHING_ZONES){
+      const p=C.pos[z.id]; if(!p) continue;
+      const unlocked=!z.locked&&gs.unlockedZones.includes(z.id), cur=unlocked&&z.id===gs.currentZone;
+      const rt=this._zoneRoute(z.id,mode);
+      routes.push(`<path class="zc-route${unlocked?'':' lk'}" d="${rt.d}"/>`);
+      const onclick=unlocked?`Game.goToZone('${z.id}')`:`Game.notify('${_esc(z.name)}：探索分达到 ${z.unlockScore} 解锁（现在 ${gs.score}）','warning')`;
+      const sub=unlocked?z.sub:`探索分 ${z.unlockScore} 解锁`;
+      const sc=mode==='port'?1.05:0.95;
+      zones.push(`<g class="zone-blob chart-zone${unlocked?'':' zone-blob-locked'}${cur?' zone-blob-current':''}" data-zone="${z.id}" onclick="${onclick}" role="button" tabindex="0" aria-label="${_esc(z.name)}${unlocked?'':'（未解锁）'}" transform="translate(${p.x} ${p.y})">
+        <g class="zc-hit"><circle r="62" fill="transparent"/></g>
+        ${cur?'<circle class="zc-cur" r="60"/>':''}
+        <g class="zc-art" transform="scale(${sc})">${this._ZONE_ART[z.id]||''}</g>
+        ${unlocked?'':`<g class="zc-lock" transform="translate(0 -6)"><circle r="17" fill="#fff4dc" stroke="${ink}" stroke-width="1.8"/><path d="M-6 -1 V-6 a6 6 0 0 1 12 0 V-1" fill="none" stroke="${ink}" stroke-width="2.2"/><rect x="-8.5" y="-2" width="17" height="13" rx="3" fill="#c9a24a" stroke="${ink}" stroke-width="1.8"/></g>`}
+        ${ribbon(0,62,z.name,sub,!unlocked)}
+      </g>`);
+    }
+    const P=C.port, cx=mode==='port'?W-70:W-80, cy=mode==='port'?H-150:H-90;
+    chart.innerHTML=`<svg class="zone-chart-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <radialGradient id="zc-paper" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#f7ecd2"/><stop offset=".7" stop-color="#eedcb4"/><stop offset="1" stop-color="#dcc391"/></radialGradient>
+        <filter id="zc-wash" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="28"/></filter>
+        <filter id="zc-grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="5"/><feColorMatrix values="0 0 0 0 .45 0 0 0 0 .34 0 0 0 0 .2 0 0 0 -1.4 .95"/></filter>
+      </defs>
+      <rect width="${W}" height="${H}" rx="14" fill="url(#zc-paper)"/>
+      <g filter="url(#zc-wash)" opacity=".85">
+        <ellipse cx="${W*0.55}" cy="${H*0.5}" rx="${W*0.5}" ry="${H*0.45}" fill="#9fd0d0"/>
+        <ellipse cx="${(oc.x+dp.x)/2}" cy="${(oc.y+dp.y)/2}" rx="${W*0.28}" ry="${H*0.3}" fill="#5f9fb8"/>
+        <ellipse cx="${dp.x}" cy="${dp.y}" rx="${W*0.14}" ry="${H*0.16}" fill="#2f5f86"/>
+        <ellipse cx="${P.x}" cy="${P.y}" rx="${W*0.22}" ry="${H*0.18}" fill="#c9e6d6"/>
+      </g>
+      <g class="zc-grid">${grid}</g>
+      <g class="zc-sound">${soundings}</g>
+      <!-- home coast in the port corner -->
+      <path d="M0 ${P.y-90} C${P.x-40} ${P.y-110} ${P.x+10} ${P.y-40} ${P.x-10} ${P.y+10} C${P.x-30} ${P.y+50} ${P.x+60} ${P.y+70} ${P.x+80} ${H} L0 ${H} Z" fill="#d9cf9a" stroke="${ink}" stroke-width="2"/>
+      <path d="M8 ${P.y-70} C${P.x-50} ${P.y-86} ${P.x-8} ${P.y-36} ${P.x-26} ${P.y+6}" fill="none" stroke="${ink}" stroke-width="1" stroke-dasharray="2 5" opacity=".6"/>
+      <g class="zc-routes">${routes.join('')}</g>
+      <!-- harbour -->
+      <g transform="translate(${P.x} ${P.y})" class="zc-port">
+        <rect x="-26" y="-22" width="22" height="18" fill="#fff4dc" stroke="${ink}" stroke-width="1.6"/><path d="M-30 -22 L-15 -34 L0 -22 Z" fill="#e8806a" stroke="${ink}" stroke-width="1.6" stroke-linejoin="round"/>
+        <rect x="2" y="-16" width="16" height="12" fill="#fff4dc" stroke="${ink}" stroke-width="1.6"/><path d="M-1 -16 L10 -25 L21 -16 Z" fill="#5ea7b2" stroke="${ink}" stroke-width="1.6" stroke-linejoin="round"/>
+        <circle cx="0" cy="12" r="11" fill="#fff4dc" stroke="${ink}" stroke-width="1.6"/><path d="M0 5 V19 M-5 9 H5 M-6 15 Q0 21 6 15" fill="none" stroke="${ink}" stroke-width="1.6" stroke-linecap="round"/>
+        <text class="zc-name" y="44" font-size="${fs*0.85}">港口</text>
+      </g>
+      <!-- whale doodle + sea serpent of old charts -->
+      <g transform="translate(${mode==='port'?300:560} ${mode==='port'?620:560}) scale(.8)" class="zc-doodle"><path d="M-30 0 q10 -16 34 -12 q18 4 22 14 q-28 8 -56 -2 z" fill="none" stroke="${ink}" stroke-width="1.6"/><path d="M26 2 l10 -8 l-2 10 l8 4 l-12 0" fill="none" stroke="${ink}" stroke-width="1.6"/><path d="M-6 -14 q-2 -8 -6 -10 M-6 -14 q2 -8 6 -10" fill="none" stroke="${ink}" stroke-width="1.3"/><circle cx="-20" cy="-3" r="1.4" fill="${ink}"/></g>
+      ${zones.join('')}
+      <!-- compass rose -->
+      <g transform="translate(${cx} ${cy})" class="zc-compass">
+        <circle r="46" fill="none" stroke="${ink}" stroke-width="1.2" opacity=".6"/><circle r="38" fill="none" stroke="${ink}" stroke-width="1" stroke-dasharray="2 4" opacity=".6"/>
+        <g fill="#fff4dc" stroke="${ink}" stroke-width="1.4" stroke-linejoin="round">
+          <path d="M0 -44 L7 -7 L0 0 Z" fill="#e8806a"/><path d="M0 -44 L-7 -7 L0 0 Z"/><path d="M0 44 L7 7 L0 0 Z"/><path d="M0 44 L-7 7 L0 0 Z" fill="#c9b38a"/>
+          <path d="M44 0 L7 7 L0 0 Z" fill="#c9b38a"/><path d="M44 0 L7 -7 L0 0 Z"/><path d="M-44 0 L-7 -7 L0 0 Z" fill="#c9b38a"/><path d="M-44 0 L-7 7 L0 0 Z"/>
+          <path d="M22 -22 L4 -4 L6 2 Z M-22 22 L-4 4 L-6 -2 Z M22 22 L4 4 L-2 6 Z M-22 -22 L-4 -4 L2 -6 Z" fill="#a8c6c9" opacity=".9"/>
+        </g>
+        <circle r="4" fill="${ink}"/><text class="zc-name" y="-52" font-size="15">N</text>
+      </g>
+      <text class="zc-title" x="${mode==='port'?W/2:150}" y="${mode==='port'?42:52}" font-size="${mode==='port'?26:24}">团子湾 · 海图</text>
+      <rect x="8" y="8" width="${W-16}" height="${H-16}" rx="10" fill="none" stroke="${ink}" stroke-width="2.4"/>
+      <rect x="16" y="16" width="${W-32}" height="${H-32}" rx="6" fill="none" stroke="${ink}" stroke-width="1" opacity=".7"/>
+      <rect width="${W}" height="${H}" rx="14" filter="url(#zc-grain)" opacity=".45" style="mix-blend-mode:multiply;pointer-events:none"/>
+    </svg>
+    <div id="zone-boat-global" class="zc-boat" aria-hidden="true"><svg viewBox="-24 -30 48 40" width="44" height="37"><path d="M-20 0 Q0 9 20 0 L16 -6 H-16 Z" fill="#e8806a" stroke="${ink}" stroke-width="1.8" stroke-linejoin="round"/><path d="M0 -6 V-28" stroke="${ink}" stroke-width="1.8"/><path d="M2 -27 L17 -8 H2 Z" fill="#fffaf2" stroke="${ink}" stroke-width="1.5" stroke-linejoin="round"/><path d="M-2 -22 L-13 -8 H-2 Z" fill="#ffe3a3" stroke="${ink}" stroke-width="1.5" stroke-linejoin="round"/><circle cx="-8" cy="-11" r="0" /></svg></div>`;
+    // the chart title carries the player's name
+    const tt=chart.querySelector('.zc-title'); if(tt) tt.textContent=`${gs.player?.name||'团子'}湾 · 海图`;
+    // boat waits at the harbour
+    const boat=chart.querySelector('#zone-boat-global');
+    boat.style.left=`${P.x/W*100}%`; boat.style.top=`${P.y/H*100}%`;
+    chart.querySelectorAll('.chart-zone').forEach(g=>g.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); g.dispatchEvent(new MouseEvent('click',{bubbles:true})); } }));
+    if(!this._zoneResizeHooked){ this._zoneResizeHooked=true;
+      window.addEventListener('resize',()=>{ if(Game.scene==='zones'&&Game.state&&!Game._p5Busy) this._refreshZoneView(Game.state); }); }
+  },
+
+  // ── Shop scene (章鱼店长): tabs 饲料 / 钓具 / 鱼缸 / 珍珠 ─────
+  _shopTab: 'feed',
+  setShopTab(t){ this._shopTab=t; const sh=document.getElementById('shop-shelves'); if(sh) sh.scrollTop=0; this._renderShop(Game.state); },
+  _shopIcon(item){ return iconFor(item.id,26) || `<span aria-hidden="true">${item.icon}</span>`; },
+  /** Tier info of an item: { slot, active (best owned in this slot), owned } or null. */
+  _shopTier(id, inv){
+    for(const [slot,T] of Object.entries(SHOP_TIERS)){
+      if(!T.ids.includes(id)) continue;
+      const owned=T.ids.filter(x=>(inv[x]||0)>0);
+      return { slot, name:T.name, active:owned[owned.length-1]||null, rank:T.ids.indexOf(id)+1, of:T.ids.length };
+    }
+    return null;
+  },
+  _renderShop(gs){
+    const shelves=document.getElementById('shop-shelves'); if(!shelves)return;
+    NPC.mount('octopus','npc-slot-shop');
+    const tabs=document.getElementById('shop-tabs');
+    if(tabs) tabs.innerHTML=SHOP_TABS.map(t=>`<button class="shop-tab${this._shopTab===t.id?' on':''}" role="tab" aria-selected="${this._shopTab===t.id}" onclick="UIManager.setShopTab('${t.id}')">${icon(t.icon,18)}<span>${t.name}</span></button>`).join('');
+    const tab=SHOP_TABS.find(t=>t.id===this._shopTab)||SHOP_TABS[0];
+    const inv=gs.inventory||{};
+    const itemHTML=item=>{
+      const owned=inv[item.id]||0, tier=this._shopTier(item.id,inv);
+      const single=item.maxOwn===1, full=owned>=item.maxOwn;
+      const canAfford=gs.coins>=item.price;
+      const isActive=tier&&tier.active===item.id;
+      const label=full?(single?'已拥有':'已满'):canAfford?'购买':'金币不足';
+      return `<div class="shelf-item${full?' shelf-full':''}${isActive?' shelf-active':''}${single&&full?' shelf-owned':''}">
+        ${isActive?`<span class="shelf-badge">${icon('check',12)}使用中</span>`:tier&&owned?`<span class="shelf-badge dim">已拥有</span>`:''}
+        <div class="shelf-item-icon">${this._shopIcon(item)}</div>
+        <div class="shelf-item-name">${item.name}${owned&&!single?`<span class="owned-tag">×${owned}</span>`:''}</div>
+        ${tier?`<div class="shelf-tier">${tier.name} · ${'★'.repeat(tier.rank)}<span>${'★'.repeat(tier.of-tier.rank)}</span></div>`:''}
+        <div class="shelf-item-price">${_coin(item.price,16)}</div>
+        <div class="shelf-item-desc">${item.desc}</div>
+        <button class="btn btn-sm ${full||!canAfford?'disabled':'btn-primary'}" ${full||!canAfford?'disabled':''}
+          onclick="Game.buyShopItem('${item.id}')">${label}</button>
+      </div>`;
+    };
+    const pearlItemHTML=item=>{
+      const owned=inv[item.id]||0, full=item.maxOwn===0||(item.maxOwn>0&&owned>=item.maxOwn);
+      const canAfford=(gs.pearls||0)>=item.price;
+      const comingSoon=item.maxOwn===0;
+      const off=full||!canAfford||comingSoon;
+      return `<div class="shelf-item shelf-item-pearl${full?' shelf-full':''}${comingSoon?' shelf-coming':''}">
+        <div class="shelf-item-icon">${this._shopIcon(item)}</div>
+        <div class="shelf-item-name">${item.name}${owned&&!comingSoon?`<span class="owned-tag">×${owned}</span>`:''}</div>
+        <div class="shelf-item-price">${_pearl(item.price,16)}</div>
+        <div class="shelf-item-desc">${item.desc}</div>
+        <button class="btn btn-sm ${off?'disabled':'btn-primary'}" ${off?'disabled':''}
+          onclick="Game.buyShopItemPearl('${item.id}')">${comingSoon?'敬请期待':full?(item.maxOwn===1?'已拥有':'已满'):canAfford?'购买':'珍珠不足'}</button>
+      </div>`;
+    };
+    const top=shelves.scrollTop;
+    if(tab.pearl) shelves.innerHTML=`<div class="shelf-grid">${SHOP_ITEMS_PEARL.map(pearlItemHTML).join('')}</div>`;
+    else {
+      const items=tab.items.map(id=>SHOP_ITEMS.find(x=>x.id===id)).filter(Boolean);
+      // anything in SHOP_ITEMS not listed in a tab (future items) lands in 钓具
+      if(tab.id==='gear') for(const it of SHOP_ITEMS) if(!SHOP_TABS.some(t=>t.items&&t.items.includes(it.id))) items.push(it);
+      shelves.innerHTML=`<div class="shelf-grid">${items.map(itemHTML).join('')}</div>`;
+    }
+    shelves.scrollTop=top;
+    requestAnimationFrame(()=>this._updScrollCue(shelves));
+    this._updateTimers();
+  },
+
+  // ── Lab scene (海獭博士): dream-fish commissions + gene encyclopedia ──
+  _labTab: 'quests',
+  setLabTab(t){ this._labTab=t; this._renderLab(Game.state); },
+  _reqChip(c, state){ // state: undefined (plain) | true | false
+    const cls=state===true?' ok':state===false?' no':'';
+    return `<span class="dq-req${cls}${c.trait?' t':''}">${state===true?icon('check',12):''}${_esc(c.label)}</span>`;
+  },
+  _renderLab(gs){
+    const body=document.getElementById('lab-body'); if(!body) return;
+    const quests=Lab.ensure(gs);
+    NPC.mount('otter','npc-slot-lab');
+    const tm=document.getElementById('lab-timer'); if(tm) tm.textContent=`${Lab.daysLeft()} 天后`;
+    const disc=Lab.discovered(gs);
+    const tabs=document.getElementById('lab-tabs');
+    if(tabs) tabs.innerHTML=[['quests','fish','梦想鱼委托'],['codex','dna',`基因图鉴 ${disc.size}/${Object.keys(GENE_TRAIT_LABELS).length}`]]
+      .map(([id,ic,n])=>`<button class="shop-tab${this._labTab===id?' on':''}" role="tab" aria-selected="${this._labTab===id}" onclick="UIManager.setLabTab('${id}')">${icon(ic,18)}<span>${n}</span></button>`).join('');
+    if(this._labTab==='codex'){ body.innerHTML=this._labCodexHTML(gs,disc); return; }
+    const pr=Lab.progress(gs);
+    const STARS=['','初级','中级','高级'];
+    body.innerHTML=`<div class="lab-progress">${icon('star',14)}研究等级 <b>${STARS[pr.level]}</b><span>图鉴 ${pr.codex} · 最高世代 ${pr.maxGen} · 已发现性状 ${pr.traits}</span></div>
+      <div class="dq-list">${quests.map(q=>{
+        const best=Lab.candidates(q,gs)[0];
+        const reqs=Lab.reqs(q).map(c=>{ const st=best?best.checks.find(x=>x.k===c.k)?.ok:undefined; return this._reqChip(c, q.done?true:st); }).join('');
+        const ready=!q.done&&best&&best.ok;
+        const sp=q.species?FISH_TYPES[q.species]:null;
+        const R=q.reward;
+        return `<div class="dq-card tier${q.tier}${q.done?' done':''}${q.tut?' dq-tut':''}${ready?' ready':''}">
+          <div class="dq-fish">${sp?this._fishThumb(sp.id):`<span class="dq-egg">${icon('egg',34)}</span>`}${q.tut?'<span class="dq-flag">新手</span>':`<span class="dq-tier">${'★'.repeat(q.tier)}</span>`}</div>
+          <div class="dq-info">
+            <div class="dq-kick">${q.tut?'第二章 · 第一个委托':'梦想鱼委托'}</div>
+            <div class="dq-title">${_esc(Lab.title(q))}</div>
+            <div class="dq-reqs">${reqs}</div>
+            <div class="dq-reward">${_coin('+'+R.coins,14)}${_pearl('+'+R.pearls,14)}<span class="dq-pts">${icon('heart',13)}+${R.pts}</span>${R.item?`<span class="dq-item">${iconFor(R.item,14)}${_esc(SHOP_ITEMS_PEARL.find(x=>x.id===R.item)?.name||'')}</span>`:''}</div>
+          </div>
+          <div class="dq-act">${q.done?`<span class="dq-stamp">已完成</span>`
+            :`<button class="btn btn-sm ${ready?'btn-primary':''} dq-go" onclick="UIManager.openDreamSubmit('${q.id}')">${ready?icon('gift',16)+'提交':'查看'}</button>`}
+            ${q.tut&&!q.done?`<button class="btn btn-sm" onclick="Game.switchScene('breed')">${icon('breed',16)}去繁育室</button>`:''}</div>
+        </div>`;
+      }).join('')}</div>`;
+  },
+  _labCodexHTML(gs, disc){
+    const cats={};
+    for(const k of Object.keys(GENE_TRAIT_LABELS)){ const info=GENE_TRAIT_INFO[k]||{kind:'其他',how:''}; (cats[info.kind]=cats[info.kind]||[]).push(k); }
+    return `<div class="gc-intro">${icon('dna',16)}在鱼身上看到过的性状会记录在这里。繁育能让隐藏的性状现身！</div>`+Object.entries(cats).map(([kind,keys])=>`
+      <div class="gc-sec"><div class="divider-label">${kind}</div><div class="gc-grid">${keys.map(k=>{
+        const seen=disc.get(k);
+        if(!seen) return `<div class="gc-card lk"><div class="gc-ic">${icon('lock',18)}</div><div class="gc-name">？？？</div><div class="gc-how">${kind}性状 · 尚未发现</div></div>`;
+        const names=[...new Set(seen)].slice(0,4).map(t=>FISH_TYPES[t]?.name).filter(Boolean).join('、');
+        return `<div class="gc-card"><div class="gc-ic">${icon('dna',18)}</div><div class="gc-name">${GENE_TRAIT_LABELS[k]}</div><div class="gc-how">${_esc(GENE_TRAIT_INFO[k]?.how||'')}</div><div class="gc-seen">见于：${_esc(names)}</div></div>`;
+      }).join('')}</div></div>`).join('');
+  },
+  openDreamSubmit(qid){
+    const gs=Game.state, q=Lab.state(gs).quests.find(x=>x.id===qid); if(!q) return;
+    const cands=Lab.candidates(q,gs);
+    const rows=cands.slice(0,24).map(c=>`<button class="gift-row dq-row${c.ok?'':' no'}" ${c.ok?'':'disabled'} data-id="${c.f.id}">
+      <span class="gift-th">${this._fishThumbOf(c.f,96,78,'width:48px;height:38px;object-fit:contain;')}</span>
+      <span class="gift-nm">${_esc(fishDisplayName(c.f))}<small>${c.where==='tank'?'鱼缸':'鱼篮'} · 第${c.f.generation||1}代</small></span>
+      <span class="dq-mini">${c.checks.map(x=>`<i class="${x.ok?'ok':'no'}" title="${_esc(x.label)}">${x.ok?icon('check',11):'×'}</i>`).join('')}</span></button>`).join('');
+    const okN=cands.filter(c=>c.ok).length;
+    const card=this.p5Modal(`
+      <div class="gift-head"><div class="gift-av" style="background:${Portraits.BG.otter}">${Portraits.svg('otter',{size:64,mood:okN?'happy':'neutral'})}</div>
+        <div><h3 class="p5c-title" style="text-align:left;margin:0">${_esc(Lab.title(q))}</h3><div class="dq-reqs">${Lab.reqs(q).map(c=>this._reqChip(c)).join('')}</div></div></div>
+      <div class="gift-favs" style="margin:10px 0 6px">${okN?`有 ${okN} 条鱼符合要求，选一条交给博士吧（它会搬去研究所生活）。`:`还没有符合要求的鱼。${q.tut?'把一公一母放进繁育室，培育出第2代吧！':'试试用带着这些性状的鱼繁育！'}`}</div>
+      <div class="gift-list">${rows||`<div class="empty-state"><div class="empty-ic">${icon('fish',28)}</div><div>鱼缸和鱼篮里还没有鱼</div></div>`}</div>
+      <div class="p5c-actions"><button class="btn dq-cancel">关闭</button></div>`,'p6-gift',{dismissable:true});
+    if(!card) return;
+    card.querySelector('.dq-cancel').onclick=()=>this.p5CloseModal();
+    card.querySelectorAll('.dq-row:not(.no)').forEach(b=>b.onclick=()=>{
+      this.p5CloseModal(true);
+      const r=Lab.submit(qid, Number(b.dataset.id));
+      if(!r.ok) Game.notify('这条鱼不符合委托要求','warning');
+      this._renderLab(Game.state);
+      if(r.ok) setTimeout(()=>NPC.catReply('otter', q.tut?'我的第一条鱼宝宝……要好好长大喵！':'博士好开心喵！'),1200);
+    });
+  },
+
   // ── City map ──────────────────────────────────────────────
+  // The town art lives in index.html (#city-map-svg). The viewBox is fitted so the whole town box is always
+  // on screen without stretching (more sky / sea / hills show on wide or tall screens); HTML labels follow.
+  _CITY_BOX:{ x:430, y:20, w:840, h:880 },
+  _CITY_SUB:{ home:'管理鱼缸', zones:'出海捕鱼', shop:'鱼具 · 饲料', aqua:'买卖鱼', bounty:'悬赏任务', lab:'梦想鱼委托' },
+  _CITY_NPC:{ shop:'octopus', aqua:'turtle', bounty:'captain', lab:'otter' },
   updateCityUI(){
     const gs=Game.state; if(!gs)return;
     const lv=getExplorationLevel(gs.score);
@@ -1092,96 +1383,55 @@ const UIManager = {
       xpFill.style.width=pct+'%';
     }
     if(nextEl) nextEl.textContent=next?`下一等级：${next.name}（${next.minScore}）`:'已满级';
-  },
-
-  _refreshZoneView(gs){
-    const map=document.getElementById('zone-water-map'); if(!map)return;
-    // Per-zone water colours (ART_DIRECTION §5); icons from the shared set.
-    const ZONE_THEMES={
-      river:   {bg:'linear-gradient(150deg,#2f7a52 0%,#1a4a34 60%,#0b2236 100%)',border:'#86c07a',glow:'rgba(134,192,122,0.45)', br:'44% 56% 52% 48% / 50% 44% 56% 50%'},
-      coastal: {bg:'linear-gradient(150deg,#2f7f9a 0%,#1d4e6e 60%,#0b2236 100%)',border:'#a8e0e3',glow:'rgba(168,224,227,0.45)', br:'48% 52% 46% 54% / 42% 58% 42% 58%'},
-      ocean:   {bg:'linear-gradient(150deg,#1d4e6e 0%,#12344f 60%,#071624 100%)',border:'#5fb3c4',glow:'rgba(95,179,196,0.5)',   br:'40% 60% 55% 45% / 52% 48% 52% 48%'},
-      polar:   {bg:'linear-gradient(150deg,#5d8fae 0%,#2c5a7a 60%,#12344f 100%)',border:'#eaf6f7',glow:'rgba(234,246,247,0.4)',  br:'52% 48% 50% 50% / 46% 54% 46% 54%'},
-      mangrove:{bg:'linear-gradient(150deg,#55703a 0%,#2f4a2a 60%,#122418 100%)',border:'#c9b38a',glow:'rgba(201,179,138,0.35)', br:'46% 54% 48% 52% / 54% 46% 54% 46%'},
-      tropical:{bg:'linear-gradient(150deg,#2a8a86 0%,#165a62 60%,#0b2236 100%)',border:'#ff8a6b',glow:'rgba(255,138,107,0.4)',  br:'50% 50% 54% 46% / 48% 52% 48% 52%'},
-      deep:    {bg:'linear-gradient(150deg,#14213e 0%,#0a1328 60%,#040a14 100%)',border:'#d78bff',glow:'rgba(215,139,255,0.4)',  br:'48% 52% 46% 54% / 50% 50% 52% 48%'},
-    };
-    const bgSrc=ASSETS.backgrounds.zone_map_bg;
-    map.style.backgroundImage=imgReady(bgSrc)?`url(${bgSrc})`:'none';
-    map.style.backgroundSize='cover';
-    map.style.backgroundPosition='center';
-    let html=FISHING_ZONES.map(z=>{
-      const pos=ZONE_MAP_POS[z.id]; const th=ZONE_THEMES[z.id]; if(!pos||!th)return'';
-      const comingSoon=z.locked;
-      const unlocked=!comingSoon&&gs.unlockedZones.includes(z.id);
-      const isCurrent=unlocked&&z.id===gs.currentZone;
-      const onclick=unlocked?`onclick="Game.goToZone('${z.id}')"`
-        :!comingSoon?`onclick="Game.notify('需要 ${z.unlockScore} 探索分解锁','warning')"`:'' ;
-      const borderCol=(comingSoon||!unlocked)?'rgba(168,224,227,0.18)':th.border;
-      const glowVal=unlocked&&!comingSoon?`0 0 0 1px rgba(7,22,36,0.4),0 0 18px ${th.glow}`:'none';
-      const fishTags=unlocked&&z.fishPool.length
-        ?z.fishPool.slice(0,4).map(id=>FISH_TYPES[id]).filter(Boolean)
-          .map(d=>`<span class="zbfish r-${d.rarity}" title="${d.name}"></span>`).join(''):'';
-      return `<div class="zone-blob${isCurrent?' zone-blob-current':''}${!unlocked?' zone-blob-locked':''}" style="left:${pos.x}%;top:${pos.y}%;width:${pos.w}%;height:${pos.h}%;background:${th.bg};border-color:${borderCol};box-shadow:${glowVal};border-radius:${th.br}" ${onclick}>
-        <div class="zone-blob-icon">${iconFor(z.id,20)}</div>
-        <div class="zone-blob-name">${z.name}</div>
-        <div class="zone-blob-sub">${comingSoon?'即将开放':!unlocked?`${icon('lock',12)}${z.unlockScore}`:z.sub}</div>
-        ${fishTags?`<div class="zone-blob-fish">${fishTags}</div>`:''}
-      </div>`;
-    }).join('');
-    // Global sailing boat positioned at current zone
-    const curPos=ZONE_MAP_POS[gs.currentZone];
-    // Anchor stays at the zone centre (Game.goToZone animates centre→centre); margin-left (a % of the
-    // map width) shifts the icon to the zone's right edge so it never covers the zone name.
-    if(curPos) html+=`<div id="zone-boat-global" style="left:${curPos.x+curPos.w/2}%;top:${curPos.y+curPos.h/2}%;margin-left:${curPos.w/2}%">${icon('boat',28)}</div>`;
-    map.innerHTML=html;
-  },
-
-  // ── Shop scene ────────────────────────────────────────────
-  _shopIcon(item){ return iconFor(item.id,26) || `<span aria-hidden="true">${item.icon}</span>`; },
-  _renderShop(gs){
-    const shelves=document.getElementById('shop-shelves'); if(!shelves)return;
-    const row1=SHOP_ITEMS.slice(0,3), row2=SHOP_ITEMS.slice(3);
-    const itemHTML=item=>{
-      const owned=gs.inventory[item.id]||0, full=owned>=item.maxOwn;
-      const canAfford=gs.coins>=item.price;
-      return `<div class="shelf-item${full?' shelf-full':''}">
-        <div class="shelf-item-icon">${this._shopIcon(item)}</div>
-        <div class="shelf-item-name">${item.name}${owned?`<span class="owned-tag">×${owned}</span>`:''}</div>
-        <div class="shelf-item-price">${_coin(item.price,16)}</div>
-        <div class="shelf-item-desc">${item.desc}</div>
-        <button class="btn btn-sm ${full||!canAfford?'disabled':'btn-primary'}" ${full||!canAfford?'disabled':''}
-          onclick="Game.buyShopItem('${item.id}')">${full?'已满':canAfford?'购买':'金币不足'}</button>
-      </div>`;
-    };
-    const pearlItemHTML=item=>{
-      const owned=gs.inventory[item.id]||0, full=item.maxOwn===0||(item.maxOwn>0&&owned>=item.maxOwn);
-      const canAfford=(gs.pearls||0)>=item.price;
-      const comingSoon=item.maxOwn===0;
-      const off=full||!canAfford||comingSoon;
-      return `<div class="shelf-item shelf-item-pearl${full?' shelf-full':''}${comingSoon?' shelf-coming':''}">
-        <div class="shelf-item-icon">${this._shopIcon(item)}</div>
-        <div class="shelf-item-name">${item.name}${owned&&!comingSoon?`<span class="owned-tag">×${owned}</span>`:''}</div>
-        <div class="shelf-item-price">${_pearl(item.price,16)}</div>
-        <div class="shelf-item-desc">${item.desc}</div>
-        <button class="btn btn-sm ${off?'disabled':'btn-primary'}" ${off?'disabled':''}
-          onclick="Game.buyShopItemPearl('${item.id}')">${comingSoon?'敬请期待':full?'已购':canAfford?'购买':'珍珠不足'}</button>
-      </div>`;
-    };
-    const top=shelves.scrollTop;
-    shelves.innerHTML=`
-      <div class="shelf-row">${row1.map(itemHTML).join('')}<div class="shelf-plank"></div></div>
-      <div class="shelf-row">${row2.map(itemHTML).join('')}<div class="shelf-plank"></div></div>
-      <div class="divider-label">${icon('pearl',14)}珍珠商品</div>
-      <div class="shelf-row shelf-row-pearl">${SHOP_ITEMS_PEARL.map(pearlItemHTML).join('')}<div class="shelf-plank shelf-plank-pearl"></div></div>`;
-    shelves.scrollTop=top;
-    requestAnimationFrame(()=>this._updScrollCue(shelves));
-    const speech=document.getElementById('shopkeeper-speech');
-    if(speech){
-      const owned=Object.values(gs.inventory).reduce((a,b)=>a+b,0);
-      speech.textContent=owned===0?'欢迎！今天有什么需要？':owned<3?'老顾客了！还有什么要买？':'什么都买了，真是大客户！';
+    this._cityAmbient();
+    this._buildCityLabels();
+    requestAnimationFrame(()=>this._layoutCity());
+    if(!this._cityHooked){
+      this._cityHooked=true;
+      window.addEventListener('resize',()=>{ if(Game.scene==='city') this._layoutCity(); });
+      setInterval(()=>{ if(Game.scene==='city'&&Game.state) this._cityAmbient(); },1000);
+      const svg=document.getElementById('city-map-svg');
+      if(svg){
+        svg.querySelectorAll('.town-loc').forEach(g=>{
+          g.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); g.dispatchEvent(new MouseEvent('click',{bubbles:true})); } });
+          g.addEventListener('mouseenter',()=>document.querySelector(`.town-label[data-for="${g.dataset.loc}"]`)?.classList.add('hot'));
+          g.addEventListener('mouseleave',()=>document.querySelector(`.town-label[data-for="${g.dataset.loc}"]`)?.classList.remove('hot'));
+        });
+        if(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches&&svg.pauseAnimations) svg.pauseAnimations();
+      }
     }
-    this._updateTimers();
+  },
+  /** Clock → data-tod / data-wx / data-season on #city-view (CSS swaps tint, lights, rain, fog, trees). */
+  _cityAmbient(){
+    const v=document.getElementById('city-view'); if(!v) return;
+    const tod=getCurrentTimeOfDay(), wx=Clock.baseWeather(), season=getCurrentSeason();
+    if(v.dataset.tod!==tod) v.dataset.tod=tod;
+    if(v.dataset.wx!==wx) v.dataset.wx=wx;
+    if(v.dataset.season!==season) v.dataset.season=season;
+  },
+  _buildCityLabels(){
+    const host=document.getElementById('town-labels'), svg=document.getElementById('city-map-svg'); if(!host||!svg) return;
+    const gs=Game.state, ch2=typeof Chapter2!=='undefined'&&Chapter2.stage()==='invited';
+    host.innerHTML=[...svg.querySelectorAll('.town-loc')].map(g=>{
+      const id=g.dataset.loc, npc=this._CITY_NPC[id], name=g.getAttribute('aria-label');
+      const av=npc?`<span class="tl-av" style="background:${Portraits.BG[npc]}">${Portraits.svg(npc,{size:30})}</span>`:`<span class="tl-ic">${icon(id==='home'?'home':'dock',16)}</span>`;
+      const fresh=id==='lab'&&ch2;
+      return `<div class="town-label" data-for="${id}" onclick="Game.switchScene('${g.getAttribute('onclick').match(/'(\w+)'/)[1]}')">${av}<span>${name}<small> · ${this._CITY_SUB[id]||''}</small></span>${fresh?'<span class="tl-new"></span>':''}</div>`;
+    }).join('');
+  },
+  _layoutCity(){
+    const v=document.getElementById('city-view'), svg=document.getElementById('city-map-svg'); if(!v||!svg||v.style.display==='none') return;
+    const r=v.getBoundingClientRect(); if(!r.width||!r.height) return;
+    const B=this._CITY_BOX, a=r.width/r.height;
+    let w,h; if(a>B.w/B.h){ h=B.h; w=h*a; } else { w=B.w; h=w/a; }
+    // phones: a little extra headroom so the HUD card does not sit on the shop
+    const cx=B.x+B.w/2, cy=B.y+B.h/2-(a<0.8?h*0.03:0);
+    svg.setAttribute('viewBox',`${(cx-w/2).toFixed(1)} ${(cy-h/2).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`);
+    const s=r.width/w, x0=cx-w/2, y0=cy-h/2;
+    document.querySelectorAll('#town-labels .town-label').forEach(el=>{
+      const g=svg.querySelector(`.town-loc[data-loc="${el.dataset.for}"]`); if(!g) return;
+      el.style.left=`${(Number(g.dataset.lx)-x0)*s}px`; el.style.top=`${(Number(g.dataset.ly)-y0)*s}px`;
+    });
   },
 
   // ── Aqua market scene ────────────────────────────────────
@@ -1189,6 +1439,7 @@ const UIManager = {
 
   _renderAqua(gs){
     const floor=document.getElementById('aqua-floor'); if(!floor)return;
+    NPC.mount('turtle','npc-slot-aqua');
     const marketBoard=document.getElementById('aqua-market-board');
     if(marketBoard){
       marketBoard.innerHTML=Object.entries(MARKET_CATS).map(([key,cat])=>{
@@ -1313,13 +1564,10 @@ const UIManager = {
   _renderBounty(gs){
     const board=document.getElementById('bounty-board'); if(!board)return;
     const orders=_getBounties(gs);
-    const speech=document.getElementById('npc-speech');
-    if(speech){
-      const complete=orders.filter(o=>o.status==='complete').length;
-      const claimed=orders.filter(o=>o.status==='claimed').length;
-      speech.textContent=claimed===3?'今天的赏金都领完了，明天再来！':
-        complete?`已有${complete}个任务完成，快来领奖！`:'今日悬赏已贴出，手脚快点！';
-    }
+    NPC.mount('captain','npc-slot-bounty');
+    const complete=orders.filter(o=>o.status==='complete').length;
+    if(complete && !this._bountyHinted){ this._bountyHinted=true; NPC._cur.captain=`有${complete}张悬赏已经完成了，快来领赏金！`; NPC.mount('captain','npc-slot-bounty'); }
+    if(!complete) this._bountyHinted=false;
     this._updateTimers();
     const fb=_getFlashBounty(gs);
     const fbHtml=(()=>{

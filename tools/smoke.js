@@ -22,7 +22,7 @@ const VIEWPORTS = {
   phone: { ...devices['iPhone 13'] },
 };
 
-const SCENES = ['tank', 'city', 'zones', 'shop', 'aqua', 'bounty', 'breed', 'fishing'];
+const SCENES = ['tank', 'city', 'zones', 'shop', 'aqua', 'bounty', 'lab', 'breed', 'fishing'];
 const PANELS = ['basket', 'breed', 'codex', 'library', 'settings', 'save'];
 
 async function tour(name) {
