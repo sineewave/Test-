@@ -551,3 +551,109 @@ const DIVE_DIARY = [
   { id: 'd10', zone: 'deep', fx: 0.74, y: 2750, title: '最后一页（未完）',
     body: '我想我终于明白了：幻彩鱼不是被钓上来的，是被「等」出来的。集齐七片海的颜色，让它们在同一个家里慢慢相遇——等你读到这里，就去问问海獭博士吧。后面的字，被海水晕开了……' },
 ];
+
+/* ============================================
+   PHASE 9B — STORY: chapters 3 (远洋), 5 (评比之夜), 6 (传说之鱼)
+   Data only; the logic lives in js/chapters.js, js/contest.js and js/questlog.js.
+   ============================================ */
+// Chapter 3: grandpa's boat 「小鲸号」. Three parts, each tracked on the quest card.
+const CH3_REPAIR = {
+  coins: 800,             // 修船费 (paid in any number of instalments)
+  scrap: 5,               // driftwood / scrap hooked while fishing
+  scrapChance: 0.06,      // per landed catch at 河川 or 浅海滩涂, while the repair runs
+  scrapPity: 14,          // …and at the latest on the 14th catch without one
+  scrapZones: ['river', 'coastal'],
+  unlockZones: ['coastal', 'mangrove'],
+  triggerDays: 3,         // game days after chapter 2 …
+  triggerScore: 200,      // … or the first time the exploration score reaches this
+  reward: { pearls: 3 },
+};
+// What turns up on the hook (each counts as one repair part). tone: colour of the little drawing.
+const CH3_SCRAP_ITEMS = [
+  { id: 'driftwood', name: '漂流木', note: '被海浪磨得光溜溜的，很结实', tone: '#b48a5a', kind: 'wood' },
+  { id: 'plank', name: '老船板', note: '上面还有半个褪色的鲸鱼图案', tone: '#9c7650', kind: 'wood' },
+  { id: 'rope', name: '旧缆绳', note: '缠着水草，晒干还能用', tone: '#c9b083', kind: 'rope' },
+  { id: 'nails', name: '铜钉盒', note: '生了锈，但一颗都没少', tone: '#c08a4a', kind: 'box' },
+  { id: 'wheel', name: '舵轮碎片', note: '船长说这可是好东西', tone: '#a0703e', kind: 'wheel' },
+];
+
+// Chapter 5: the town aquarium contest against 鲨老板.
+const CH5_CONTEST = {
+  stars: 3,               // aquarium stars needed to be challenged
+  days: 7,                // contest night is 7 game days after the challenge (rematch: 7 more)
+  minute: 1140,           // 19:00
+  // 鲨老板's fixed score per category, +rivalStep for every rematch (he trains too)
+  rival: { beauty: 55, rarity: 50, care: 55 }, rivalStep: 3,
+  reward: { pearls: 10 },
+  // category scores (0–100): 100·(1−e^(−x/k))
+  kBeauty: 110,           // x = Aquarium.beauty().total
+  kRarity: 260,           // x = Σ basePrice × valueMultiplier over the 8 most valuable tank fish
+  codexFull: 30,          // care = 60% average mood + 40% codex (species caught / 30)
+  repVisitors: 1.2,       // a champion aquarium draws 20% more visitors
+  repPts: 3,              // …and every town friend likes you a bit more
+};
+// Judges: one per category (town animals). Portrait ids from js/render/portraits.js.
+const CH5_JUDGES = [
+  // says: before the scores · hi: the cat wins the category · lo: 鲨老板 wins it
+  { id: 'mayor', name: '兔子镇长', cat: 'beauty', label: '布景之美', icon: 'coral', says: '咳咳，布景这一项，由本镇长来看。',
+    hi: '嗯——这一缸的摆法，很有想法！', lo: '鲨老板那边的布景……确实气派。' },
+  { id: 'turtle', name: '龟婆婆', cat: 'rarity', label: '珍稀鱼种', icon: 'sparkle', says: '好鱼坏鱼，婆婆一眼就认得。',
+    hi: '哦哟，这几条可都是稀罕物。', lo: '孩子的鱼很精神，就是还少几条稀罕的。' },
+  { id: 'otter', name: '海獭博士', cat: 'care', label: '用心照料', icon: 'heart', says: '我发誓绝对公正！心情和图鉴都算分！',
+    hi: '鱼的心情指数好高！鳞片反光都不一样！科学！', lo: '唔……鱼儿们好像有点没精神，多喂喂它们吧。' },
+];
+
+// Chapter 6: grandpa's diary pages about the legend (shape: { id, step, title, body }).
+// In this worktree the otter finds them in grandpa's old lab chest when chapter 6 starts.
+// TODO(merge with the dive mode / chapter 4): if diving defines diary fragments found in underwater
+// chests, map those fragments onto these ids in Chapter6.pagesFound() instead of handing all three over.
+const CH6_DIARY_PAGES = [
+  { id: 'legend1', step: 'metal', title: '会发光的鳞', body: '它的鳞不是染出来的颜色，是光。我试过几十种鱼，只有带着「金属光泽」的那些，鳞片里才藏着那种光。' },
+  { id: 'legend2', step: 'gen', title: '老血统', body: '野生的鱼性子太急，光一闪就散了。要一代一代慢慢养，至少养到第三代，那道光才稳得住。' },
+  { id: 'legend3', step: 'pair', title: '两条鱼的约定', body: '七彩神仙给它颜色，斗鱼给它骨气。让它们相遇吧——一条有光，一条有年头。剩下的，交给时间。' },
+];
+const CH6_SPECIES = { legend: 12, parents: [8, 9], minGen: 3 }; // BREED_CHART '8-9' → 12 幻彩鱼
+const CH6_REWARD = { pearls: 20, coins: 2000 };
+
+// 鲨老板 — rival chain-aquarium owner (smug but fair). Same line pools as the other town NPCs.
+NPCS.shark = {
+  id: 'shark', name: '鲨老板', role: '鲨鲨海洋世界 · 连锁老板', scene: null, place: '鲨鲨海洋世界',
+  loves: [11, 19], likes: [30, 21, 18], // 鲨鱼 红龙鱼 | 旗鱼 金枪鱼 花罗汉
+  lines: {
+    first: ['鲨老板。名片拿好，镀金的。', '哟，老海家的小猫？久仰久仰——好吧，其实刚听说。'],
+    tod: {
+      morning: ['早起的鲨鱼有鱼吃。我已经开了三个会了。'], noon: ['午饭？我吃的是商务午餐，顺便谈完一个合同。'],
+      evening: ['傍晚是水族馆的黄金时间，灯一开，客人就来了。'], night: ['这么晚还在忙？嗯，有前途。'],
+    },
+    wx: { rainy: ['下雨天客人都往室内跑，我的店今天又爆满了。'], storm: ['打雷天？我的西装是防水的。'], fog: ['雾天看不清招牌……我得换个更亮的。'], sunny: ['好天气，适合擦亮我的金名片。'], cloudy: ['阴天也挡不住我的光芒。'] },
+    season: { spring: ['春季新品上架，我连夜换了五十缸水草。'], summer: ['夏天冷气开足，客人排到街角。'], autumn: ['秋天的鱼最肥，生意也是。'], winter: ['冬天搞个灯光节，你学着点。'] },
+    ch5: ['七天后晚上七点，别迟到。', '评委看布景、看珍稀、看鱼开不开心。我可都准备好了。', '你的鱼看起来……挺有精神。哼，还行吧。'],
+    friend: [['哼。'], ['还不错嘛，小猫。'], ['你家的鱼，我偷偷去看过两次。'], ['说实话，你外公是我入行的偶像。别说出去。'], ['下一家分店的设计，我想听听你的意见。'], ['{name}，你是我唯一服气的对手。']],
+    chat: ['做生意要讲排面，养鱼要讲耐心。两样我都有。', '连锁店的秘诀？标准化！……不过你那种手作感，客人好像也很吃。', '我的西装是定做的，背鳍要单独开个洞。'],
+    gift: { love: ['……这条鱼。你懂行。我收下了，谢谢。'], like: ['品味不错。'], ok: ['心意收到。'], done: ['今天收过了，我不收第二份。规矩。'] },
+    catReply: ['（金名片好闪……）', '鲨老板的牙齿好白喵。', '我不会输的！'],
+    levelUp: '一颗珍珠。礼尚往来。',
+  },
+};
+
+// Chapter lines for the town NPCs (NPC.line picks L['ch' + n] while chapter n runs).
+Object.assign(NPCS.captain.lines, {
+  ch3: ['漂流木在河川和浅滩最常见，钓鱼时眼睛放亮点。', '小鲸号是你外公亲手刷的漆，那个蓝色，全镇独一份。', '修船的钱可以一点一点交，老头子不催你。'],
+  ch5: ['那条大鲨鱼？哼，西装再亮，也比不上一缸开心的鱼。', '评比之前多喂喂鱼。鱼开心，评委也开心。'],
+  ch6: ['幻彩鱼？你外公为它出过好多次海……这回，轮到你了。'],
+});
+Object.assign(NPCS.octopus.lines, {
+  ch3: ['修船？我这儿有船漆！……开玩笑的，没有。但我有鱼饵！', '多钓鱼就能多捞漂流木，多钓鱼就要多买鱼饵，你看这逻辑多完美！'],
+  ch5: ['评比？要不要买点装饰？美观度可是三项里的一项哦！', '鲨老板昨天也来了，一口气买走二十盆水草！我八只手都不够找零！'],
+  ch6: ['传说之鱼？我听说它会发光，跟我的招牌一样亮！'],
+});
+Object.assign(NPCS.turtle.lines, {
+  ch3: ['小鲸号啊……你外公当年开着它，带回来过一条会唱歌的鱼。婆婆没骗你。'],
+  ch5: ['评比不是比谁的鱼贵，是比谁的鱼过得好。婆婆心里有数。', '那个鲨家的孩子，小时候也常蹲在婆婆摊前看鱼呢。'],
+  ch6: ['幻彩鱼……你外公找了一辈子。孩子，慢慢来，别累着。'],
+});
+Object.assign(NPCS.otter.lines, {
+  ch3: ['浅海和红树林有好多新物种！修好船记得带样本回来！拜托拜托！'],
+  ch5: ['评分公式我已经推导出来了：布景、珍稀度、心情加图鉴！——呃，我是评委，我什么都没说。'],
+  ch6: ['金属基因 M 是显性的，一份就能看到光泽！', '第3代以上的血统更稳定——至少你外公是这么写的！', '七彩神仙配斗鱼！配对表上写得清清楚楚！我激动得睡不着了！'],
+});

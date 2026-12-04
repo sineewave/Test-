@@ -369,7 +369,7 @@ const UIManager = {
   refresh(id, force){
     const gs=Game.state; if(!gs)return;
     const pc=this._c(id), top=pc?pc.scrollTop:0;
-    const r=({basket:()=>this._basket(gs),breed:()=>this._breed(gs,force),codex:()=>this._codex(gs),save:()=>this._save(gs),settings:()=>this._settings(gs),library:()=>this._library(gs)})[id]?.();
+    const r=({basket:()=>this._basket(gs),breed:()=>this._breed(gs,force),codex:()=>this._codex(gs),save:()=>this._save(gs),settings:()=>this._settings(gs),library:()=>this._library(gs),quest:()=>this._questLog?.(gs)})[id]?.(); // quest: phase 9b (js/questlog.js)
     if(pc && !force && pc.scrollTop!==top) pc.scrollTop=top;
     if(pc) this._updScrollCue(pc);
     return r;

@@ -455,3 +455,24 @@ const Chapter4 = {
     return r;
   };
 })();
+
+/* ============================================
+   PHASE 9B — CHAPTERS 3 「远洋」 · 5 「评比之夜」 · 6 「传说之鱼」
+   The chapter table below is shared by the quest log (js/questlog.js) and the chapter banners.
+   The chapters themselves live in their own files, loaded after this one:
+     js/chapters.js  StoryTalk (dialogue), StoryChapters (hub: triggers, guide bubble, NPC context),
+                     Chapter3 (小鲸号 repair), Chapter6 (幻彩鱼 quest, cinematic, final letter, credits), QuestCard
+     js/contest.js   Chapter5 (鲨老板's challenge) + Contest (contest night result card) + the trophy decoration
+     js/questlog.js  QuestLog (#panel-quest)
+   They hook in at runtime: the guide bubble wraps Story._render, so the tutorial and chapter 2 keep priority.
+   Chapter 4 「深蓝」 (dive mode) is built separately; Chapter5.prereq() and QuestLog.ch4() pick up a global
+   `Chapter4` with done() / active() / questInfo() automatically after the merge.
+   ============================================ */
+const STORY_CHAPTERS = [
+  { n: 1, num: '第一章', title: '初到小镇' },
+  { n: 2, num: '第二章', title: '生命的奥秘' },
+  { n: 3, num: '第三章', title: '远洋' },
+  { n: 4, num: '第四章', title: '深蓝' },
+  { n: 5, num: '第五章', title: '评比之夜' },
+  { n: 6, num: '第六章', title: '传说之鱼' },
+];
