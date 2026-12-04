@@ -125,7 +125,10 @@ function _refreshBounties(gs, now) {
   const kept=(gs.bounties?.orders||[]).filter(o=>o.status==='accepted'||o.status==='complete');
   const nextRefresh=now+(2+Math.random())*3600*1000;
   const rng=_seededRand(now&0x7fffffff);
-  const pool=Object.values(FISH_TYPES).filter(f=>f.catchable);
+  // no legendaries (near-impossible orders) and only fish that can bite this season
+  const season=typeof fishSpawnContext==='function'?fishSpawnContext().season:null;
+  const inSeason=f=>{const s=typeof FISH_INFO!=='undefined'&&FISH_INFO[f.id]?.seasons;return !s||!season||s.includes(season);};
+  const pool=Object.values(FISH_TYPES).filter(f=>f.catchable&&f.rarity!=='legendary'&&inSeason(f));
   const usedIds=new Set(kept.map(o=>o.fishTypeId));
   const newOrders=[...kept];
   const need=3-newOrders.length;
