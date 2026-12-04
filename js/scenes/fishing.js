@@ -27,7 +27,10 @@ const _FISH_RANK = { common: 0, uncommon: 1, rare: 2, legendary: 3 };
 /** How a species fights: style, pull power, stamina (seconds of good tension to tire), hook window. */
 function fishFightProfile(def) {
   const rank = _FISH_RANK[def.rarity] || 0;
-  let style = _FISH_STYLE_OVERRIDE[def.id];
+  // V3: FISH_INFO names each species' fight kind (leap / dive / puff …); `style` stays the FishFight mechanic.
+  const info = typeof FISH_INFO !== 'undefined' ? FISH_INFO[def.id] : null;
+  const kindDef = info && typeof FISH_FIGHT_KINDS !== 'undefined' ? FISH_FIGHT_KINDS[info.fight] : null;
+  let style = kindDef ? kindDef.base : _FISH_STYLE_OVERRIDE[def.id];
   if (!style) {
     const elong = def.size.w / def.size.h;
     if (elong > 2.6) style = 'thrash';
@@ -38,6 +41,7 @@ function fishFightProfile(def) {
   const window = Math.max(0.45, Math.min(0.9, 0.95 - (def.speed - 0.3) * 0.16 - rank * 0.04));
   return {
     style, rank,
+    kind: kindDef ? info.fight : style, label: (info && info.fightLabel) || (kindDef && kindDef.label) || FISH_FIGHT_STYLE_NAMES[style],
     power: [0.8, 0.98, 1.06, 1.14][rank],
     stamina: [2.6, 4.6, 9, 12][rank],
     reel: [0.3, 0.23, 0.15, 0.12][rank],
@@ -306,9 +310,14 @@ class FishingScene {
   /* ---------- species picking (existing rarity / catchRate / weather logic) ---------- */
   _pickSpecies(df) {
     const zone = this.zone;
-    const eligible = zone.fishPool.length
+    let eligible = zone.fishPool.length
       ? zone.fishPool.map(id => FISH_TYPES[id]).filter(f => f && f.catchable)
       : Object.values(FISH_TYPES).filter(f => f.catchable);
+    // V3: season / time-of-day / weather gates (js/core/fishinfo.js). Never leaves the pool empty.
+    if (typeof fishAvailable === 'function') {
+      const ctx = fishSpawnContext(zone.id), ok = eligible.filter(f => fishAvailable(f.id, ctx));
+      if (ok.length) eligible = ok;
+    }
     const gear = getFishingGear(this.gs);
     const wt = WEATHER_TYPES[getCurrentWeather()] || WEATHER_TYPES.sunny;
     // deeper (farther) casts favour rarer fish
@@ -474,8 +483,13 @@ class FishingScene {
     const f = this.biter, b = this.bobber, G = this._geo();
     this._floater(grade === 'perfect' ? '完美！' : '不错', b.x, b.y - 34, grade === 'perfect' ? '#ffcf5a' : '#a8e0e3', grade === 'perfect' ? 24 : 19, 1.1, 'pop');
     this.hooked = f; this.biter = null; f._st = 'hooked';
-    f.lengthCm = Math.round(f.def.size.w * 0.28 * (0.55 + f.birthScale) * (0.94 + Math.random() * 0.12) * 10) / 10;
-    f.weightKg = Math.round(3.6e-5 * Math.pow(f.lengthCm, 3) * (f.def.size.h / f.def.size.w) * (0.9 + Math.random() * 0.2) * 100) / 100;
+    // V3: real-world size ranges per species (FISH_INFO cm / kg); bigger birthScale → bigger fish
+    const meas = typeof fishInfoMeasure === 'function' ? fishInfoMeasure(f.type, (f.birthScale - 0.35) / 0.65) : null;
+    if (meas) { f.lengthCm = meas.cm; f.weightKg = meas.kg; }
+    else {
+      f.lengthCm = Math.round(f.def.size.w * 0.28 * (0.55 + f.birthScale) * (0.94 + Math.random() * 0.12) * 10) / 10;
+      f.weightKg = Math.round(3.6e-5 * Math.pow(f.lengthCm, 3) * (f.def.size.h / f.def.size.w) * (0.9 + Math.random() * 0.2) * 100) / 100;
+    }
     this.fight = new FishFight(f._prof, getFishingGear(this.gs), grade);
     this.fight.grade = grade; this.fight.hookDepth = b.hookY; this.fight.anchorX = b.x;
     this._fightGrade = grade;
@@ -499,8 +513,14 @@ class FishingScene {
     let rot = 0;
     if (st === 'thrash') { const s = fight.swing || 0; tx += s * 26; rot = s * 0.42; }
     else if (st === 'dash') { if (fight.phase === 'pull') { tx += 46; rot = -0.12; } else if (fight.phase === 'warn') tx -= 10 * fight.warn; }
-    else if (st === 'steady') { rot = fight.phase === 'pull' ? 0.38 : fight.phase === 'warn' ? 0.25 * fight.warn : 0.05; if (fight.phase === 'pull') ty += 14; }
+    else if (st === 'steady') { rot = fight.phase === 'pull' ? 0.38 : fight.phase === 'warn' ? 0.25 * fight.warn : 0.05; if (fight.phase === 'pull') ty += fight.p.kind === 'dive' ? 30 : 14; }
     else { tx += Math.sin(t * 1.3) * 14; rot = Math.sin(t * 1.3) * 0.12; }
+    // V3 'leap' (鬼头刀、旗鱼、剑鱼…): each run ends in a jump clear of the water
+    if (fight.p.kind === 'leap' && fight.phase === 'pull') {
+      const u = fight.phaseT / (fight.phaseDur || 1), arc = Math.sin(Math.PI * Math.min(1, u * 1.25));
+      ty = G.waterY + 10 - arc * Math.min(90, G.waterY * 0.5) * G.vs; rot = -0.6 + 1.2 * Math.min(1, u * 1.25);
+      if (u < 0.08 && !fight._leapSplash) { fight._leapSplash = true; this._splash(f.x, G.waterY, 12, 1.2); }
+    } else if (fight._leapSplash && fight.phase !== 'pull') { fight._leapSplash = false; this._splash(f.x, G.waterY, 14, 1.3); }
     tx = Math.min(G.castMax + 20, tx); ty = Math.min(G.floorY - 16, ty);
     const k = st === 'dash' && fight.phase === 'pull' ? 7 : 4;
     f.x += (tx - f.x) * Math.min(1, dt * k); f.y += (ty - f.y) * Math.min(1, dt * k);
@@ -750,7 +770,13 @@ class FishingScene {
     for (const f of this.ambient) this._drawFishAt(ctx, f, dt, G);
     this._drawUnderLine(ctx, G);
     if (this.biter) this._drawFishAt(ctx, this.biter, dt, G);
-    if (this.hooked && (this.state === 'fight')) { this._drawFishAt(ctx, this.hooked, dt, G, this.hooked._rot || 0); this._drawFightFishFx(ctx, G); }
+    if (this.hooked && (this.state === 'fight')) {
+      const puff = typeof Fish2 !== 'undefined' && Fish2.setPuffOverride; // V3: a hooked puffer blows up
+      if (puff) Fish2.setPuffOverride(1);
+      this._drawFishAt(ctx, this.hooked, dt, G, this.hooked._rot || 0);
+      if (puff) Fish2.setPuffOverride(null);
+      this._drawFightFishFx(ctx, G);
+    }
     this.env.drawSurface(ctx, this.t);
     this._drawRipples(ctx);
     this._drawDock(ctx, G);
@@ -1102,7 +1128,9 @@ class FishingScene {
     const w = Math.min(phone ? 236 : 380, W - 40);
     let x = W / 2 - w / 2; if (phone) x = Math.max(x, Math.min(W - w - 14, tip.x + 18));
     const y0 = (this._hintBottom || 60) + (phone ? 8 : 12);
-    const lab = 36, tag = 54, bx = x + lab, bw = w - lab - tag, h = phone ? 14 : 16, y = y0 + 10;
+    ctx.font = `700 12px ${_FISH_UI_FONT}`;
+    const sname = f.p.label || FISH_FIGHT_STYLE_NAMES[f.p.style], sw = ctx.measureText(sname).width + 16; // V3: longer fight labels (狂野跳跃)
+    const lab = 36, tag = Math.max(54, sw + 8), bx = x + lab, bw = w - lab - tag, h = phone ? 14 : 16, y = y0 + 10;
     const T = Math.min(1, f.T), red = f.redStart;
     const nearRed = f.T > red - 0.1;
     ctx.save();
@@ -1111,7 +1139,6 @@ class FishingScene {
     this._text(ctx, '张力', x, y + h / 2, 12, '#9fbac2', 'left', false, '700');
     const warn = f.warn > 0.3;
     ctx.font = `700 12px ${_FISH_UI_FONT}`;
-    const sname = FISH_FIGHT_STYLE_NAMES[f.p.style], sw = ctx.measureText(sname).width + 16;
     ctx.fillStyle = warn ? 'rgba(255,207,90,0.9)' : 'rgba(168,224,227,0.14)'; this._rr(ctx, x + w - sw, y + h / 2 - 10, sw, 20, 10); ctx.fill();
     this._text(ctx, sname, x + w - sw / 2, y + h / 2, 12, warn ? '#071624' : '#a8e0e3', 'center', false, '700');
     // bar pulses near the red zone

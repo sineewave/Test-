@@ -4,13 +4,13 @@
    FISHING ZONES  (捕鱼区域)
    ============================================ */
 const FISHING_ZONES = [
-  { id:'river',    name:'河川',     sub:'淡水鱼的家园',           icon:'🌿', unlockScore:0,    locked:false, spawnFactor:0.8,  bgTop:'#0e2818', bgMid:'#1a5c30', fishPool:[1,13,14,15,25] },
-  { id:'coastal',  name:'浅海滩涂', sub:'浅礁与珊瑚的乐园',       icon:'🏖️', unlockScore:200,  locked:false, spawnFactor:1.0,  bgTop:'#0b2e44', bgMid:'#1a6a8a', fishPool:[2,3,25,26,4] },
-  { id:'mangrove', name:'红树林',   sub:'热带丛林的秘境',         icon:'🌴', unlockScore:600,  locked:false, spawnFactor:1.1,  bgTop:'#0a1808', bgMid:'#1a4a20', fishPool:[13,15,16,17,28,7] },
-  { id:'ocean',    name:'开放海洋', sub:'大洋深处的猎场',         icon:'🌊', unlockScore:800,  locked:false, spawnFactor:1.45, bgTop:'#060e20', bgMid:'#0a3060', fishPool:[3,29,5,11,21,30] },
-  { id:'tropical', name:'热带海域', sub:'珊瑚礁中的七彩宝藏',     icon:'🐠', unlockScore:1200, locked:false, spawnFactor:1.3,  bgTop:'#051520', bgMid:'#0a5040', fishPool:[2,6,4,18,8,24,22] },
-  { id:'polar',    name:'极地冰川', sub:'冰封之下的冷水精灵',     icon:'🧊', unlockScore:1800, locked:false, spawnFactor:1.6,  bgTop:'#051525', bgMid:'#1a4060', fishPool:[25,26,29,9,19] },
-  { id:'deep',     name:'深海',     sub:'黑暗深渊，顶级猎场',     icon:'🔦', unlockScore:2500, locked:false, spawnFactor:2.0,  bgTop:'#010206', bgMid:'#020818', fishPool:[10,23,27,30,22] },
+  { id:'river',    name:'河川',     sub:'淡水鱼的家园',           icon:'🌿', unlockScore:0,    locked:false, spawnFactor:0.8,  bgTop:'#0e2818', bgMid:'#1a5c30', fishPool:[1,13,14,15,25,31,32,33,34,35,38] },
+  { id:'coastal',  name:'浅海滩涂', sub:'浅礁与珊瑚的乐园',       icon:'🏖️', unlockScore:200,  locked:false, spawnFactor:1.0,  bgTop:'#0b2e44', bgMid:'#1a6a8a', fishPool:[2,3,25,26,4,33,39,46,47,48,49,56] },
+  { id:'mangrove', name:'红树林',   sub:'热带丛林的秘境',         icon:'🌴', unlockScore:600,  locked:false, spawnFactor:1.1,  bgTop:'#0a1808', bgMid:'#1a4a20', fishPool:[13,15,16,17,28,7,32,34,36,37] },
+  { id:'ocean',    name:'开放海洋', sub:'大洋深处的猎场',         icon:'🌊', unlockScore:800,  locked:false, spawnFactor:1.45, bgTop:'#060e20', bgMid:'#0a3060', fishPool:[3,29,5,11,21,30,49,50,51,52,53,54,55,56,58] },
+  { id:'tropical', name:'热带海域', sub:'珊瑚礁中的七彩宝藏',     icon:'🐠', unlockScore:1200, locked:false, spawnFactor:1.3,  bgTop:'#051520', bgMid:'#0a5040', fishPool:[2,6,4,18,8,24,22,39,40,41,42,43,44,45,46,51,54] },
+  { id:'polar',    name:'极地冰川', sub:'冰封之下的冷水精灵',     icon:'🧊', unlockScore:1800, locked:false, spawnFactor:1.6,  bgTop:'#051525', bgMid:'#1a4060', fishPool:[25,26,29,9,19,35,50,53] },
+  { id:'deep',     name:'深海',     sub:'黑暗深渊，顶级猎场',     icon:'🔦', unlockScore:2500, locked:false, spawnFactor:2.0,  bgTop:'#010206', bgMid:'#020818', fishPool:[10,23,27,30,22,55,57,58,59] },
 ];
 
 /* Zone positions on the water map (% of 700×420 container) — non-overlapping */
@@ -550,13 +550,13 @@ const DIVE_LOOT = { chestDays: 4, clamDays: 2, chestDepth: 2000, chestZone: 0.15
    (common / uncommon, small or medium). photo: large or rare creatures (camera only). jelly / eel: hazard
    counts. predator: a huge shadow passes now and then. currents: drift regions. school: [body, fin] colours. */
 const DIVE_ZONES = {
-  river:    { w: 3800, floor: 1250, net: [1, 13, 15, 14],       photo: [19, 7],           jelly: 0, eel: 1, predator: false, currents: 3, schools: 1, plant: 'reed',  school: ['#c9d6a0', '#7a8a5a'] },
-  coastal:  { w: 4400, floor: 1500, net: [2, 3, 4, 26, 25],     photo: [22, 24],          jelly: 4, eel: 1, predator: false, currents: 2, schools: 2, plant: 'grass', school: ['#d9eef5', '#6aa0b8'] },
-  mangrove: { w: 4000, floor: 1300, net: [13, 15, 16, 17, 28],  photo: [19, 7],           jelly: 2, eel: 2, predator: false, currents: 2, schools: 2, plant: 'root',  school: ['#e6e0a8', '#7f8a4a'] },
-  tropical: { w: 4800, floor: 1750, net: [2, 4, 6, 5, 16],      photo: [22, 8, 24, 18],   jelly: 4, eel: 2, predator: false, currents: 2, schools: 3, plant: 'coral', school: ['#ffd45a', '#3f7fd8'] },
-  ocean:    { w: 5200, floor: 2300, net: [3, 29, 5, 26],        photo: [11, 21, 30, 22],  jelly: 6, eel: 2, predator: true,  currents: 3, schools: 2, plant: 'kelp',  school: ['#cfe2f2', '#5a7f9f'] },
-  polar:    { w: 4600, floor: 2100, net: [25, 26, 29],          photo: [9, 21, 11],       jelly: 4, eel: 1, predator: true,  currents: 2, schools: 2, plant: 'kelp',  school: ['#e8f6ff', '#7fa8c8'] },
-  deep:     { w: 5400, floor: 2900, net: [23, 28, 26],          photo: [22, 30, 27, 10, 20], jelly: 8, eel: 3, predator: true, currents: 2, schools: 1, plant: 'tube',  school: ['#8fe8ff', '#2f6f8f'] },
+  river:    { w: 3800, floor: 1250, net: [1, 13, 15, 14, 31, 32], photo: [19, 7, 38],         jelly: 0, eel: 1, predator: false, currents: 3, schools: 1, plant: 'reed',  school: ['#c9d6a0', '#7a8a5a'] },
+  coastal:  { w: 4400, floor: 1500, net: [2, 3, 4, 26, 25, 39, 47, 56], photo: [22, 24, 46, 49],        jelly: 4, eel: 1, predator: false, currents: 2, schools: 2, plant: 'grass', school: ['#d9eef5', '#6aa0b8'] },
+  mangrove: { w: 4000, floor: 1300, net: [13, 15, 16, 17, 28, 36, 37], photo: [19, 7, 34],         jelly: 2, eel: 2, predator: false, currents: 2, schools: 2, plant: 'root',  school: ['#e6e0a8', '#7f8a4a'] },
+  tropical: { w: 4800, floor: 1750, net: [2, 4, 6, 5, 16, 44, 41], photo: [22, 8, 24, 18, 40, 42, 43, 45, 60],   jelly: 4, eel: 2, predator: false, currents: 2, schools: 3, plant: 'coral', school: ['#ffd45a', '#3f7fd8'] },
+  ocean:    { w: 5200, floor: 2300, net: [3, 29, 5, 26, 56, 50], photo: [11, 21, 30, 22, 51, 52, 53, 54, 55, 60],  jelly: 6, eel: 2, predator: true,  currents: 3, schools: 2, plant: 'kelp',  school: ['#cfe2f2', '#5a7f9f'] },
+  polar:    { w: 4600, floor: 2100, net: [25, 26, 29, 35],      photo: [9, 21, 11, 53],       jelly: 4, eel: 1, predator: true,  currents: 2, schools: 2, plant: 'kelp',  school: ['#e8f6ff', '#7fa8c8'] },
+  deep:     { w: 5400, floor: 2900, net: [23, 28, 26, 57],      photo: [22, 30, 27, 10, 20, 58, 59], jelly: 8, eel: 3, predator: true, currents: 2, schools: 1, plant: 'tube',  school: ['#8fe8ff', '#2f6f8f'] },
 };
 
 /* 外公的日记 (grandpa's diary) fragments, hidden in old tin boxes at the dive sites.

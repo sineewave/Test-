@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AquaWorld 鱼种展示 V3</title>
+<style>
+  :root { --bg:#0a1f30; --cell:#10304a; --ink:#d8ecf4; --sub:#7fa6ba; }
+  html,body { margin:0; background:var(--bg); color:var(--ink); font:13px/1.4 "PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif; }
+  #grid { display:grid; gap:6px; padding:8px; }
+  .cell { background:radial-gradient(ellipse at 50% 45%, #1b4e70, var(--cell) 75%); border-radius:8px; position:relative; overflow:hidden; }
+  .cell canvas { display:block; width:100%; }
+  .lab { position:absolute; left:6px; top:4px; font-weight:700; text-shadow:0 1px 2px #000; }
+  .lab small { color:var(--sub); font-weight:600; margin-left:4px; }
+</style>
+</head>
+<body>
+<div id="grid"></div>
+<script src="../js/core/data.js"></script>
+<script src="../js/core/genetics2.js"></script>
+<script src="../js/core/genes.js"></script>
+<script src="../js/core/clock.js"></script>
+<script src="../js/core/fishinfo.js"></script>
+<script src="../js/render/fish2.js"></script>
+<script src="../js/render/species2.js"></script>
+<script src="../js/render/species3.js"></script>
+<script>
+/* Showcase: every species swimming (Fish 2.0, wild-type genome).
+   Query: ids=1-60 | ids=51,52  cols=6  h=120 (cell px)  t=1.3 (freeze time)  puff=0..1  scale=1  variant=normal */
+(() => {
+  const Q = new URLSearchParams(location.search);
+  const parseIds = s => s.split(',').flatMap(p => { const m = p.split('-').map(Number); if (m.length === 2) { const a = []; for (let i = m[0]; i <= m[1]; i++) a.push(i); return a; } return [m[0]]; });
+  const ids = parseIds(Q.get('ids') || '1-60').filter(id => FISH_TYPES[id]);
+  const cols = Number(Q.get('cols') || 6), cellH = Number(Q.get('h') || 120), freeze = Q.has('t') ? Number(Q.get('t')) : null;
+  const puff = Q.has('puff') ? Number(Q.get('puff')) : null, variant = Q.get('variant') || 'normal', zoom = Number(Q.get('scale') || 1);
+  const grid = document.getElementById('grid');
+  grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+  const dpr = window.devicePixelRatio || 1;
+  const cells = ids.map(id => {
+    const def = FISH_TYPES[id], el = document.createElement('div'); el.className = 'cell';
+    const cv = document.createElement('canvas'); el.appendChild(cv);
+    const lab = document.createElement('div'); lab.className = 'lab'; lab.innerHTML = `${id} ${def.name}<small>${({ common: '普通', uncommon: '少见', rare: '稀有', legendary: '传说' })[def.rarity]}</small>`; el.appendChild(lab);
+    grid.appendChild(el);
+    // default: the pure wild type (homozygous species alleles = exactly the template); &genes=1 shows a random wild genome
+    let genes = genomeForVariant(id, variant);
+    if (!Q.has('genes') && variant === 'normal') {
+      const h = speciesGeneHint(id), two = a => [a, a];
+      genes = Genetics2.sanitize({ BC: two(h.BC), SC: two(h.SC), PT: two('N'), PS: two('m'), BS: two(h.BS), FN: two(h.FN), SZ: two('N'), SP: two('0'), q: { hue: 0, sat: 0, lum: 0, phase: 0.5 } });
+    }
+    const fish = { id: id * 13, type: id, def, genes, colorVariant: variant };
+    return { id, def, el, cv, fish, m: null };
+  });
+  function layout() {
+    for (const c of cells) {
+      const w = c.el.clientWidth; c.cv.width = Math.round(w * dpr); c.cv.height = Math.round(cellH * dpr); c.cv.style.height = cellH + 'px';
+      const ph = fishToPhenotype(c.fish);
+      const sw = c.def.size.w, sh = c.def.size.h;
+      c.k = Math.min(w * 0.8 / sw, cellH * 0.66 / sh) * zoom; // fit the species footprint
+      c.m = Fish2.build(ph, { ppu: c.k * dpr });
+    }
+  }
+  layout();
+  window.addEventListener('resize', layout);
+  let t0 = performance.now();
+  function frame(now) {
+    const t = freeze != null ? freeze : (now - t0) / 1000;
+    for (const c of cells) {
+      const g = c.cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.cv.width, c.cv.height);
+      g.scale(dpr, dpr);
+      const o = { t: t + c.id * 0.31, facing: 1, scale: c.k, swim: 0.7, halo: true };
+      if (puff != null) o.puff = puff;
+      Fish2.draw(g, c.m, c.el.clientWidth / 2, cellH / 2 + 8, o);
+    }
+    window.__frames = (window.__frames || 0) + 1;
+    requestAnimationFrame(frame); // keep drawing even when frozen (a resize clears the canvases)
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

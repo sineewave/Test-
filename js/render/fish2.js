@@ -5,6 +5,8 @@
 // so stripes/spots bend with the body. Fins are separate soft polygons with phase lag.
 //
 // Body plans: fish (default), eel, ray (top-down manta), seahorse (upright, curled tail), slug (sea cucumber), mola.
+// V3 adds opt-in features: brow (square forehead), puffer (inflation 0..1), hammer, broad bill (billW), spiny / lobed fins,
+// fan pectorals, segK (extra spine segments), photophores, spotgrid / scutes patterns, hband / blob / backwash marks.
 // Per frame: no gradients (except the optional halo sprite, which is cached), no getImageData, no allocation-heavy work.
 
 const Fish2 = (() => {
@@ -67,6 +69,13 @@ const Fish2 = (() => {
     mola:     [[0, 0, 0], [0.05, 0.55, 0.52], [0.16, 0.88, 0.86], [0.4, 1, 1], [0.7, 0.92, 0.92], [0.9, 0.74, 0.74], [1, 0.62, 0.62]],
     slug:     [[0, 0, 0], [0.04, 0.55, 0.42], [0.12, 0.86, 0.7], [0.35, 1, 0.84], [0.7, 1, 0.84], [0.9, 0.78, 0.62], [0.97, 0.5, 0.4], [1, 0, 0]],
     seahorse: [[0, 0.2, 0.2], [0.13, 0.22, 0.22], [0.18, 0.5, 0.48], [0.22, 0.74, 0.66], [0.27, 0.6, 0.5], [0.32, 0.5, 0.6], [0.4, 0.62, 0.95], [0.48, 0.66, 1], [0.56, 0.56, 0.72], [0.64, 0.42, 0.4], [0.76, 0.28, 0.28], [0.9, 0.17, 0.17], [1, 0.07, 0.07]],
+    // V3 body plans
+    puffer:   [[0, 0, 0], [0.05, 0.62, 0.58], [0.14, 0.9, 0.92], [0.32, 1, 1.08], [0.55, 0.9, 1], [0.76, 0.5, 0.52], [0.91, 0.27, 0.27], [1, 0.25, 0.25]],
+    mahi:     [[0, 0, 0], [0.03, 0.62, 0.42], [0.1, 0.92, 0.72], [0.2, 1, 0.86], [0.4, 0.86, 0.8], [0.64, 0.6, 0.56], [0.84, 0.34, 0.33], [0.96, 0.17, 0.17], [1, 0.15, 0.15]],
+    ribbon:   [[0, 0, 0], [0.012, 0.6, 0.55], [0.035, 0.95, 0.9], [0.08, 1, 1], [0.7, 0.95, 0.95], [0.9, 0.55, 0.55], [0.98, 0.15, 0.15], [1, 0.03, 0.03]],
+    whale:    [[0, 0, 0], [0.02, 0.5, 0.42], [0.09, 0.8, 0.72], [0.3, 1, 0.95], [0.55, 0.9, 0.85], [0.8, 0.42, 0.4], [0.95, 0.17, 0.17], [1, 0.15, 0.15]],
+    catfish:  [[0, 0, 0], [0.04, 0.55, 0.5], [0.12, 0.85, 0.85], [0.26, 1, 1], [0.5, 0.84, 0.88], [0.78, 0.55, 0.58], [0.94, 0.3, 0.3], [1, 0.27, 0.27]],
+    sturgeon: [[0, 0, 0], [0.05, 0.22, 0.2], [0.14, 0.55, 0.5], [0.3, 0.95, 0.9], [0.45, 1, 0.95], [0.7, 0.66, 0.6], [0.9, 0.26, 0.24], [1, 0.18, 0.18]],
   };
   function profileAt(prof, s) {
     for (let i = 1; i < prof.length; i++) {
@@ -128,6 +137,8 @@ const Fish2 = (() => {
     pointed:[[0, -0.7], [0.7, -0.28], [1, 0, 1], [0.7, 0.28], [0, 0.7]],
     veil:   (() => { const p = []; for (let i = 0; i <= 6; i++) { const u = i / 6; p.push([u, -(0.3 + 0.95 * u)]); } for (let i = 1; i < 8; i++) { const v = -1.25 + 2.5 * i / 8; p.push([1 + 0.12 * Math.cos(v * 1.2) + (i % 2 ? 0.06 : -0.02), v]); } for (let i = 6; i >= 0; i--) { const u = i / 6; p.push([u, 0.3 + 0.95 * u]); } return p; })(),
     clavus: (() => { const p = [[0, -1]]; for (let i = 0; i <= 10; i++) { const v = -0.95 + 1.9 * i / 10; p.push([i % 2 ? 0.3 : 0.18, v]); } p.push([0, 1]); return p; })(),
+    // 腔棘鱼 three-lobed (diphycercal) tail: two broad lobes + a small fleshy middle lobe
+    diphy:  [[0, -0.42], [0.42, -0.95], [0.68, -1.0], [0.74, -0.4, 1], [0.86, -0.18], [1.12, -0.12], [1.2, 0], [1.12, 0.12], [0.86, 0.18], [0.74, 0.4, 1], [0.68, 1.0], [0.42, 0.95], [0, 0.42]],
   };
   const DEFAULT_FINS = [
     { side: -1, s0: 0.3, s1: 0.68, h: 0.42, peak: 0.45, end: 0.25, sw: [0.45, 0.7] },
@@ -195,7 +206,9 @@ const Fish2 = (() => {
         const s0 = P.from ?? 0.14, s1 = P.to ?? 0.92;
         for (let i = 0; i < count; i++) {
           const cx = X(s0 + (s1 - s0) * (i + 0.5 + ph0 * 0.35) / count), w = TW * (s1 - s0) / count * (P.width || 0.38) * (0.8 + r() * 0.4);
-          const y0 = P.taper ? mid - m.maxTop * hhK : 0, y1 = P.taper ? mid + hhK * P.taper : TH;
+          let y0 = P.taper ? mid - m.maxTop * hhK : 0, y1 = P.taper ? mid + hhK * P.taper : TH;
+          if (P.v0 != null) y0 = mid + P.v0 * hhK; // V3: limit bars to a band (e.g. tuna belly lines)
+          if (P.v1 != null) y1 = mid + P.v1 * hhK;
           if (P.edge) { bar(cx, w + TW * 0.022, y0, y1, i); g.fillStyle = hsl(P.edge, 0, A); g.fill(); }
           bar(cx, w, y0, y1, i); g.fillStyle = col(0, 0.92); g.fill();
         }
@@ -232,7 +245,9 @@ const Fish2 = (() => {
       }
       case 'spots': { // 斑点
         const count = P.count || Math.round(lerp(70, 14, (sc - 0.3) / 2.1));
-        const yTop = mid - m.maxTop * hhK, yr = (P.region === 'top' ? 0.55 : 1) * (m.maxTop + m.maxBot) * hhK;
+        let yTop = mid - m.maxTop * hhK, yr = (P.region === 'top' ? 0.55 : 1) * (m.maxTop + m.maxBot) * hhK;
+        if (P.region === 'mid') { yTop = mid - m.maxTop * hhK * 0.75; yr = (m.maxTop * 0.75 + m.maxBot * 0.35) * hhK; } // V3: flanks only
+        else if (P.region === 'bottom') { yTop = mid; yr = m.maxBot * hhK; }
         for (let i = 0; i < count; i++) {
           const x = TW * (0.04 + r() * 0.92), y = yTop + yr * (0.08 + r() * 0.84), rad = hhK * 0.09 * sc * (0.55 + r() * 0.9);
           g.beginPath(); g.ellipse(x, y, rad * 1.15, rad, r() * 3, 0, TAU); g.fillStyle = col(r() * 10 - 5, 0.95); g.fill();
@@ -313,6 +328,37 @@ const Fish2 = (() => {
         }
         break;
       }
+      case 'spotgrid': { // V3 鲸鲨：浅色竖纹 + 纵脊之间排成棋盘的白斑
+        const cols = P.count || 24, rows = P.rows || 7, s0 = P.from ?? 0.04, s1 = P.to ?? 0.96;
+        const vTop = -m.maxTop * 0.92, vBot = P.vBot ?? 0.45, cw = TW * (s1 - s0) / cols;
+        g.strokeStyle = col(0, 0.32); g.lineWidth = Math.max(1, cw * 0.09);
+        for (let i = 0; i <= cols; i++) { // faint vertical bars between spot columns
+          const x = X(s0 + (s1 - s0) * i / cols); g.beginPath(); g.moveTo(x + (n(i, 0) - 0.5) * cw * 0.3, mid + vTop * hhK); g.lineTo(x + (n(i, 3) - 0.5) * cw * 0.3, mid + vBot * hhK); g.stroke();
+        }
+        g.lineWidth = Math.max(1, hhK * 0.035); g.strokeStyle = col(0, 0.4);
+        for (const v of P.ridges || [-0.62, -0.3]) { g.beginPath(); g.moveTo(X(0.12), mid + v * hhK * 0.92); g.quadraticCurveTo(X(0.5), mid + v * hhK * 1.05, X(0.97), mid + v * hhK * 0.45); g.stroke(); }
+        for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+          const s = s0 + (s1 - s0) * (i + 0.5 + (j % 2) * 0.25) / cols, v = vTop + (vBot - vTop) * (j + 0.5) / rows;
+          const head = s < 0.18 ? 0.6 : 1, rad = Math.min(cw * 0.3, hhK * 0.11) * sc * head * (0.75 + r() * 0.5);
+          g.beginPath(); g.arc(X(s) + (r() - 0.5) * cw * 0.2, mid + v * hhK + (r() - 0.5) * hhK * 0.06, rad, 0, TAU); g.fillStyle = col(0, 0.92); g.fill();
+          if (head < 1) { g.beginPath(); g.arc(X(s + 0.5 / cols / 2), mid + (v + 0.5 / rows) * hhK, rad * 0.8, 0, TAU); g.fill(); } // denser freckles on the head
+        }
+        break;
+      }
+      case 'scutes': { // V3 中华鲟：几列骨板
+        const count = P.count || 13;
+        for (const v of P.rows || [-0.88, -0.15, 0.62]) {
+          for (let i = 0; i < count; i++) {
+            const s = (P.from ?? 0.2) + ((P.to ?? 0.86) - (P.from ?? 0.2)) * i / (count - 1), ti = Math.round(s * 64);
+            const vv = v < -0.5 ? -m.top[ti] * 0.86 : v > 0.5 ? m.bot[ti] * 0.7 : v;
+            const w = TW * 0.017 * sc, h = hhK * 0.11 * sc * (1 - s * 0.35);
+            const x = X(s), y = mid + vv * hhK;
+            g.beginPath(); g.moveTo(x - w, y); g.lineTo(x, y - h); g.lineTo(x + w, y); g.lineTo(x, y + h); g.closePath();
+            g.fillStyle = col(0, 0.9); g.fill(); g.strokeStyle = hsl(ph.belly, 0, 0.55 * A); g.lineWidth = Math.max(1, w * 0.25); g.stroke();
+          }
+        }
+        break;
+      }
     }
     g.restore();
   }
@@ -377,6 +423,49 @@ const Fish2 = (() => {
           g.beginPath(); g.moveTo(TW * 0.82, mid + sgn * TH * 0.08);
           g.quadraticCurveTo(TW * 0.62, mid + sgn * TH * 0.42, TW * 0.5, mid + sgn * TH * 0.3);
           g.quadraticCurveTo(TW * 0.62, mid + sgn * TH * 0.2, TW * 0.82, mid + sgn * TH * 0.08); g.fill();
+        }
+        break;
+      }
+      // ── V3 marks ──
+      case 'hband': { // 纵向色带（霓虹灯鱼蓝线、黄鳍金枪鱼金线、虹鳟粉带）, feathered at both ends
+        const xa = X(k.s1 ?? 0.9), xb = X(k.s0 ?? 0.1), f = k.feather ?? 0.18, wave = (k.wave || 0) * hhK;
+        const gr = g.createLinearGradient(xa, 0, xb, 0);
+        gr.addColorStop(0, hsl(c, 0, 0)); gr.addColorStop(f, hsl(c, 0, 0.95 * a)); gr.addColorStop(1 - f * 0.5, hsl(c, 0, 0.95 * a)); gr.addColorStop(1, hsl(c, 0, k.headFade ? 0 : 0.6 * a));
+        g.beginPath();
+        for (let i = 0; i <= 24; i++) { const x = lerp(xa, xb, i / 24); g.lineTo(x, mid + (k.v0 ?? -0.3) * hhK * lerp(k.taper ?? 1, 1, i / 24) + Math.sin(i * 0.9) * wave); }
+        for (let i = 24; i >= 0; i--) { const x = lerp(xa, xb, i / 24); g.lineTo(x, mid + (k.v1 ?? -0.1) * hhK * lerp(k.taper ?? 1, 1, i / 24) + Math.sin(i * 0.9 + 1) * wave); }
+        g.closePath(); g.fillStyle = gr;
+        if (k.blur) g.filter = `blur(${(k.blur * hhK).toFixed(1)}px)`; // soft edges (build time only; ignored where unsupported)
+        g.fill(); g.filter = 'none';
+        break;
+      }
+      case 'blob': { // 单个色块（炮弹鱼白斑、黄金吊尾柄白棘…）
+        g.beginPath(); g.ellipse(X(k.s), mid + (k.v || 0) * hhK, (k.rx || 0.2) * hhK, (k.ry || k.rx || 0.2) * hhK, k.rot || 0, 0, TAU);
+        g.fillStyle = hsl(c, 0, a); g.fill();
+        if (k.ring) { g.lineWidth = hhK * k.ring; g.strokeStyle = hsl(C(k.ringColor) || { h: 0, s: 0, l: 100 }, 0, a); g.stroke(); }
+        break;
+      }
+      case 'backwash': { // 背部色晕（鬼头刀蓝绿背），可从头到尾换色
+        const strips = k.color2 ? 10 : 1, c2 = C(k.color2) || c, yb = mid + (k.v ?? 0) * hhK, yt = mid - m.maxTop * hhK;
+        for (let i = 0; i < strips; i++) {
+          const cc = lerpColor(c, c2, strips > 1 ? i / (strips - 1) : 0), x1 = Math.round(TW * (1 - i / strips)), x0 = Math.round(TW * (1 - (i + 1) / strips));
+          const gr = g.createLinearGradient(0, yt, 0, yb);
+          gr.addColorStop(0, hsl(cc, 0, a)); gr.addColorStop(0.55, hsl(cc, 0, 0.75 * a)); gr.addColorStop(1, hsl(cc, 0, 0));
+          g.fillStyle = gr; g.fillRect(x0, 0, x1 - x0, yb); // integer, non-overlapping strips (no seams)
+        }
+        break;
+      }
+      case 'facelines': { // 头部细线（苏眉眼后纹、鳜鱼过眼纹）
+        g.strokeStyle = hsl(c, 0, 0.9 * a); g.lineWidth = Math.max(1, hhK * (k.w || 0.05)); g.lineCap = 'round';
+        for (const L of k.lines || []) { g.beginPath(); g.moveTo(X(L[0]), mid + L[1] * hhK); g.quadraticCurveTo(X((L[0] + L[2]) / 2), mid + ((L[1] + L[3]) / 2 + (L[4] || 0)) * hhK, X(L[2]), mid + L[3] * hhK); g.stroke(); }
+        break;
+      }
+      case 'photo': { // 发光点（灯笼鱼），烘焙进纹理；运行时另加光晕
+        const gc = { h: k.hue ?? 190, s: 100, l: 70 };
+        for (const row of k.rows || []) for (let i = 0; i < row[1]; i++) {
+          const s = row[1] > 1 ? lerp(row[2], row[3], i / (row[1] - 1)) : row[2], R = hhK * (k.r || 0.08);
+          g.beginPath(); g.arc(X(s), mid + row[0] * hhK, R * 1.5, 0, TAU); g.fillStyle = 'rgba(10,20,40,0.55)'; g.fill();
+          g.beginPath(); g.arc(X(s), mid + row[0] * hhK, R, 0, TAU); g.fillStyle = hsl(gc, 0, 0.95 * a); g.fill();
         }
         break;
       }
@@ -526,7 +615,7 @@ const Fish2 = (() => {
   }
 
   // ── Build ──
-  const MAXN = 48;
+  const MAXN = 72; // V3: ribbon bodies (皇带鱼) use more spine segments; the classic plans still cap at 48
   let SLICE_K = 1; // 画质 slice scale
   function build(phenotype, opts = {}) {
     const ph = normalize(phenotype);
@@ -547,6 +636,10 @@ const Fish2 = (() => {
     for (let i = 0; i <= 64; i++) {
       const s = i / 64; let [t, b] = profileAt(ph.profile, s);
       if (ph.hump) { const x = (s - ph.hump.s) / ph.hump.w; if (Math.abs(x) < 1) t += ph.hump.h * (0.5 + 0.5 * Math.cos(x * Math.PI)); }
+      if (ph.brow) { // V3 方额头（鬼头刀雄鱼）：the forehead rises almost vertically from the snout
+        const B = ph.brow, w = 1 - sstep(clamp((s - B.s * 0.55) / (B.s * 0.45), 0, 1));
+        if (w > 0) { const x = clamp(s / (B.k || 0.05), 0, 1); t = Math.max(t, lerp(t, B.h * Math.sqrt(1 - (1 - x) * (1 - x)), w)); } // quarter-ellipse: vertical at the snout, rounding into the nape
+      }
       top[i] = t; bot[i] = b; maxTop = Math.max(maxTop, t); maxBot = Math.max(maxBot, b);
     }
     Object.assign(m, { top, bot, maxTop, maxBot });
@@ -575,9 +668,12 @@ const Fish2 = (() => {
       hs: f.h * Hd * (f.grow === false ? 1 : fl * (ph.finH || 1)),
       dots: f.spots ? (() => { const r = rng(ph.pattern.seed * 3 + 7), a = []; for (let i = 0; i < f.spots; i++) a.push([0.1 + r() * 0.8, 0.15 + r() * 0.7, 0.5 + r() * 0.6]); return a; })() : null,
       dotCol: f.spotColor ? hsl(C(f.spotColor), 0, 0.85) : hsl(ph.second, 0, 0.85),
+      spineCol: f.spineColor ? hsl(C(f.spineColor), 0, 0.95) : null, bandCol: f.bandColor ? hsl(C(f.bandColor), 0, 0.95) : null,
     }));
     m.pecFill = ph.pec && ph.pec.color ? hsl(C(ph.pec.color), 0, ph.pec.alpha ?? Math.max(fa, 0.8)) : ph.pec && ph.pec.col === 'body' ? hsl(ph.base, -8, 0.97) : hsl(ph.fin, 12, Math.max(0.72, fa));
     m.pecEdge = ph.finEdge ? m.finEdge : hsl(ph.fin, -22, 0.6);
+    if (ph.pec && ph.pec.spineColor) m.pecSpine = hsl(C(ph.pec.spineColor), 0, 0.95);
+    if (ph.pec && ph.pec.bandColor) m.pecBand = hsl(C(ph.pec.bandColor), 0, 0.95);
     m.eyeIris = hsl(ph.eye.color); m.eyeRing = hsl(ph.base, -40, 0.7);
     m.pupil = ph.special.albino ? '#c0152a' : '#0b0d14';
     m.mouthCol = hsl(ph.base, -42, 0.85);
@@ -591,7 +687,23 @@ const Fish2 = (() => {
     const back = ph.plan === 'seahorse' ? 0 : L / 2 + (ph.plan === 'ray' ? (ph.tail.len || 0.6) * L * 0.8 : m.tail.pts ? m.tail.len * 0.92 : 0);
     m.ox = (back - front) / 2;
     m.sx = new Float32Array(MAXN + 1); m.sy = new Float32Array(MAXN + 1); m.sa = new Float32Array(MAXN + 1); m.N = 0;
-    m.pa = new Float32Array(40); m.pb = new Float32Array(40); // scratch for fin polygons
+    // scratch for fin polygons. NB: 40 floats truncates the 21-point veil tail's last vertex — kept as-is so the
+    // classic fish render pixel-identically; V3 spiny fins / fan pectorals need more room.
+    const bigScratch = ph.fins.some(f => f.spiky) || (ph.pec && ph.pec.fan);
+    m.pa = new Float32Array(bigScratch ? 128 : 40); m.pb = new Float32Array(bigScratch ? 128 : 40);
+    // ── V3 extras (all opt-in; absent fields leave the classic 30 untouched) ──
+    m.segK = ph.segK || 1;
+    m.pz = 0; // current puffer inflation 0..1 (set per draw)
+    if (ph.puffer) m.puffer = Object.assign({ max: 0.55, spines: 22, cycle: 15 }, ph.puffer);
+    if (ph.hammer) { m.hammer = Object.assign({ w: 1.35, t: 0.05, s: 0.035 }, ph.hammer); m.hamFill = hsl(ph.base, -4); m.hamEdge = hsl(ph.base, -38, 0.6); }
+    if (ph.puffer) m.spineCol = hsl(ph.puffer.spineColor ? C(ph.puffer.spineColor) : ph.base, -18, 0.9);
+    m.lobeFill = hsl(ph.base, -6, 0.97); m.lobeEdge = hsl(ph.base, -32, 0.6);
+    m.photo = null;
+    for (const k of ph.marks) if (k.type === 'photo') {
+      m.photo = { hue: k.hue ?? 190, pts: [] };
+      for (const row of k.rows || []) for (let i = 0; i < row[1]; i++) m.photo.pts.push([row[1] > 1 ? lerp(row[2], row[3], i / (row[1] - 1)) : row[2], row[0]]);
+    }
+    if (ph.bill) { m.billFill = hsl(ph.billColor ? C(ph.billColor) : ph.base, -14); }
     return m;
   }
 
@@ -633,8 +745,10 @@ const Fish2 = (() => {
     P.nx = Math.sin(P.a); P.ny = -Math.cos(P.a);
     return P;
   }
-  const profTop = (m, s) => { const f = clamp(s, 0, 1) * 64, i = Math.min(63, f | 0); return lerp(m.top[i], m.top[i + 1], f - i); };
-  const profBot = (m, s) => { const f = clamp(s, 0, 1) * 64, i = Math.min(63, f | 0); return lerp(m.bot[i], m.bot[i + 1], f - i); };
+  // V3 puffer inflation: vertical growth factor along the body (1 when not inflated)
+  const inflAt = (m, s) => 1 + m.pz * m.puffer.max * Math.pow(Math.sin(Math.PI * clamp(s / 0.88, 0, 1)), 0.75);
+  const profTop = (m, s) => { const f = clamp(s, 0, 1) * 64, i = Math.min(63, f | 0), v = lerp(m.top[i], m.top[i + 1], f - i); return m.pz ? v * inflAt(m, s) : v; };
+  const profBot = (m, s) => { const f = clamp(s, 0, 1) * 64, i = Math.min(63, f | 0), v = lerp(m.bot[i], m.bot[i + 1], f - i); return m.pz ? v * inflAt(m, s) : v; };
 
   // Compose base transform B with translate(x,y)·rotate(a)
   function setLocal(ctx, B, x, y, a) {
@@ -645,6 +759,7 @@ const Fish2 = (() => {
   // ── Fins ──
   function drawFin(ctx, m, f, o, M) {
     const side = f.side, ph = o.phase, pa = m.pa, pb = m.pb, sw = o.swim;
+    if (f.spiky) return drawSpinyFin(ctx, m, f, o);
     for (let i = 0; i <= M; i++) {
       const u = i / M, s = lerp(f.s0, f.s1, u), p = at(m, s);
       const d = (side < 0 ? profTop(m, s) : profBot(m, s)) * m.hh * 0.97;
@@ -683,6 +798,50 @@ const Fish2 = (() => {
       }
       ctx.fillStyle = f.dotCol; ctx.fill();
     }
+    if (f.lobe) { // V3 肉质鳍基（腔棘鱼）：a fleshy body-coloured stalk carrying the fin
+      ctx.beginPath(); ctx.moveTo(pa[0], pa[1]);
+      for (let i = 1; i <= M; i++) ctx.lineTo(pa[i * 2], pa[i * 2 + 1]);
+      for (let i = M; i >= 0; i--) { const k = f.lobe * Math.sin(Math.PI * (0.15 + 0.7 * i / M)); ctx.lineTo(lerp(pa[i * 2], pb[i * 2], k), lerp(pa[i * 2 + 1], pb[i * 2 + 1], k)); }
+      ctx.closePath(); ctx.fillStyle = m.lobeFill; ctx.fill(); ctx.strokeStyle = m.lobeEdge; ctx.lineWidth = m.lw * 0.7; ctx.stroke();
+    }
+  }
+
+  // V3 毒棘鳍（狮子鱼）: free spine tips above a notched membrane; optional banded rays.
+  function drawSpinyFin(ctx, m, f, o) {
+    const n = f.spiky, M = n * 2, side = f.side, ph = o.phase, pa = m.pa, pb = m.pb, sw = o.swim, notch = f.notch ?? 0.35;
+    for (let i = 0; i <= M; i++) {
+      const u = i / M, s = lerp(f.s0, f.s1, u), p = at(m, s);
+      const d = (side < 0 ? profTop(m, s) : profBot(m, s)) * m.hh * 0.95;
+      const ox = side < 0 ? p.nx : -p.nx, oy = side < 0 ? p.ny : -p.ny;
+      const bx = p.x + ox * d, by = p.y + oy * d;
+      const shape = u < f.peak ? Math.pow(sstep(u / f.peak), f.rise || 0.8) : lerp(1, f.end, sstep((u - f.peak) / (1 - f.peak)));
+      const hgt = f.hs * shape * (i % 2 ? notch : 1) * (1 + 0.06 * Math.sin(o.time * 2.3 + i));
+      const swp = lerp(f.sw[0], f.sw[1], u) + Math.sin(ph * 0.9 - s * 4) * 0.1 * (0.4 + sw) + (f.flutter ? Math.sin(o.time * f.flutter - u * 5) * 0.12 : 0);
+      const cs = Math.cos(swp), sn = Math.sin(swp), bkx = -Math.cos(p.a), bky = -Math.sin(p.a);
+      pa[i * 2] = bx; pa[i * 2 + 1] = by;
+      pb[i * 2] = bx + (ox * cs + bkx * sn) * hgt; pb[i * 2 + 1] = by + (oy * cs + bky * sn) * hgt;
+    }
+    ctx.beginPath(); ctx.moveTo(pa[0], pa[1]);
+    for (let i = 1; i <= M; i++) ctx.lineTo(pa[i * 2], pa[i * 2 + 1]);
+    for (let i = M; i >= 0; i--) {
+      if (i % 2) ctx.lineTo(pb[i * 2], pb[i * 2 + 1]);
+      else { const k = 0.62; ctx.lineTo(lerp(pa[i * 2], pb[i * 2], k), lerp(pa[i * 2 + 1], pb[i * 2 + 1], k)); } // membrane stops short of the spine tip
+    }
+    ctx.closePath(); ctx.fillStyle = f.fill; ctx.fill();
+    spineRays(ctx, m, f, pa, pb, M, 2);
+  }
+  // Thick tapered spines, optionally banded (two-colour dashes). step = index stride of ray tips.
+  function spineRays(ctx, m, f, pa, pb, M, step) {
+    const w = Math.max(m.lw * 1.1, m.Hd * (f.rayW || 0.022));
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (let i = 0; i <= M; i += step) { ctx.moveTo(pa[i * 2], pa[i * 2 + 1]); ctx.lineTo(pb[i * 2], pb[i * 2 + 1]); }
+    ctx.strokeStyle = f.spineCol || f.edge; ctx.lineWidth = w; ctx.stroke();
+    if (f.bandCol && !m.small) {
+      const seg = m.Hd * (f.bandLen || 0.07);
+      ctx.setLineDash([seg, seg]); ctx.strokeStyle = f.bandCol; ctx.lineWidth = w * 1.05; ctx.stroke(); ctx.setLineDash([]);
+    }
+    ctx.lineCap = 'butt';
   }
 
   function tailPath(ctx, m, o, vScale, dv) {
@@ -737,7 +896,7 @@ const Fish2 = (() => {
       const px = Math.hypot(B.a, B.b) || 1;
       for (let i = 0; i < N; i++) {
         const x0 = sx[i], y0 = sy[i], x1 = sx[i + 1], y1 = sy[i + 1], dx = x0 - x1, dy = y0 - y1;
-        const k = slug ? 1 + 0.07 * Math.sin(TAU * 1.3 * (i + 0.5) / N - m._ph * 0.6) : 1;
+        const k = slug ? 1 + 0.07 * Math.sin(TAU * 1.3 * (i + 0.5) / N - m._ph * 0.6) : m.pz ? inflAt(m, (i + 0.5) / N) : 1;
         const e = Math.min(0.25, 0.45 / (px * Math.abs(dx) || 1)); // ~half-pixel seam overlap
         let s0 = TW - (i + 1) * sw - e * sw, s1 = TW - i * sw + e * sw, d0 = -e, d1 = 1 + e;
         if (s0 < 0) { d0 += -s0 / sw; s0 = 0; }
@@ -769,6 +928,8 @@ const Fish2 = (() => {
     const p = at(m, pc.s), d = profBot(m, pc.s) * m.hh * pc.y;
     const ln = pc.len * m.Hd * Math.sqrt(m.ph.finLen), w = ln * pc.w;
     setLocal(ctx, B, p.x - p.nx * d, p.y - p.ny * d, p.a + Math.PI - pc.droop + Math.sin(o.phase * 1.7 + 1) * 0.28 * (0.5 + o.swim * 0.6));
+    if (pc.fan) { drawFanPec(ctx, m, pc, ln, o); ctx.setTransform(B); return; }
+    if (pc.lobe) { ctx.beginPath(); ctx.ellipse(ln * pc.lobe * 0.45, 0, ln * pc.lobe * 0.6, w * 0.32, 0, 0, TAU); ctx.fillStyle = m.lobeFill; ctx.fill(); ctx.strokeStyle = m.lobeEdge; ctx.lineWidth = m.lw * 0.7; ctx.stroke(); ctx.translate(ln * pc.lobe * 0.8, 0); }
     ctx.beginPath(); ctx.moveTo(0, -w * 0.3);
     ctx.quadraticCurveTo(ln * 0.6, -w * 0.75, ln, -w * 0.1); ctx.quadraticCurveTo(ln * 0.75, w * 0.55, 0, w * 0.25); ctx.closePath();
     ctx.fillStyle = m.pecFill; ctx.fill(); ctx.strokeStyle = m.pecEdge; ctx.lineWidth = m.lw * 0.9; ctx.stroke();
@@ -776,6 +937,20 @@ const Fish2 = (() => {
     for (let i = -1; i <= 1; i++) { ctx.moveTo(0, i * w * 0.1); ctx.lineTo(ln * 0.88, -w * 0.12 + i * w * 0.22); }
     ctx.stroke();
     ctx.setTransform(B);
+  }
+
+  // V3 扇形胸鳍（狮子鱼）: n banded rays fanning back from the base, membrane only near the base.
+  function drawFanPec(ctx, m, pc, ln, o) {
+    const n = pc.fan, spread = pc.spread || 1.5, pa = m.pa, pb = m.pb, M = (n - 1) * 2;
+    for (let i = 0; i <= M; i++) {
+      const u = i / M, ang = (u - 0.5) * spread + Math.sin(o.time * 1.6 - u * 3) * 0.06 * (0.6 + o.swim);
+      const L = ln * (0.62 + 0.38 * Math.sin(Math.PI * (0.2 + u * 0.8))) * (i % 2 ? (pc.notch ?? 0.55) : 1);
+      pa[i * 2] = 0; pa[i * 2 + 1] = 0; pb[i * 2] = Math.cos(ang) * L; pb[i * 2 + 1] = Math.sin(ang) * L;
+    }
+    ctx.beginPath(); ctx.moveTo(0, 0);
+    for (let i = 0; i <= M; i++) { const k = i % 2 ? 1 : 0.8; ctx.lineTo(pb[i * 2] * k, pb[i * 2 + 1] * k); }
+    ctx.closePath(); ctx.fillStyle = m.pecFill; ctx.fill();
+    spineRays(ctx, m, { spineCol: m.pecSpine || m.pecEdge, bandCol: m.pecBand, rayW: pc.rayW || 0.018, bandLen: pc.bandLen }, pa, pb, M, 2);
   }
 
   // Head: eye(s), mouth, barbels, bill, lure. Local frame: +x forward, +y ventral.
@@ -786,8 +961,16 @@ const Fish2 = (() => {
     // bill (sailfish)
     if (ph.bill) {
       setLocal(ctx, B, x0, y0, a0);
-      ctx.beginPath(); ctx.moveTo(-L * 0.02, -hh * 0.12); ctx.lineTo(ph.bill * L, -hh * 0.01); ctx.lineTo(-L * 0.02, hh * 0.1); ctx.closePath();
-      ctx.fillStyle = hsl(ph.base, -14); ctx.fill();
+      ctx.beginPath();
+      if (ph.billW) { // V3 剑吻（剑鱼）/ 鲟鱼吻：broad flat blade with a near-parallel shaft
+        const bw = ph.billW, bl = ph.bill * L, y0 = ph.billY || 0;
+        ctx.moveTo(-L * 0.03, y0 - hh * 0.2 * bw); ctx.quadraticCurveTo(bl * 0.3, y0 - hh * 0.07 * bw, bl * 0.9, y0 - hh * 0.035 * bw);
+        ctx.lineTo(bl, y0); ctx.lineTo(bl * 0.9, y0 + hh * 0.03 * bw); ctx.quadraticCurveTo(bl * 0.3, y0 + hh * 0.05 * bw, -L * 0.03, y0 + hh * 0.16 * bw);
+        ctx.closePath(); ctx.fillStyle = m.billFill; ctx.fill(); ctx.strokeStyle = m.mouthCol; ctx.lineWidth = Math.max(m.lw * 0.6, lw * 0.5); ctx.stroke();
+      } else {
+        ctx.moveTo(-L * 0.02, -hh * 0.12); ctx.lineTo(ph.bill * L, -hh * 0.01); ctx.lineTo(-L * 0.02, hh * 0.1); ctx.closePath();
+        ctx.fillStyle = m.billFill; ctx.fill();
+      }
       ctx.beginPath(); ctx.moveTo(-L * 0.02, hh * 0.08); ctx.lineTo(L * 0.04, hh * 0.05); ctx.strokeStyle = m.mouthCol; ctx.lineWidth = lw; ctx.stroke();
     }
     // lure (anglerfish)
@@ -810,11 +993,16 @@ const Fish2 = (() => {
     switch (M.type) {
       case 'normal': ctx.beginPath(); ctx.moveTo(-L * 0.005, my); ctx.quadraticCurveTo(-L * 0.03 * ms, my + hh * 0.04, -L * 0.055 * ms, my + hh * 0.02); ctx.stroke(); break;
       case 'lips': ctx.beginPath(); ctx.ellipse(-L * 0.01, my, L * 0.025 * ms, hh * 0.09 * ms, 0, 0, TAU); ctx.fillStyle = hsl(M.color ? C(M.color) : ph.base, -10, 0.95); ctx.fill(); ctx.beginPath(); ctx.moveTo(0, my); ctx.lineTo(-L * 0.05 * ms, my + hh * 0.03); ctx.stroke(); break;
-      case 'beak': ctx.beginPath(); ctx.ellipse(-L * 0.012, my, L * 0.018 * ms, hh * 0.07 * ms, 0, 0, TAU); ctx.fillStyle = hsl(ph.base, -35, 0.9); ctx.fill(); ctx.strokeStyle = hsl(ph.base, 10, 0.9); ctx.stroke(); break;
+      case 'beak': ctx.beginPath(); ctx.ellipse(-L * 0.012, my, L * 0.018 * ms, hh * 0.07 * ms, 0, 0, TAU); ctx.fillStyle = M.color ? hsl(C(M.color), 0, 0.95) : hsl(ph.base, -35, 0.9); ctx.fill(); ctx.strokeStyle = M.color ? m.mouthCol : hsl(ph.base, 10, 0.9); ctx.stroke(); break;
       case 'up': ctx.beginPath(); ctx.moveTo(-L * 0.003, my); ctx.lineTo(-L * 0.09 * ms, my + hh * 0.34 * ms); ctx.stroke(); break;
       case 'hook': ctx.beginPath(); ctx.moveTo(-L * 0.004, my); ctx.quadraticCurveTo(-L * 0.05, my + hh * 0.06, -L * 0.1 * ms, my + hh * 0.02); ctx.stroke(); break;
       case 'under': ctx.beginPath(); ctx.moveTo(-L * 0.05, hh * 0.45); ctx.quadraticCurveTo(-L * 0.08, hh * 0.58, -L * 0.13 * ms, hh * 0.45); ctx.stroke(); break;
       case 'tube': ctx.beginPath(); ctx.arc(-L * 0.004, 0, hh * 0.12, 0, TAU); ctx.fillStyle = m.mouthCol; ctx.fill(); break;
+      case 'wide': { // V3 鲸鲨：front-facing filter mouth across the blunt snout
+        const op = hh * 0.06 * ms * (0.7 + 0.3 * Math.sin(o.time * 0.8));
+        ctx.beginPath(); ctx.moveTo(L * 0.004, my - op); ctx.quadraticCurveTo(-L * 0.05 * ms, my - op * 0.5, -L * 0.1 * ms, my + hh * 0.02);
+        ctx.quadraticCurveTo(-L * 0.05 * ms, my + op * 1.6, L * 0.002, my + op); ctx.closePath(); ctx.fillStyle = 'rgba(15,20,30,0.85)'; ctx.fill(); break;
+      }
       case 'gape': case 'fangs': {
         const big = M.type === 'fangs', jl = L * (big ? 0.2 : 0.1) * ms, op = hh * (big ? 0.42 : 0.18) * ms * (0.85 + 0.15 * Math.sin(o.time * 0.9));
         ctx.beginPath(); ctx.moveTo(L * 0.01, my - op * 0.2); ctx.quadraticCurveTo(-jl * 0.5, my - op * 0.15, -jl, my);
@@ -843,6 +1031,7 @@ const Fish2 = (() => {
     ctx.setTransform(B);
     // eyes
     const E = ph.eye;
+    if (m.hammer) { drawHammer(ctx, m, B, o, 'eyes'); return; }
     for (let e = 0; e < E.count; e++) {
       const es = E.s + e * (E.ds || 0.06), pe = at(m, es), ey = (E.y + e * (E.dy || 0)) * profTop(m, es) * hh;
       const ex = pe.x + pe.nx * ey, eyy = pe.y + pe.ny * ey;
@@ -852,6 +1041,60 @@ const Fish2 = (() => {
       ctx.beginPath(); ctx.arc(ex + r * 0.12, eyy + r * 0.02, r * (E.pupil || 0.6), 0, TAU); ctx.fillStyle = m.pupil; ctx.fill();
       ctx.beginPath(); ctx.arc(ex + r * 0.32, eyy - r * 0.32, r * 0.24, 0, TAU); ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fill();
     }
+  }
+
+  // V3 锤头（锤头鲨）: the cephalofoil read as a T-bar across the snout, an eye at each tip.
+  function drawHammer(ctx, m, B, o, part) {
+    const H = m.hammer, hh = m.hh, L = m.L, p = at(m, H.s);
+    setLocal(ctx, B, p.x, p.y, p.a);
+    const up = profTop(m, H.s) * hh + H.w * hh, dn = profBot(m, H.s) * hh + H.w * hh * 0.8, T = H.t * L, sway = Math.sin(o.time * 1.1) * 0.02 * L;
+    if (part !== 'eyes') {
+    ctx.beginPath();
+    ctx.moveTo(-T * 2.2, -profTop(m, H.s + 0.06) * hh * 0.9);
+    ctx.quadraticCurveTo(-T * 0.6, -up * 0.6, -T * 0.8 + sway * 0.3, -up);           // rear edge of the upper lobe
+    ctx.quadraticCurveTo(T * 0.2, -up * 1.06, T * 0.9, -up * 0.88);                  // rounded tip
+    ctx.quadraticCurveTo(T * 1.35, -up * 0.3, T * 1.2, 0);                           // front edge (slightly scalloped)
+    ctx.quadraticCurveTo(T * 1.35, dn * 0.3, T * 0.9, dn * 0.88);
+    ctx.quadraticCurveTo(T * 0.2, dn * 1.06, -T * 0.8 - sway * 0.3, dn);
+    ctx.quadraticCurveTo(-T * 0.6, dn * 0.6, -T * 2.2, profBot(m, H.s + 0.06) * hh * 0.9);
+    ctx.closePath();
+    ctx.fillStyle = m.hamFill; ctx.fill(); ctx.strokeStyle = m.hamEdge; ctx.lineWidth = m.lw; ctx.stroke();
+    }
+    if (part === 'plate') { ctx.setTransform(B); return; } // the plate goes under the body so the neck joins seamlessly
+    const r = Math.max(1.3 / (m.ppu || 1), m.ph.eye.r * m.Hd);
+    for (const y of [-up * 0.86, dn * 0.82]) {
+      ctx.beginPath(); ctx.arc(T * 0.45, y, r * 1.12, 0, TAU); ctx.fillStyle = m.eyeRing; ctx.fill();
+      ctx.beginPath(); ctx.arc(T * 0.45, y, r, 0, TAU); ctx.fillStyle = m.eyeIris; ctx.fill();
+      ctx.beginPath(); ctx.arc(T * 0.5, y, r * 0.6, 0, TAU); ctx.fillStyle = m.pupil; ctx.fill();
+    }
+    ctx.setTransform(B);
+  }
+
+  // V3 河豚鼓气: tiny spines stand up all over the inflated body.
+  function drawPufferSpines(ctx, m) {
+    const n = m.puffer.spines, k = m.pz, len = m.hh * 0.16 * k;
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const s = 0.1 + 0.72 * (i + 0.5) / n;
+      for (const side of [-1, 1]) {
+        const p = at(m, s + (side > 0 ? 0.5 / n : 0)), d = (side < 0 ? profTop(m, s) : profBot(m, s)) * m.hh;
+        const ox = side < 0 ? p.nx : -p.nx, oy = side < 0 ? p.ny : -p.ny, x = p.x + ox * d * 0.96, y = p.y + oy * d * 0.96;
+        ctx.moveTo(x, y); ctx.lineTo(x + ox * len - Math.cos(p.a) * len * 0.3, y + oy * len - Math.sin(p.a) * len * 0.3);
+      }
+    }
+    ctx.strokeStyle = m.spineCol; ctx.lineWidth = Math.max(m.lw * 0.8, m.hh * 0.025); ctx.lineCap = 'round'; ctx.stroke(); ctx.lineCap = 'butt';
+  }
+
+  // V3 发光点光晕（灯笼鱼）: additive halos at the photophores, pulsing in a ripple.
+  function drawPhotophores(ctx, m, o) {
+    const P = m.photo, prev = ctx.globalCompositeOperation, ga = ctx.globalAlpha, spr = glowSprite(P.hue);
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < P.pts.length; i++) {
+      const q = P.pts[i], p = at(m, q[0]), d = q[1] * m.hh;
+      const x = p.x - p.nx * d, y = p.y - p.ny * d, R = m.hh * 0.42 * (0.75 + 0.25 * Math.sin(o.time * 3 - i * 0.7));
+      ctx.globalAlpha = ga * 0.75; ctx.drawImage(spr, x - R, y - R, R * 2, R * 2);
+    }
+    ctx.globalAlpha = ga; ctx.globalCompositeOperation = prev;
   }
 
   function drawGlints(ctx, m, o) {
@@ -932,7 +1175,8 @@ const Fish2 = (() => {
   /*
    * draw(ctx, model, x, y, opts)
    * opts: { t (s), phase (swim-wave phase; default t·freq), time (s, for twinkle/flutter), facing ±1 (|f|<1 = mid-turn),
-   *         scale, swim (0..1.5 intensity), bend (-1..1 C-bend), halo (draw glow sprite for glow fish) }
+   *         scale, swim (0..1.5 intensity), bend (-1..1 C-bend), halo (draw glow sprite for glow fish),
+   *         puff (0..1 puffer inflation; default: occasional automatic puffing) }
    */
   function draw(ctx, m, x, y, opts = {}) {
     const ph = m.ph;
@@ -954,14 +1198,19 @@ const Fish2 = (() => {
     if (m.plan === 'ray') { drawRay(ctx, m, B, o); ctx.restore(); return; }
     let N = pxLen < 50 ? 10 : pxLen < 120 ? 14 : pxLen < 220 ? 20 : 26;
     if (m.plan === 'eel') N = Math.round(N * 1.5); else if (m.plan === 'seahorse') N = Math.max(24, Math.round(N * 1.4));
+    if (m.segK !== 1) N = Math.round(N * m.segK); // V3 very long bodies
     N = Math.min(MAXN, m.plan === 'seahorse' ? N : Math.max(6, Math.round(N * SLICE_K)));
+    m.pz = m.puffer ? clamp(o.puff ?? PUFF_OVERRIDE ?? autoPuff(m, o.time), 0, 1) : 0;
     const M = pxLen < 60 ? 5 : 9, lod = pxLen < 40 ? 0 : 1;
     m.small = pxLen < 45;
     sampleSpine(m, o, N);
     for (const f of m.fins) if (!f.front) drawFin(ctx, m, f, o, f.s1 - f.s0 < 0.06 ? 2 : M);
     drawTail(ctx, m, o, lod);
     if (m.plan === 'slug') drawPapillae(ctx, m, o);
+    if (m.hammer) drawHammer(ctx, m, B, o, 'plate');
     drawBody(ctx, m, B, N);
+    if (m.pz > 0.2) drawPufferSpines(ctx, m);
+    if (m.photo && pxLen > 30) drawPhotophores(ctx, m, o);
     for (const f of m.fins) if (f.front) drawFin(ctx, m, f, o, M);
     if (!m.small) drawPectoral(ctx, m, B, o);
     if (m.plan !== 'slug') drawHead(ctx, m, B, o);
@@ -969,7 +1218,16 @@ const Fish2 = (() => {
     ctx.restore();
   }
 
+  // V3 puffer: unless the caller drives opts.puff, a puffer blows itself up now and then (every ~15 s).
+  let PUFF_OVERRIDE = null;
+  function autoPuff(m, time) {
+    const c = m.puffer.cycle, u = (((time || 0) + c * 0.6) % c) / c;
+    return u < 0.05 ? sstep(u / 0.05) : u < 0.2 ? 1 : u < 0.28 ? 1 - sstep((u - 0.2) / 0.08) : 0;
+  }
+  /** Force every puffer drawn until reset (null) to this inflation — fishing sets 1 while one is hooked. */
+  function setPuffOverride(v) { PUFF_OVERRIDE = v == null ? null : clamp(Number(v) || 0, 0, 1); }
+
   /** 画质: scales the slice count (Quality, js/render/viewport.js). */
   function setSliceScale(k) { SLICE_K = Math.max(0.4, Math.min(1, Number(k) || 1)); }
-  return { build, draw, normalize, PROFILES, TAILS, hexToHsl, glowSprite, setSliceScale };
+  return { build, draw, normalize, PROFILES, TAILS, hexToHsl, glowSprite, setSliceScale, setPuffOverride };
 })();
