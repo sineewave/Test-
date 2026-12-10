@@ -74,6 +74,7 @@ const Codex = (() => {
       note: (fi && fi.note) || null,
       hint: (fi && fi.hint) || hintF,
       bred: def.catchable === false,
+      routes: fi && Array.isArray(fi.routes) ? fi.routes.slice() : [], // V4-C: 小鲸号 voyage routes (VOYAGE_ROUTES ids)
     };
     _infoCache.set(key, o);
     return o;
@@ -621,7 +622,9 @@ const Codex = (() => {
       const p = P[z.id], cx = p.x + p.w / 2, cy = (p.y + p.h / 2) * 0.6;
       return `<g class="pin" transform="translate(${cx} ${cy})"><path d="M0 0c-3-4-4.6-6-4.6-8.4a4.6 4.6 0 0 1 9.2 0C4.6-6 3-4 0 0z"/><circle cy="-8.4" r="1.7"/></g>`;
     }).join('');
-    const names = inf.zones.map(z => `<span class="cx-zone">${ICO.pin}${esc(Codex.zoneName(z) || z)}</span>`).join('') || `<span class="cx-zone is-none">${inf.bred ? '只能通过繁育获得' : '神秘水域'}</span>`;
+    const VR = typeof VOYAGE_ROUTES !== 'undefined' ? VOYAGE_ROUTES : [], routes = (inf.routes || []).map(r => VR.find(x => x.id === r)).filter(Boolean); // V4-C
+    const names = (inf.zones.filter(z => !(routes.length && z === 'offshore')).map(z => `<span class="cx-zone">${ICO.pin}${esc(Codex.zoneName(z) || z)}</span>`).join('')
+      + routes.map(r => `<span class="cx-zone cx-route">${ICO.pin}远航 · ${esc(r.name)}</span>`).join('')) || `<span class="cx-zone is-none">${inf.bred ? '只能通过繁育获得' : '神秘水域'}</span>`;
     return `<div class="cx-map"><svg viewBox="0 0 100 60" role="img" aria-label="栖息地地图"><rect x="0.5" y="0.5" width="99" height="59" rx="6" class="sea"/>
       <path class="land" d="M0 6 C8 4 12 10 10 18 S2 26 0 30Z M100 0 L100 18 C92 20 88 12 90 6 S96 0 100 0Z M60 60 C62 54 70 52 76 56 S84 60 86 60Z"/>${blobs}${pins}</svg>
       ${named ? `<div class="cx-zones">${names}</div>` : ''}</div>`;

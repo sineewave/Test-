@@ -126,7 +126,7 @@ function getSellPrice(fish) {
 }
 
 /* ============================================
-   FISH TYPE DEFINITIONS  (60种：1–30 v2，31–60 V3)
+   FISH TYPE DEFINITIONS  (80种：1–30 v2，31–60 V3；61–80 V4-C 在 js/core/content.js 末尾)
    tankable: false = 只能卖，不能放鱼缸（普通鱼）
    shape: 对应下方外形库的 key
    ============================================ */

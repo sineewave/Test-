@@ -1,6 +1,7 @@
 // AquaWorld — species availability sweep (V3-I).
 // Loads the game in headless Chromium and samples the REAL species pickers — FishingScene#_pickSpecies for
-// every fishing zone and Trolling#pickSpecies for 远洋渔场 — under every season × time of day × weather,
+// every fishing zone and Trolling#pickSpecies for 远洋渔场 and every V4-A voyage route (V4-C: keys 'offshore@atoll' …,
+// with the boat upgraded to the route's requirements) — under every season × time of day × weather,
 // with the events layer (night / rain bonuses, ice fishing in winter) as the game computes it.
 // Dive nets / photos and breeding are listed as the other ways to get a species.
 //
@@ -59,15 +60,28 @@ function sweep({ N }) {
         sample(() => FishingScene.prototype._pickSpecies.call(sc, 0.6 + Math.random() * 0.4));
     }
     if (typeof Trolling !== 'undefined') {
-      // a sensible troller: three lures, all speeds tried, a sign (birds / debris) over the lure ~40 % of the time
-      const fake = { sc: { gs }, gs, speed: 1, lurePos: () => ({ x: 0 }), signAt: () => null };
+      // a sensible troller: three lures, all speeds tried, a sign (birds / debris) over the lure ~40 % of the time.
+      // V4-C: a real Trolling object (V4-A's pickSpecies reads route / pool / boat), once per voyage route
+      const routes = typeof VOYAGE_ROUTES !== 'undefined' ? VOYAGE_ROUTES : [{ id: 'offshore', pool: null, req: {} }];
       const rods = TROLL_LURES.map((lure, i) => ({ i, lure }));
-      (res.offshore = res.offshore || {});
-      ((res.offshore[season] = res.offshore[season] || {})[tod] = res.offshore[season][tod] || {})[wx] = sample(() => {
-        fake.speed = Math.floor(Math.random() * 3);
-        const r = Math.random(); fake.signAt = () => (r < 0.25 ? { kind: 'birds', k: 0.8 } : r < 0.4 ? { kind: 'debris', k: 0.8 } : null);
-        return Trolling.prototype.pickSpecies.call(fake, rods[Math.floor(Math.random() * 3)], {});
-      });
+      for (const RT of routes) {
+        const key = RT.id === 'offshore' ? 'offshore' : 'offshore@' + RT.id;
+        const fake = Object.create(Trolling.prototype);
+        Object.assign(fake, { sc: { gs, debugSpecies: null }, speed: 1, shadow: null, running: false, lurePos: () => ({ x: 0 }), signAt: () => null });
+        fake.route = () => RT;
+        if (typeof Boat !== 'undefined') { // the boat this route asks for (night lights let it sail after dark)
+          const B = Boat.ensure(gs), keep = { ...B.lv };
+          for (const k of BOAT_UP_KEYS) B.lv[k] = Math.max(B.lv[k] || 0, (RT.req && RT.req[k]) || 0);
+          const E = Boat.eff(gs); Object.assign(B.lv, keep);
+          fake.eff = () => E;
+        }
+        (res[key] = res[key] || {});
+        ((res[key][season] = res[key][season] || {})[tod] = res[key][season][tod] || {})[wx] = sample(() => {
+          fake.speed = Math.floor(Math.random() * 3);
+          const r = Math.random(); fake.signAt = () => (r < 0.25 ? { kind: 'birds', k: 0.8 } : r < 0.4 ? { kind: 'debris', k: 0.8 } : null);
+          return Trolling.prototype.pickSpecies.call(fake, rods[Math.floor(Math.random() * 3)], {});
+        });
+      }
     }
   }
   const wx = {}; for (const s of SEASONS) { wx[s] = {}; for (const t of TODS) wx[s][t] = wxDist(s, t); }
@@ -75,6 +89,7 @@ function sweep({ N }) {
   const add = (id, how) => { (other[id] = other[id] || []).push(how); };
   for (const [z, Z] of Object.entries(DIVE_ZONES)) { for (const id of Z.net) add(id, '潜水网·' + z); for (const id of Z.photo) add(id, '潜水拍照·' + z); }
   for (const [k, v] of Object.entries(BREED_CHART)) add(v, '繁育 ' + k);
+  for (const [id, I] of Object.entries(FISH_INFO)) if (I.story) add(+id, '剧情·第' + I.story + '章'); // V4-C: 鲸歌鱼 (chapter-10 boss)
   const species = Object.values(FISH_TYPES).map(f => ({ id: f.id, name: f.name, rarity: f.rarity, catchable: f.catchable, info: FISH_INFO[f.id] ? { z: FISH_INFO[f.id].zones, s: FISH_INFO[f.id].seasons, t: FISH_INFO[f.id].times, w: FISH_INFO[f.id].weather } : null }));
   return { res, wx, other, species, zones: FISHING_ZONES.map(z => ({ id: z.id, name: z.name, unlock: z.unlockScore })) };
 }
@@ -121,14 +136,15 @@ function sweep({ N }) {
     const days = bestS[1].d > 0 ? 1 / bestS[1].d : Infinity;
     const nSeasons = Object.values(bySeason).filter(b => b.d > 0.02).length;
     const zonesCatch = perZone.filter(pz => Object.values(pz.seasons).some(v => v > 0)).map(pz => pz.z);
+    for (const z of [...zonesCatch]) if (z.includes('@') && !zonesCatch.includes(z.split('@')[0])) zonesCatch.push(z.split('@')[0]); // V4-C: a route counts for 'offshore'
     const other = R.other[sp.id] || [];
     const lim = LIMIT[sp.rarity] || 10;
     let flag = '';
     if (!zonesCatch.length && !other.length) flag = 'NEVER';
-    else if (!zonesCatch.length) flag = sp.catchable ? 'NO-CATCH' : '';
+    else if (!zonesCatch.length) flag = sp.catchable && !other.some(o => o.startsWith('剧情')) ? 'NO-CATCH' : ''; // V4-C: story-only legends are fine
     else if (days > lim) flag = 'RARE-ISH';
     const infoZones = (sp.info && sp.info.z) || [];
-    const missingZones = infoZones.filter(z => !zonesCatch.includes(z) && !other.some(o => o.endsWith('·' + z)));
+    const missingZones = other.some(o => o.startsWith('剧情')) ? [] : infoZones.filter(z => !zonesCatch.includes(z) && !other.some(o => o.endsWith('·' + z)));
     rows.push({ id: sp.id, name: sp.name, rarity: sp.rarity, days, bestZone: bestS[1].z, bestSeason: bestS[0], nSeasons, best, zonesCatch, other, flag, missingZones });
   }
   const f = x => (x === Infinity ? '∞' : x < 10 ? x.toFixed(2) : x.toFixed(0));

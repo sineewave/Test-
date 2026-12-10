@@ -1,5 +1,5 @@
 'use strict';
-// AquaWorld — 成就 2.0（V3-H）：图鉴 60 种、鱼拓收藏、巨物猎人、节日、远航、好感……以及成就面板
+// AquaWorld — 成就 2.0（V3-H）：图鉴全收集（V4-C 起 80 种）、鱼拓收藏、巨物猎人、节日、远航、好感……以及成就面板
 /* ==========================================================================
    ACHIEVEMENTS
    The phase-1 achievements live in GameState.checkAchievements (js/core/state.js) and are stored in

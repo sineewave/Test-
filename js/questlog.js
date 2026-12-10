@@ -63,7 +63,7 @@ const QuestLog = {
     return { ...base, status: 'locked', objective: '潜水篇即将开放。' };
   },
   all() { return (typeof STORY_CHAPTERS !== 'undefined' ? STORY_CHAPTERS.map(c => c.n) : [1, 2, 3, 4, 5, 6]).map(n => this.info(n)); },
-  /** After the last chapter: the long goals (60-species codex, prints, resident stories). */
+  /** After the last chapter: the long goals (full codex — 80 species since V4-C, prints, resident stories). */
   post() {
     const gs = Game.state, st = gs?.story;
     if (!st || !st.post || typeof V3HAch === 'undefined') return null;
@@ -75,7 +75,7 @@ const QuestLog = {
       { icon: 'heart', label: '居民支线', cur: arcs[0], max: arcs[1], done: arcs[1] > 0 && arcs[0] >= arcs[1] },
     ];
     return { n: 9, kicker: '自由探索 · 终章之后', title: sp >= T ? '博物馆馆长' : '把外公的图鉴写满', status: 'post', who: 'otter', steps,
-      objective: sp >= T ? '60 种鱼全部收集！外公的图鉴，终于写满了。' : `「剩下的海，交给你了。」还差 ${T - sp} 种鱼。`, tip: '缺的鱼在图鉴里都有线索。夜里、节日、远洋、深海……去找找看！' };
+      objective: sp >= T ? `${T} 种鱼全部收集！外公的图鉴，终于写满了。` : `「剩下的海，交给你了。」还差 ${T - sp} 种鱼。`, tip: '缺的鱼在图鉴里都有线索。夜里、节日、远洋、深海……去找找看！' };
   },
   /** The chapter to show on top: the first active one, else the first waiting one. */
   current(list = this.all()) {
