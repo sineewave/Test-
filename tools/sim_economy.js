@@ -913,10 +913,8 @@ function exploitChecks() {
 /* ======================================================================
    Node side: run seeds, average, print
    ====================================================================== */
-const INCOME = ['fishing', 'troll', 'tickets', 'bred', 'lab', 'bounty', 'dive', 'festival', 'arcs', 'ach', 'chapter', 'drops', 'login', 'other'];
-const SPEND = ['gear', 'decor', 'food', 'repair', 'fuel', 'supply', 'boat', 'other']; // V4-A: 'boat' = 小鲸号 upgrades
 const INCOME = ['fishing', 'troll', 'tickets', 'expo', 'bred', 'lab', 'bounty', 'dive', 'festival', 'arcs', 'ach', 'chapter', 'drops', 'login', 'other'];
-const SPEND = ['gear', 'decor', 'food', 'repair', 'fuel', 'supply', 'expo', 'other'];
+const SPEND = ['gear', 'decor', 'food', 'repair', 'fuel', 'supply', 'boat', 'expo', 'other']; // 'boat' = 小鲸号 upgrades (V4-A), 'expo' = aquarium (V4-B)
 
 async function bench() {
   const browser = await chromium.launch();
@@ -988,8 +986,7 @@ async function main() {
     row.bought = all[0].rows[d].bought.join(' ');
     table.push(row);
   }
-  const cols = ['day', 'income', 'earned', 'fishing', 'troll', 'tickets', 'bred', 'lab', 'dive', 'bounty', 'festival', 'chapter', 'spent', 'coins', 'visit', 'stars', 'pearls', 'zones', 'rod', 'ch', 'codex', 'gen', 'legend', 'boat'];
-  const cols = ['day', 'income', 'earned', 'fishing', 'troll', 'tickets', 'expo', 'bred', 'lab', 'dive', 'bounty', 'festival', 'chapter', 'spent', 'coins', 'visit', 'rep', 'halls', 'stars', 'pearls', 'zones', 'rod', 'ch', 'codex', 'gen', 'legend'];
+  const cols = ['day', 'income', 'earned', 'fishing', 'troll', 'tickets', 'expo', 'bred', 'lab', 'dive', 'bounty', 'festival', 'chapter', 'spent', 'coins', 'visit', 'rep', 'halls', 'stars', 'pearls', 'zones', 'rod', 'ch', 'codex', 'gen', 'legend', 'boat'];
   const line = r => cols.map(c => String(r[c]).padStart(c === 'rod' ? 6 : c === 'legend' ? 6 : 7)).join('');
   console.log(cols.map(c => c.padStart(c === 'rod' ? 6 : c === 'legend' ? 6 : 7)).join(''));
   for (const r of table) console.log(line(r) + (QUIET ? '' : '   ' + r.bought));
