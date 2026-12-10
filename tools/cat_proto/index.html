@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>团子角色原型表</title>
+<style>
+  :root {
+    --paper: #f4ecdb; --card: #fffaf0; --ink: #3a2f2a; --ink2: #7a6a5e; --line: #e4d6bd;
+    --accent: #e0483c; --pro: #4f9a6a; --con: #c9772e;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; color: var(--ink);
+    font: 14px/1.55 "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "WenQuanYi Zen Hei", system-ui, sans-serif;
+    background-color: var(--paper);
+    background-image:
+      linear-gradient(rgba(160,130,90,0.07) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(160,130,90,0.07) 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+  .top { max-width: 1900px; margin: 0 auto; padding: 22px 16px 6px; }
+  .tag { display: inline-block; font-size: 11px; letter-spacing: .12em; color: #fff; background: var(--accent); border-radius: 999px; padding: 2px 10px; margin-right: 6px; }
+  .tag.ghost { background: transparent; color: var(--ink2); border: 1px dashed #c8b596; }
+  h1 { font-size: 24px; margin: 10px 0 4px; letter-spacing: .02em; }
+  h1 small { font-size: 14px; color: var(--ink2); font-weight: 500; margin-left: 6px; }
+  .lead { color: var(--ink2); margin: 0 0 8px; max-width: 760px; }
+  .keys { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--ink2); margin: 6px 0 4px; }
+  .keys b { color: var(--ink); font-weight: 600; }
+  #pause { font: inherit; font-size: 12px; border: 1px solid #d8c6a6; background: #fffaf0; color: var(--ink); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+
+  #cards { max-width: 1900px; margin: 0 auto; padding: 10px 16px 24px; display: grid; gap: 22px; grid-template-columns: 1fr; }
+  @media (min-width: 820px) { #cards { grid-template-columns: repeat(2, 1fr); } }
+  @media (min-width: 1240px) { #cards { grid-template-columns: repeat(3, 1fr); } }
+  @media (min-width: 1800px) { #cards { grid-template-columns: repeat(5, 1fr); gap: 16px; } }
+
+  .card {
+    position: relative; background: var(--card); border-radius: 16px; padding: 18px 14px 16px;
+    box-shadow: 0 1px 0 rgba(120,90,50,0.08), 0 10px 26px rgba(120,90,50,0.13);
+    border: 1px solid #efe2c8;
+  }
+  .card::before { /* washi tape */
+    content: ""; position: absolute; top: -9px; left: 50%; width: 86px; height: 20px; transform: translateX(-50%) rotate(-2deg);
+    background: var(--tape, rgba(224,72,60,0.22)); border-left: 2px dashed rgba(255,255,255,0.5); border-right: 2px dashed rgba(255,255,255,0.5);
+  }
+  .s-forest { --tape: rgba(150,190,120,0.4); --hl: #7a9a5e; }
+  .s-chibi { --tape: rgba(255,150,190,0.45); --hl: #d0619a; }
+  .s-clay { --tape: rgba(220,170,120,0.45); --hl: #b47a48; }
+  .s-story { --tape: rgba(60,50,45,0.22); --hl: #2b2420; }
+  .s-flat { --tape: rgba(47,184,178,0.45); --hl: #178f9a; }
+  .card header { display: flex; align-items: center; gap: 10px; }
+  .no { font: 700 13px/1 ui-monospace, Menlo, monospace; color: #fff; background: var(--hl); border-radius: 8px; padding: 7px 7px; }
+  .card h2 { margin: 0; font-size: 19px; }
+  .en { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink2); }
+  .desc { margin: 8px 0 8px; color: #5b4c42; font-size: 13.5px; }
+  .sw { display: flex; gap: 4px; margin-bottom: 10px; }
+  .sw span { width: 22px; height: 12px; border-radius: 4px; border: 1px solid rgba(0,0,0,0.12); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  figure { margin: 0; }
+  figure.full { grid-column: 1 / -1; }
+  canvas { display: block; width: 100%; border-radius: 12px; background: #f3ead8; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.05); }
+  figcaption { font-size: 11.5px; color: var(--ink2); margin: 3px 2px 0; }
+  figure.nocap figcaption { display: none; }
+  h3 { font-size: 13px; margin: 14px 2px 6px; color: var(--ink); display: flex; align-items: center; gap: 6px; }
+  h3::before { content: ""; width: 4px; height: 13px; border-radius: 2px; background: var(--hl); }
+  .names { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; font-size: 11px; color: var(--ink2); margin-top: 4px; }
+  .names b { display: block; color: var(--ink); font-size: 13px; }
+  .eval { margin-top: 14px; border-top: 1px dashed var(--line); padding-top: 12px; }
+  .rates { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; font-size: 12px; margin-bottom: 8px; }
+  .rates div { display: flex; justify-content: space-between; gap: 6px; }
+  .st i { font-style: normal; color: #e7dcc8; font-size: 10px; margin-left: 1px; }
+  .st i.on { color: var(--hl); }
+  h4 { font-size: 12px; margin: 8px 0 2px; }
+  h4.pro { color: var(--pro); } h4.con { color: var(--con); }
+  ul { margin: 0; padding-left: 18px; font-size: 12.5px; color: #5b4c42; }
+  li { margin: 1px 0; }
+  .rec { max-width: 1100px; margin: 4px auto 40px; padding: 0 16px; }
+  .rec .box { background: #fffaf0; border: 1.5px dashed #d2b98f; border-radius: 16px; padding: 14px 16px; }
+  .rec h2 { font-size: 17px; margin: 0 0 6px; }
+  .rec p { margin: 6px 0; color: #5b4c42; }
+  body.only .top, body.only .rec { display: none; }
+  body.only #cards { grid-template-columns: 1fr; padding-top: 18px; }
+</style>
+</head>
+<body>
+<div class="top">
+  <span class="tag">原型</span><span class="tag ghost">DEV NOTES · 角色 · v0.1</span>
+  <h1>团子 · 角色风格原型表 <small>5 个方向，全部程序化 canvas 绘制</small></h1>
+  <p class="lead">同一只白猫团子（红项圈 + 小铃铛），用五种画风各画一遍：待机、走路、抛竿、潜水游泳、两套换装、毛色变体，以及 1:1 游戏内尺寸。挑一个方向（或混搭），再动手改 <code>js/render/cat.js</code>。</p>
+  <div class="keys"><span><b>●●●●●</b> 越多越好</span><span><b>接入省力度</b>：改造现有 cat.js 的工作量，越多越省事</span><button id="pause">❚❚ 暂停动画</button></div>
+</div>
+<main id="cards"></main>
+<section class="rec" id="rec">
+  <div class="box">
+    <h2>美术建议</h2>
+    <p><b>主推 01 森林小镇风，吸收 05 的“小尺寸硬度”和 02 的表情。</b>游戏里团子大多只有 60–80px 高，而且要和水彩风的鱼、场景站在一起：森林小镇风的圆润剪影、低饱和色、细暖棕描边和现有美术方向（柔和体积、暖色、手绘绘本地图）一脉相承，换装帽子背心最自然，技术上也是“椭圆 + 渐变 + 描边”，可以在 cat.js 里原地升级而不是推倒重来。</p>
+    <p>落地时建议：描边在小尺寸下加粗到约 1.6px（借鉴扁平探险家的可读性）；特写/结算/对话头像时换用 Q 版大眼表情（02 的星星高光）做情绪高光时刻；潜水沿用黄铜头盔——圆窗把脸框住，在小尺寸下比面镜更好认。</p>
+    <p>如果想让游戏更有“个性名片”，04 绘本风是最有辨识度的备选，但要连同鱼和场景一起转绘本风，工作量最大。</p>
+  </div>
+</section>
+<script>if (new URLSearchParams(location.search).get('only')) document.body.classList.add('only');</script>
+<script src="cats.js"></script>
+</body>
+</html>
