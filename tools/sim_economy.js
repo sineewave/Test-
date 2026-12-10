@@ -86,6 +86,8 @@ function simulate({ days, seed, bench, ch6By }) {
   const as = (cat, fn) => { const p = L.cat; L.cat = cat; try { return fn(); } finally { L.cat = p; } };
   const origPay = Aquarium.payTickets.bind(Aquarium);
   Aquarium.payTickets = g => as('tickets', () => origPay(g));
+  // V4-B: the public aquarium's takings (tickets + gift shop + café) and its build-out
+  if (typeof Expo !== 'undefined') { const op = Expo.payout.bind(Expo); Expo.payout = g => as('expo', () => op(g)); }
 
   /* ---------- helpers ---------- */
   const inv = () => gs.inventory || (gs.inventory = {});
@@ -279,6 +281,41 @@ function simulate({ days, seed, bench, ch6By }) {
       opts.sort((a, b) => (DECOR_DEFS[b.id].beauty / b.price) - (DECOR_DEFS[a.id].beauty / a.price));
       const it = opts[0];
       if (buy(it.id, 'decor')) { placeDecor(it.id); budget -= it.price; } else break;
+    }
+  }
+
+  /* ---------- V4-B public aquarium ---------- */
+  // A reasonable owner: opens as soon as it can (keeping a reserve), re-arranges with 一键布展 every evening,
+  // and buys the cheapest affordable expansion while a healthy buffer stays in the bank (≤ 2 a day).
+  function expoPlay(reserve) {
+    if (typeof Expo === 'undefined') return;
+    const e = Expo.ensure(gs);
+    if (!e.open) {
+      if (Expo.canOpen(gs) && gs.coins >= EXPO.OPEN_COST + reserve + 500) { as('expo', () => Expo.openAquarium(gs)); day.bought.push('水族馆开张'); }
+      return;
+    }
+    Expo.autoArrange(gs, { keepThemes: true });
+    for (let k = 0; k < 2; k++) {
+      const opts = [];
+      const hc = Expo.nextHallCost(gs); if (hc != null) opts.push({ cost: hc, go: () => Expo.buyHall(gs), name: '新展厅' });
+      e.halls.forEach((h, i) => { const c = Expo.setCost(h); if (c != null && h.fish.length >= 3) opts.push({ cost: c, go: () => Expo.buySet(i, gs), name: '布景' }); });
+      for (const kind of ['shop', 'cafe']) { const c = Expo.upCost(kind, gs); if (c != null) opts.push({ cost: c, go: () => Expo.buyUp(kind, gs), name: kind === 'shop' ? '纪念品店' : '咖啡馆' }); }
+      opts.sort((a, b) => a.cost - b.cost);
+      const o = opts[0]; if (!o || gs.coins - o.cost < reserve + 1500) break;
+      as('expo', () => o.go()); day.bought.push(o.name);
+    }
+    Expo.autoArrange(gs, { keepThemes: true });
+  }
+  function fishShow() {
+    if (typeof FishShow === 'undefined') return;
+    const c = FishShow.current();
+    if (c.regOpen && (!c.entry || c.entry.entries.length < FISHSHOW.maxEntries)) {
+      const el = FishShow.eligible(gs).map(f => ({ f, s: FishShow.judge(f) })).sort((a, b) => b.s.total - a.s.total).slice(0, FISHSHOW.maxEntries);
+      for (const x of el) as('expo', () => FishShow.enter(x.f.id, gs));
+    }
+    if (c.today && c.entry && c.entry.entries.length && !c.entry.judged) {
+      const res = FishShow.compute(c.year, gs);
+      if (res.mine.length) { as('expo', () => FishShow.settle(res, gs)); day.show = res.rank; }
     }
   }
 
@@ -801,6 +838,7 @@ function simulate({ days, seed, bench, ch6By }) {
     const c7s = gs.story?.ch7; if (c7s && c7s.stage === 'quest' && !c7s.prog.supply) reserve = Math.max(reserve, CH7_CFG.supplyCoins + 240); // saving up for 小鲸号's supplies
     shop(reserve);
     boatShop(); // V4-A
+    expoPlay(reserve); fishShow();
     advance(Math.max(0, 1200 - minute()));
     tankChores(); watchTank(TANK_VIEW_S * 0.6); manageBreeding(); emptyBasket();
     contestNight();
@@ -821,6 +859,8 @@ function simulate({ days, seed, bench, ch6By }) {
       ach: Object.keys(gs.achievements || {}).length, fest: (evToday().festival || {}).id || '',
       ch7quest: gs.story?.ch7?.stage === 'quest' && !gs.story.ch7.prog.supply, ch7supply: !!gs.story?.ch7?.prog?.supply,
       boatLv: BOATSIM ? Boat.total(gs) : 0, boatRoutes: BOATSIM ? Boat.ensure(gs).unlocked.length : 0, // V4-A
+      expoOpen: !!gs.expo?.open, expoRep: Math.round(gs.expo?.rep || 0), expoVisit: typeof Expo !== 'undefined' && gs.expo?.open ? Expo.today(gs).visitors : 0,
+      expoHalls: gs.expo?.open ? gs.expo.halls.length : 0,
     });
     Game._sleeping = false; Game._p5Busy = false;
     Game._p5EndDay('sleep');
@@ -875,6 +915,8 @@ function exploitChecks() {
    ====================================================================== */
 const INCOME = ['fishing', 'troll', 'tickets', 'bred', 'lab', 'bounty', 'dive', 'festival', 'arcs', 'ach', 'chapter', 'drops', 'login', 'other'];
 const SPEND = ['gear', 'decor', 'food', 'repair', 'fuel', 'supply', 'boat', 'other']; // V4-A: 'boat' = 小鲸号 upgrades
+const INCOME = ['fishing', 'troll', 'tickets', 'expo', 'bred', 'lab', 'bounty', 'dive', 'festival', 'arcs', 'ach', 'chapter', 'drops', 'login', 'other'];
+const SPEND = ['gear', 'decor', 'food', 'repair', 'fuel', 'supply', 'expo', 'other'];
 
 async function bench() {
   const browser = await chromium.launch();
@@ -932,7 +974,9 @@ async function main() {
     row.spent = rnd(SPEND.reduce((s, k) => s + avg(d, r => r['out_' + k]), 0));
     row.coins = rnd(avg(d, r => r.coinsEnd));
     row.stars = avg(d, r => r.stars).toFixed(1);
-    row.visit = rnd(avg(d, r => r.visitors));
+    row.visit = rnd(avg(d, r => r.expoOpen ? r.expoVisit : r.visitors));
+    row.rep = rnd(avg(d, r => r.expoRep));
+    row.halls = avg(d, r => r.expoHalls).toFixed(1);
     row.pearls = rnd(avg(d, r => r.pearls));
     row.zones = avg(d, r => r.zones).toFixed(1);
     row.rod = mode(d, r => r.rod);
@@ -945,6 +989,7 @@ async function main() {
     table.push(row);
   }
   const cols = ['day', 'income', 'earned', 'fishing', 'troll', 'tickets', 'bred', 'lab', 'dive', 'bounty', 'festival', 'chapter', 'spent', 'coins', 'visit', 'stars', 'pearls', 'zones', 'rod', 'ch', 'codex', 'gen', 'legend', 'boat'];
+  const cols = ['day', 'income', 'earned', 'fishing', 'troll', 'tickets', 'expo', 'bred', 'lab', 'dive', 'bounty', 'festival', 'chapter', 'spent', 'coins', 'visit', 'rep', 'halls', 'stars', 'pearls', 'zones', 'rod', 'ch', 'codex', 'gen', 'legend'];
   const line = r => cols.map(c => String(r[c]).padStart(c === 'rod' ? 6 : c === 'legend' ? 6 : 7)).join('');
   console.log(cols.map(c => c.padStart(c === 'rod' ? 6 : c === 'legend' ? 6 : 7)).join(''));
   for (const r of table) console.log(line(r) + (QUIET ? '' : '   ' + r.bought));
