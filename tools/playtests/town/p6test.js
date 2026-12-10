@@ -61,7 +61,7 @@ async function run(vn, opt) {
   // shop with tabs
   await p.evaluate(() => { Game.state.coins = 5000; Game.state.inventory.carbon_rod = 1; Game.state.inventory.rare_rod = 1; UIManager._shopTab = 'gear'; Game.switchScene('shop'); });
   await p.waitForTimeout(700); await shot('07_shop_gear');
-  const tierOk = await p.evaluate(() => { const a = document.querySelectorAll('.shelf-active'); return a.length === 1 && a[0].textContent.includes('精英鱼竿') && document.querySelectorAll('#shop-tabs .shop-tab').length === 5; });
+  const tierOk = await p.evaluate(() => { const a = document.querySelectorAll('.shelf-active'); return a.length === 1 && a[0].textContent.includes('精英鱼竿') && document.querySelectorAll('#shop-tabs .shop-tab').length >= 5; }); // V4-D adds the 「服饰」 tab
   ok(`${vn} shop tabs + active tier`, tierOk);
   await p.evaluate(() => UIManager.setShopTab('feed')); await p.waitForTimeout(200);
   const c0 = await p.evaluate(() => Game.state.coins);
