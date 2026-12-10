@@ -28,5 +28,6 @@ run trolling node tools/playtests/trolling/playtest.js
 run events        node tools/playtests/events/playtest.js
 run boss          node tools/playtests/boss/playtest.js
 run chapters78    node tools/playtests/chapters78/playtest.js
+run pwa           node tools/playtests/pwa/playtest.js
 echo; [ $fail = 0 ] && echo "ALL TESTS PASSED" || echo "SOME TESTS FAILED"
 exit $fail

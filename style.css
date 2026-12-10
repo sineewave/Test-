@@ -3509,3 +3509,87 @@ body.fish-reveal #game-shell #notification-area { top: auto; bottom: calc(var(--
   .v3a-row.ready, .v3a-pip.ready, .fn-fish { animation: none; }
 }
 /* ===== END V3-H CONTENT ===== */
+/* ===== V4-P PHONE APP (js/pwa.js): install entry + guide sheet, update button, save backup, standalone polish ===== */
+/* Phone polish everywhere: no pull-to-refresh / overscroll bounce, no double-tap zoom, no selection or long-press callouts on game UI.
+   touch-action stays on controls only: on the root it would make the canvases' touchstart preventDefault uncancelable. */
+html, body { overscroll-behavior: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+button, a, [onclick], [role="button"], .btn, input, select, label { touch-action: manipulation; }
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, [contenteditable], .pwa-code { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+img, svg, canvas { -webkit-user-drag: none; -webkit-touch-callout: none; }
+/* Notch / rounded corners in landscape (viewport-fit=cover): top/bottom are already --safe-t / --safe-b. */
+#console-top, #menu-bar { padding-left: max(var(--sp-4), env(safe-area-inset-left, 0px)); padding-right: max(var(--sp-4), env(safe-area-inset-right, 0px)); }
+#title-content { padding-top: calc(var(--sp-5) + var(--safe-t)); padding-bottom: calc(var(--sp-5) + var(--safe-b)); }
+
+/* Title screen: 导入存档 / 安装到主屏幕 links under the slots */
+#pwa-title-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); margin-top: var(--sp-1); }
+.pwa-title-link { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border-radius: var(--r-pill);
+  border: 1px solid var(--glass-border); background: rgba(10, 28, 44, 0.55); color: var(--text-300); font-size: var(--fs-12); letter-spacing: 0.08em;
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); transition: color var(--dur-micro), border-color var(--dur-micro); }
+.pwa-title-link:hover, .pwa-title-link:active { color: var(--text-100); border-color: rgba(168, 224, 227, 0.35); }
+
+/* Save panel: 备份存档 */
+.pwa-backup { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--r-card); background: var(--surface-1); border: 1px solid var(--hairline); }
+.pwa-backup-hint { margin: 0; font-size: var(--fs-12); line-height: 1.5; color: var(--text-300); }
+.pwa-backup-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
+.pwa-backup-btns .btn { justify-content: center; }
+.pwa-pill { flex-shrink: 0; font-size: var(--fs-12); padding: 3px 10px; border-radius: var(--r-pill); background: var(--coral-soft); color: var(--coral-400); }
+.pwa-pill.on { background: var(--kelp-soft); color: var(--kelp-300); }
+
+/* Bottom sheet (above everything, title screen included) */
+.pwa-sheet-wrap { position: fixed; inset: 0; z-index: 200; display: flex; align-items: flex-end; justify-content: center;
+  background: rgba(7, 22, 36, 0); transition: background 180ms var(--ease); }
+.pwa-sheet-wrap.show { background: rgba(7, 22, 36, 0.62); }
+.pwa-sheet { width: 100%; max-width: 460px; max-height: calc(100% - var(--safe-t) - 24px); overflow-y: auto; overscroll-behavior: contain;
+  padding: var(--sp-5) var(--sp-5) calc(var(--sp-5) + var(--safe-b)); border-radius: var(--r-panel) var(--r-panel) 0 0;
+  background: var(--glass-strong); border: 1px solid var(--glass-border); border-bottom: none; box-shadow: 0 -12px 40px rgba(0, 8, 16, 0.5);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  transform: translateY(100%); transition: transform 220ms var(--ease); }
+.pwa-sheet-wrap.show .pwa-sheet { transform: none; }
+@media (min-width: 700px) { .pwa-sheet-wrap { align-items: center; } .pwa-sheet { border-radius: var(--r-panel); border-bottom: 1px solid var(--glass-border); padding-bottom: var(--sp-5); } }
+.pwa-sheet-title { display: flex; align-items: center; gap: 8px; margin: 0 0 var(--sp-3); font-size: 18px; font-weight: 600; color: var(--text-100); }
+.pwa-note { margin: var(--sp-3) 0 0; font-size: var(--fs-12); line-height: 1.6; color: var(--text-300); }
+.pwa-sheet-actions { display: flex; gap: var(--sp-2); justify-content: flex-end; margin-top: var(--sp-4); }
+.pwa-sheet-actions.col { flex-direction: column; align-items: stretch; }
+.pwa-sheet-actions .btn { min-height: 44px; justify-content: center; }
+.pwa-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.pwa-steps li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--r-card); background: var(--surface-1); border: 1px solid var(--hairline); font-size: var(--fs-14); line-height: 1.45; }
+.pwa-step-n { flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--coral-400); color: var(--ink-900); }
+.pwa-step-g { flex-shrink: 0; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: rgba(95, 179, 196, 0.16); color: #4aa3ff; font-weight: 700; }
+.pwa-step-t b { color: var(--sun-200); font-weight: 600; }
+.pwa-mini-icon { width: 28px; height: 28px; border-radius: 7px; display: block; }
+.pwa-code { width: 100%; min-height: 120px; box-sizing: border-box; padding: 10px; border-radius: var(--r-sm); resize: vertical;
+  background: rgba(7, 22, 36, 0.7); border: 1px solid var(--glass-border); color: var(--text-100); font: 12px/1.4 ui-monospace, Menlo, monospace; word-break: break-all; }
+.pwa-import-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pwa-import-list li { padding: 10px 12px; border-radius: var(--r-sm); background: var(--surface-1); font-size: var(--fs-14); }
+.pwa-import-list small { display: block; margin-top: 2px; color: var(--text-300); font-size: var(--fs-12); }
+.pwa-warn { color: var(--coral-400); }
+/* iOS guide illustration: a mini phone, the share menu with 「添加到主屏幕」 lit, Safari's bottom bar with the share button lit */
+.pwa-phone { position: relative; margin: 0 auto var(--sp-4); width: 210px; border-radius: 26px; padding: 10px 10px 0; background: #0d1b26; border: 2px solid rgba(168, 224, 227, 0.25); overflow: hidden; }
+.pwa-phone-screen { position: relative; height: 150px; border-radius: 16px 16px 0 0; background: linear-gradient(#5fb3c4, #1d4e6e); overflow: hidden; }
+.pwa-phone-app { position: absolute; left: 12px; top: 12px; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 9px; color: #fff; }
+.pwa-phone-app .pwa-mini-icon { width: 34px; height: 34px; border-radius: 9px; }
+.pwa-share-menu { position: absolute; left: 12px; right: 12px; bottom: 8px; border-radius: 12px; background: rgba(242, 246, 248, 0.96); color: #1b2a33; font-size: 11px; overflow: hidden; }
+.pwa-share-row { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; border-top: 1px solid rgba(0, 0, 0, 0.07); }
+.pwa-share-row:first-child { border-top: none; }
+.pwa-share-row .pwa-glyph { width: 15px; height: 15px; }
+.pwa-share-row.hi { background: #ffe3a3; font-weight: 700; animation: pwaPulse 1.6s ease-in-out infinite; }
+.pwa-phone-bar { display: flex; justify-content: space-around; align-items: center; height: 38px; background: #f2f6f8; color: #4aa3ff; font-size: 15px; }
+.pwa-phone-bar .hi { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: rgba(74, 163, 255, 0.18); box-shadow: 0 0 0 2px #ffb86b; }
+.pwa-phone-bar .pwa-glyph { width: 18px; height: 18px; }
+.pwa-arrow { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); color: #ffb86b; font-size: 18px; font-weight: 700; animation: pwaBob 1.2s ease-in-out infinite; }
+@keyframes pwaPulse { 50% { background: #ffcf7a; } }
+@keyframes pwaBob { 50% { transform: translate(-50%, 4px); } }
+
+/* 有新版本，点击刷新 + small toast (both sit above the top bar / notch) */
+#pwa-update { position: fixed; z-index: 190; left: 50%; top: calc(var(--top-bar-h) + var(--safe-t) + 8px); transform: translateX(-50%);
+  display: inline-flex; align-items: center; border-radius: var(--r-pill); background: var(--coral-400); color: var(--ink-900); box-shadow: var(--shadow); white-space: nowrap; }
+#pwa-update button { border: none; background: none; color: inherit; font-weight: 700; min-height: 40px; }
+.pwa-update-go { display: inline-flex; align-items: center; gap: 8px; padding: 0 6px 0 18px; font-size: var(--fs-14); }
+.pwa-update-x { width: 40px; font-size: 20px; line-height: 1; opacity: 0.7; }
+#pwa-toast { position: fixed; z-index: 210; left: 50%; bottom: calc(var(--safe-b) + 90px); transform: translate(-50%, 12px); max-width: calc(100% - 32px);
+  padding: 10px 16px; border-radius: var(--r-card); background: var(--glass-strong); border: 1px solid var(--glass-border); color: var(--text-100);
+  font-size: var(--fs-14); line-height: 1.4; text-align: center; box-shadow: var(--shadow); opacity: 0; pointer-events: none; transition: opacity 180ms, transform 180ms var(--ease); }
+#pwa-toast.show { opacity: 1; transform: translate(-50%, 0); }
+@media (prefers-reduced-motion: reduce) { .pwa-share-row.hi, .pwa-arrow { animation: none; } .pwa-sheet { transition: none; } }
+/* ===== END V4-P ===== */
