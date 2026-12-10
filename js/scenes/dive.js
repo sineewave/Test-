@@ -1163,7 +1163,7 @@ class DiveScene {
       pitch: surf ? 0 : c.pitch - (1 - Math.abs(c.faceX)) * 0.3, paddle: surf ? 0.3 : c.paddle, phase: c.swimPh,
       dash: surf ? 0 : c.dash, bank: c.bank, tailLag: c.tailLag, flow: surf ? 0.1 : c.flow, look: c.lookX, lookY: c.lookY,
       hurt: c.hurt, surface: surf, mood, expr, act, actK, ...extra, fluff: Math.min(1, c.startT * 1.4),
-      gear: this._gearLook?.(), lite: Quality.level === '低',
+      gear: this._gearLook?.(), lite: Quality.level === '低', outfit: typeof Wardrobe !== 'undefined' ? Wardrobe.look('dive', this) : null, // V4-D: the hat
       tint: c.hideK > 0.05 ? `rgba(18,62,52,${(0.42 * c.hideK).toFixed(3)})` : null };
   }
   _drawCat(ctx) {
@@ -1502,7 +1502,7 @@ class DiveScene {
       const k = poseKind ? 0.72 : 1;
       const save = { x: c.f.x, y: c.f.y }; x.save(); x.translate(poseKind ? 110 : 84, poseKind ? 46 : 58); x.scale(sc * k, sc * k); c.f.x = 0; c.f.y = 0; drawFish(x, c.f, 0); x.restore(); c.f.x = save.x; c.f.y = save.y;
       // selfie: 小雪 posing in the corner
-      if (poseKind) Cat.draw(x, 36, 88, { pose: 'swim', t: this.t, scale: 0.58, facing: 1, act: 'pose', actK: 0.5, poseKind, paddle: 0.1, gear: this._gearLook?.(), lite: true });
+      if (poseKind) Cat.draw(x, 36, 88, { pose: 'swim', t: this.t, scale: 0.58, facing: 1, act: 'pose', actK: 0.5, poseKind, paddle: 0.1, gear: this._gearLook?.(), lite: true, outfit: typeof Wardrobe !== 'undefined' ? Wardrobe.look('dive', this) : null }); // V4-D
     } catch (e) { /* the polaroid is decoration */ }
     el.querySelector('b').textContent = def.name;
     el.querySelector('small').textContent = (isNew ? '新图鉴！' : `第 ${diveData(this.gs).photos[def.id]} 张`) + (poseKind ? ' · 合影' : '');

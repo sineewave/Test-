@@ -848,7 +848,7 @@ class FishingScene {
     else if (st === 'idle' && tired) o = { pose: 'yawn', mood: 'sleepy' };
     else o = { pose: 'fish', mood: 'neutral', grip, tension: st === 'charge' ? 0.15 : 0 };
     if (st === 'reveal') return; // the reveal card covers the scene
-    Cat.draw(ctx, cs.x, y, { ...o, t, scale: sc, facing: 1, light: Math.max(0.45, this.env.light ?? 1) });
+    Cat.draw(ctx, cs.x, y, { ...o, t, scale: sc, facing: 1, light: Math.max(0.45, this.env.light ?? 1), outfit: typeof Wardrobe !== 'undefined' ? Wardrobe.look('fishing', this) : null }); // V4-D: outfit
   }
 
   _drawDock(ctx, G) {

@@ -780,7 +780,7 @@ class Trolling {
     else if (this.signs.some(s => s.x > 0 && s.x < G.W)) o = { pose: 'sit', mood: 'happy' };
     else if (!this.running && (this.gs.stamina ?? 100) < (this.gs.maxStamina || 100) * 0.3) o = { pose: 'yawn', mood: 'sleepy' };
     else o = { pose: 'sit', mood: 'neutral' };
-    Cat.draw(ctx, cs.x, y, { ...o, t, scale: scl, facing: 1, light: Math.max(0.45, this.env.light ?? 1) });
+    Cat.draw(ctx, cs.x, y, { ...o, t, scale: scl, facing: 1, light: Math.max(0.45, this.env.light ?? 1), outfit: typeof Wardrobe !== 'undefined' ? Wardrobe.look('troll', sc) : null }); // V4-D: outfit
   }
 
   /* ---------- hint pill text ---------- */

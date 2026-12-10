@@ -709,7 +709,7 @@ class HomeScene {
     if (c.state === 'sleep' || c.state === 'yawnwake') y = -60;      // on the bed
     if (c.state === 'treadmill') y = -24;
     const light = Math.max(0.42, Math.min(1, (L.amb[0] + L.amb[1] + L.amb[2]) / 765 + L.lamp * 0.25));
-    Cat.draw(ctx, c.x, y, { pose: p.pose, mood: p.mood, t: this.t + (c.state === 'hop' ? 0 : 0), scale: 1.12, facing: c.state === 'sleep' ? 1 : c.facing, light, phase: c.state === 'treadmill' ? this.t * 15 : undefined });
+    Cat.draw(ctx, c.x, y, { pose: p.pose, mood: p.mood, t: this.t + (c.state === 'hop' ? 0 : 0), scale: 1.12, facing: c.state === 'sleep' ? 1 : c.facing, light, phase: c.state === 'treadmill' ? this.t * 15 : undefined, outfit: typeof Wardrobe !== 'undefined' ? Wardrobe.look('home', this) : null }); // V4-D: outfit
     if (c.state === 'hop' && c.poseT < 0.05) AudioManager.sfxCoin?.();
   }
 

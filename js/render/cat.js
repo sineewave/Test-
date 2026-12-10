@@ -24,6 +24,7 @@ const Cat = (() => {
     tongue: '#ff7f98', mouthIn: '#c2546f', shadow: 'rgba(10,20,40,0.22)',
   };
   const TAU = Math.PI * 2;
+  const HOOKS = {}; let CUR = null; // V4-D: outfit layers (js/wardrobe.js fills HOOKS; CUR = the opts of the cat being drawn)
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, u) => a + (b - a) * u;
   const ease = u => u * u * (3 - 2 * u);
@@ -198,6 +199,7 @@ const Cat = (() => {
       ctx.fillStyle = 'rgba(150,215,255,0.9)';
       ctx.beginPath(); ctx.ellipse(-5.5 + lx, 6 + (t * 6 % 5), 1, 1.5, 0, 0, TAU); ctx.fill();
     }
+    if (CUR && CUR.outfit && HOOKS.head && CUR.pose !== 'swim') HOOKS.head(ctx, CUR.outfit, o, CUR); // V4-D: hat / accessory in head space
     ctx.restore();
   }
 
@@ -255,6 +257,7 @@ const Cat = (() => {
     ctx.bezierCurveTo(-16.5, -25, -10, -33 - br, 2, -33 - br);
     ctx.closePath();
     ctx.fillStyle = fur(ctx, 2, -18, 20); ctx.fill(); ctx.strokeStyle = C.line; ctx.lineWidth = 1.3; ctx.stroke();
+    if (CUR && CUR.outfit && CUR.outfit.body && HOOKS.body) { HOOKS.body(ctx, 'sit', CUR.outfit, br, t); ctx.restore(); return br; } // V4-D: clothes (clipped to the body path)
     // chest fluff
     const cg = ctx.createRadialGradient(7, -20, 0, 7, -20, 10); cg.addColorStop(0, 'rgba(255,255,255,0.95)'); cg.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(7, -20, 10, 0, TAU); ctx.fill();
@@ -341,6 +344,7 @@ const Cat = (() => {
     ctx.bezierCurveTo(-10, -7.5, -17.5, -9, -18, -17);
     ctx.closePath();
     ctx.fillStyle = fur(ctx, 0, -19, 21); ctx.fill(); ctx.strokeStyle = C.line; ctx.lineWidth = 1.3; ctx.stroke();
+    if (CUR && CUR.outfit && CUR.outfit.body && HOOKS.body) HOOKS.body(ctx, 'walk', CUR.outfit, 0, t); // V4-D
     // belly shade
     ctx.fillStyle = 'rgba(203,197,219,0.35)'; ctx.beginPath(); ctx.ellipse(0, -10.5, 15, 3.2, 0, 0, TAU); ctx.fill();
     // near legs
@@ -361,6 +365,7 @@ const Cat = (() => {
     ctx.quadraticCurveTo(0, 2, -26, -1);
     ctx.closePath();
     ctx.fillStyle = fur(ctx, -4, -14, 26); ctx.fill(); ctx.strokeStyle = C.line; ctx.lineWidth = 1.3; ctx.stroke();
+    if (CUR && CUR.outfit && CUR.outfit.body && HOOKS.body) HOOKS.body(ctx, 'sleep', CUR.outfit, br, t); // V4-D
     // back curve fur line
     ctx.strokeStyle = 'rgba(143,136,168,0.4)'; ctx.lineWidth = 0.9;
     ctx.beginPath(); ctx.moveTo(-16, -18); ctx.quadraticCurveTo(-10, -22, -4, -21); ctx.stroke();
@@ -755,6 +760,7 @@ const Cat = (() => {
       ctx.quadraticCurveTo(0.6 + lx * 0.3, -19.5, 3 + lx * 0.3, -15.8); ctx.closePath(); ctx.fill(); ctx.stroke();
     }
     swimGear(ctx, G, ho.look, t, o);
+    if (CUR && CUR.outfit && HOOKS.head && !helmet) HOOKS.head(ctx, CUR.outfit, ho, CUR); // V4-D: the hat stays on underwater
     ctx.restore();
     if (sq < 0.999) ctx.restore();
 
@@ -808,6 +814,7 @@ const Cat = (() => {
 
   function draw(ctx, x, y, opts = {}) {
     const o = { pose: 'sit', t: 0, scale: 1, facing: 1, mood: 'neutral', light: 1, ...opts };
+    CUR = o; // V4-D
     const s = o.scale, fc = o.facing < 0 ? -1 : 1, swim = o.pose === 'swim';
     if (swim) y += SWIM_LIFT * s; // swim: callers pass the body centre
     // swim o.turn: turning around squashes the drawing through a narrow, slightly taller "front view"
@@ -817,7 +824,7 @@ const Cat = (() => {
     const fn = POSES[o.pose] || poseSit;
     const light = clamp(o.light, 0, 1);
     if (light >= 0.985 && !o.tint) {
-      ctx.save(); ctx.translate(x, y); ctx.scale(s * fc * sq, s * sy); fn(ctx, o); ctx.restore();
+      ctx.save(); ctx.translate(x, y); ctx.scale(s * fc * sq, s * sy); try { fn(ctx, o); } finally { CUR = null; } ctx.restore(); // V4-D: CUR reset
       return;
     }
     // night / dim scenes (or o.tint): draw into a buffer and tint it toward the ambient light
@@ -830,7 +837,7 @@ const Cat = (() => {
     b.setTransform(1, 0, 0, 1, 0, 0); b.clearRect(0, 0, pw, ph);
     const ox = fc > 0 ? X.ox : X.w - X.ox;
     b.setTransform(k * fc * sq, 0, 0, k * sy, ox * k, X.oy * k);
-    fn(b, o);
+    try { fn(b, o); } finally { CUR = null; } // V4-D
     b.setTransform(1, 0, 0, 1, 0, 0);
     b.globalCompositeOperation = 'source-atop';
     b.fillStyle = o.tint || `rgba(24,34,78,${((1 - light) * 0.5).toFixed(3)})`;
@@ -851,5 +858,5 @@ const Cat = (() => {
   /** Paw position (canvas coords) a 'fish' pose would use by default — for callers placing a rod. */
   function defaultGrip(x, y, scale = 1, facing = 1) { return { x: x + 18 * scale * facing, y: y - 20 * scale }; }
 
-  return { draw, portrait, defaultGrip, swimBreath, SWIM_GEAR_DEFAULT, POSES: Object.keys(POSES), COLORS: C };
+  return { draw, portrait, defaultGrip, swimBreath, SWIM_GEAR_DEFAULT, POSES: Object.keys(POSES), COLORS: C, HOOKS, _ear: ear }; // V4-D: HOOKS + ear (hats with ear holes)
 })();
