@@ -697,3 +697,65 @@ Object.assign(NPCS.otter.lines, {
   ch5: ['评分公式我已经推导出来了：布景、珍稀度、心情加图鉴！——呃，我是评委，我什么都没说。'],
   ch6: ['金属基因 M 是显性的，一份就能看到光泽！', '第3代以上的血统更稳定——至少你外公是这么写的！', '七彩神仙配斗鱼！配对表上写得清清楚楚！我激动得睡不着了！'],
 });
+
+/* ============================================
+   V4-A 远航航线 (voyage routes) — data only; the logic lives in js/voyage.js, js/trolling.js, js/boat.js.
+   Each route is a trolling trip of 小鲸号 out of 远洋渔场 (the scene's zone stays 'offshore').
+   pool: { [typeId]: { w: base weight, sp: liked speeds (0 慢 · 1 中 · 2 快), lure: { feather, jig, plug } affinity,
+           sign?: 'birds' | 'debris' (what gathers it), night?: extra weight at night with 夜航灯组,
+           relax?: ['weather' | 'season' | 'time'] (FISH_INFO conditions this route ignores) } }
+   pool: null = the classic 远洋 table (TROLL_FISH in js/trolling.js). Later workers add species by
+   adding entries here (VOYAGE_ROUTES.find(r => r.id === 'atoll').pool[61] = {...}).
+   req: what opens it — boat upgrade levels (js/boat.js) + progress: runs (远洋拖钓 trips), codex (species).
+   ============================================ */
+const VOYAGE_ROUTES = [ // V4-A
+  { id: 'offshore', name: '远洋渔场', sub: '家门口的深蓝 · 鬼头刀和金枪鱼', theme: 'offshore', icon: 'wave',
+    fuel: 30, stamina: 6, minutes: 15, fuelSec: 70, pay: 1, nm: 18,
+    flavor: '晴天鸟山多，涌浪温和', req: {}, pool: null },
+  { id: 'atoll', name: '珊瑚环礁', sub: '碧绿泻湖外的礁盘 · 礁鱼和鬼头刀', theme: 'atoll', icon: 'coral',
+    fuel: 240, stamina: 8, minutes: 30, fuelSec: 80, pay: 1.25, nm: 60,
+    flavor: '热带的太阳，偶尔一阵过云雨', req: { tank: 1, runs: 3 },
+    pool: {
+      45: { w: 9, sp: [0, 1], lure: { feather: 1.2, jig: 1, plug: 0.4 }, sign: 'birds' },   // 炮弹鱼
+      4:  { w: 8, sp: [0, 1], lure: { feather: 1.3, jig: 0.8, plug: 0.3 }, sign: 'birds' }, // 蓝唐鱼
+      41: { w: 8, sp: [0, 1], lure: { feather: 1.2, jig: 0.9, plug: 0.3 } },                // 鹦嘴鱼
+      44: { w: 6, sp: [0, 1], lure: { feather: 1.3, jig: 0.6, plug: 0.3 } },                // 黄金吊
+      46: { w: 7, sp: [0], lure: { jig: 1.4, feather: 0.6, plug: 0.5 }, sign: 'debris' },   // 石斑鱼
+      43: { w: 2.6, sp: [0, 1], lure: { jig: 1.1, feather: 1, plug: 0.5 } },                // 皇帝神仙
+      42: { w: 2, sp: [1], lure: { jig: 1.3, plug: 0.9, feather: 0.4 } },                   // 苏眉
+      40: { w: 1.4, sp: [0], lure: { jig: 1.2, feather: 0.9, plug: 0.3 }, night: 2.4 },     // 狮子鱼
+      51: { w: 3, sp: [1, 2], lure: { feather: 1.3, plug: 1.1, jig: 0.4 }, sign: 'debris' },// 鬼头刀
+      22: { w: 1.4, sp: [0, 1], lure: { plug: 1.2, jig: 0.8, feather: 0.4 } },              // 蝠鲼
+      54: { w: 1.2, sp: [1, 2], lure: { jig: 1.3, plug: 0.8, feather: 0.2 } },              // 锤头鲨
+      60: null, // 鲸鲨: dive-only (catchable: false) — kept out on purpose
+    } },
+  { id: 'trench', name: '火山海沟', sub: '海底热泉翻滚 · 深海猎手出没', theme: 'trench', icon: 'storm',
+    fuel: 700, stamina: 10, minutes: 45, fuelSec: 90, pay: 1.45, nm: 140,
+    flavor: '火山灰飘在海面上，热泉把海水烧得发暖', req: { tank: 2, sonar: 1, codex: 25 },
+    pool: {
+      57: { w: 10, sp: [0, 1], lure: { jig: 1.3, feather: 0.8, plug: 0.3 }, night: 1.6 },   // 灯笼鱼
+      26: { w: 6, sp: [0], lure: { jig: 1.4, feather: 0.5, plug: 0.3 } },                    // 比目鱼
+      28: { w: 6, sp: [0, 1], lure: { feather: 1.2, jig: 0.8, plug: 0.6 }, sign: 'birds' },  // 弓箭鱼
+      10: { w: 3.4, sp: [0], lure: { jig: 1.4, plug: 0.5, feather: 0.3 }, sign: 'debris' },  // 海鳗
+      27: { w: 3, sp: [0], lure: { jig: 1.5, feather: 0.4, plug: 0.2 }, night: 1.6 },       // 深海鮟鱇
+      55: { w: 2.2, sp: [1, 2], lure: { plug: 1.3, jig: 0.8, feather: 0.2 }, night: 1.8 },   // 剑鱼
+      30: { w: 1.6, sp: [2], lure: { plug: 1.5, feather: 0.5, jig: 0.2 }, sign: 'birds' },   // 旗鱼
+      11: { w: 1.6, sp: [0, 1], lure: { jig: 1.1, plug: 0.8, feather: 0.3 }, sign: 'debris' },// 鲨鱼
+      59: { w: 0.22, sp: [0], lure: { jig: 1.4, plug: 0.4, feather: 0.1 }, relax: ['weather', 'season'], night: 2 }, // 腔棘鱼 (night only)
+    } },
+  { id: 'aurora', name: '极光海域', sub: '冰山之间的冷海 · 极光下的巨物', theme: 'aurora', icon: 'winter',
+    fuel: 1200, stamina: 12, minutes: 60, fuelSec: 100, pay: 1.9, nm: 260,
+    flavor: '雪花和浮冰，入夜后头顶是绿色的极光', req: { tank: 3, cold: 2, light: 1, codex: 35 },
+    pool: {
+      25: { w: 10, sp: [0, 1], lure: { jig: 1.3, feather: 1, plug: 0.3 }, sign: 'birds' },   // 鳕鱼
+      29: { w: 8, sp: [0, 1], lure: { jig: 1.2, feather: 0.9, plug: 0.5 }, sign: 'birds' },  // 鲑鱼
+      35: { w: 5, sp: [0, 1], lure: { feather: 1.2, jig: 0.9, plug: 0.4 }, relax: ['season'] }, // 虹鳟
+      26: { w: 5, sp: [0], lure: { jig: 1.4, feather: 0.4, plug: 0.2 } },                    // 比目鱼
+      50: { w: 5, sp: [0, 1], lure: { feather: 1.2, jig: 0.8, plug: 0.2 }, sign: 'birds', relax: ['season'] }, // 秋刀鱼
+      21: { w: 3.4, sp: [0, 1], lure: { jig: 1.3, feather: 0.8, plug: 0.6 }, sign: 'birds' },// 金枪鱼
+      11: { w: 2, sp: [0, 1], lure: { jig: 1.1, plug: 0.8, feather: 0.3 }, sign: 'debris' }, // 鲨鱼
+      53: { w: 0.9, sp: [0, 1], lure: { plug: 1.4, jig: 0.6, feather: 0.1 }, sign: 'birds', relax: ['season'] }, // 蓝鳍金枪鱼
+      58: { w: 0.24, sp: [0, 1], lure: { jig: 1.2, plug: 0.8, feather: 0.2 }, relax: ['weather', 'season'], night: 2 }, // 皇带鱼 (night only)
+    } },
+];
+for (const r of VOYAGE_ROUTES) if (r.pool) for (const k of Object.keys(r.pool)) if (!r.pool[k]) delete r.pool[k];

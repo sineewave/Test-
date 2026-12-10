@@ -10,8 +10,17 @@
    and the underwater body. Everything per frame is a handful of batched paths.
    Reuses the palette tables and colour helpers of js/scenes/fishing_env.js.
    ============================================ */
+/* V4-A: per-route looks (VOYAGE_ROUTES[].theme). sea* / w* tint the water, sky* the sky (mixed in by skyAmt),
+   horizon = baked silhouettes, under = baked floor features, plus per-frame flavour (aurora, smoke, embers, snow, floes). */
+const TROLL_THEMES = { // V4-A
+  offshore: null,
+  atoll: { seaFar: '#4fbfc6', seaNear: '#1f9fb0', wTop: '#5fd8d0', wMid: '#1c8fa4', wDeep: '#0a4466', sky: '#9fe4f0', skyAmt: 0.18, horizon: 'atoll', under: 'coral', front: null, label: '珊瑚环礁' },
+  trench: { seaFar: '#41586a', seaNear: '#253f55', wTop: '#3a6a84', wMid: '#1c3a52', wDeep: '#2a0f0c', sky: '#7a5a52', skyAmt: 0.38, horizon: 'volcano', under: 'vents', front: 'ash', label: '火山海沟' },
+  aurora: { seaFar: '#3d6b8c', seaNear: '#1b4a6e', wTop: '#4a8fb4', wMid: '#17496e', wDeep: '#041a33', sky: '#16244a', skyAmt: 0.42, horizon: 'ice', under: 'ice', front: 'snow', aurora: true, label: '极光海域' },
+};
 class TrollEnv {
   constructor() {
+    this.theme = 'offshore'; this.T = null; // V4-A
     this.key = ''; this.L = null; this.scroll = 0; this._scrollV = 0; this.light = 1; this.tod = 'noon'; this.weather = 'sunny';
     this.motes = []; this.clouds = []; this.rain = []; this.rays = [];
     this._flash = 0; this._nextBolt = 6;
@@ -25,11 +34,12 @@ class TrollEnv {
     return { W, H, portrait, phone: W < 640, horizonY, waterY, floorY: H - 16, uw: H - waterY };
   }
 
-  ensure(tod, weather, W, H, dpr) {
+  ensure(tod, weather, W, H, dpr, theme = 'offshore') {
     if (weather === 'night') tod = 'night';
-    const key = `${tod}|${weather}|${W}|${H}|${dpr}|${typeof Quality !== 'undefined' ? Quality.level : ''}`;
+    const key = `${tod}|${weather}|${W}|${H}|${dpr}|${typeof Quality !== 'undefined' ? Quality.level : ''}|${theme}`;
     if (key === this.key) return this.L;
     this.key = key; this.tod = tod; this.weather = weather; this.dpr = dpr;
+    this.theme = theme; this.T = TROLL_THEMES[theme] || null; // V4-A
     this.L = TrollEnv.layout(W, H);
     this._palette(); this._buildSky(); this._buildSea(); this._buildUnder(); this._buildDynamic();
     return this.L;
@@ -49,6 +59,14 @@ class TrollEnv {
     this.wDeep = _envMul('#04224d', 0.5 + 0.5 * this.light);
     this.cloudCol = _envMix(this.tod === 'night' ? '#3a4a66' : this.tod === 'evening' ? '#ffd2b8' : '#ffffff', '#5a6470', w.dark);
     this.sun = s;
+    const T = this.T; // V4-A route palette
+    if (T) {
+      const dk = this.tod === 'night' ? 0.35 : 1;
+      this.skyTop = _envMix(this.skyTop, _envMul(T.sky, dk), T.skyAmt); this.skyMid = _envMix(this.skyMid, _envMul(T.sky, dk), T.skyAmt * 0.8); this.skyHor = _envMix(this.skyHor, _envMul(T.sky, dk), T.skyAmt * 0.6);
+      this.seaFar = _envMix(_envMul(T.seaFar, lk), this.skyHor, 0.3); this.seaNear = _envMul(T.seaNear, lk);
+      this.wTop = _envMul(T.wTop, 0.35 + 0.65 * this.light); this.wMid = _envMul(T.wMid, 0.4 + 0.6 * this.light); this.wDeep = _envMul(T.wDeep, 0.5 + 0.5 * this.light);
+      if (T.front === 'ash') this.cloudCol = _envMix(this.cloudCol, '#6a5a56', 0.45);
+    }
   }
 
   _canvas(w, h) {
@@ -89,6 +107,85 @@ class TrollEnv {
     const hz = x.createLinearGradient(0, horizonY - 26, 0, horizonY + 4);
     hz.addColorStop(0, _envCss(this.skyHor, 0)); hz.addColorStop(1, _envCss(_envMix(this.skyHor, '#ffffff', 0.25), 0.6));
     x.fillStyle = hz; x.fillRect(0, horizonY - 26, W, 30);
+    if (this.T) this._buildHorizon(x); // V4-A
+  }
+  /* ---------- V4-A route scenery (baked) ---------- */
+  _buildHorizon(x) {
+    const { W, horizonY: hy } = this.L, T = this.T, lk = 0.35 + 0.65 * this.light, rnd = _envRng(5150 + T.horizon.length);
+    const C = (h, a = 1) => _envCss(_envMix(_envMul(h, lk), this.skyHor, 0.35), a);
+    this._crater = null;
+    if (T.horizon === 'atoll') {
+      // low sandy islets with palms along the horizon
+      for (let i = 0; i < 3; i++) {
+        const cx = W * (0.2 + i * 0.3 + rnd() * 0.08), w = 50 + rnd() * 60;
+        x.fillStyle = C('#e6d6a0'); x.beginPath(); x.ellipse(cx, hy + 1, w, 4.5, 0, Math.PI, 0); x.fill();
+        x.fillStyle = C('#3f7a4a'); x.beginPath(); x.ellipse(cx - w * 0.1, hy - 1, w * 0.55, 5, 0, Math.PI, 0); x.fill();
+        for (let p = 0, n = 2 + Math.floor(rnd() * 3); p < n; p++) {
+          const px = cx - w * 0.5 + rnd() * w, ph = 12 + rnd() * 12, lean = (rnd() - 0.5) * 8;
+          x.strokeStyle = C('#5a4a36'); x.lineWidth = 1.6; x.beginPath(); x.moveTo(px, hy - 2); x.quadraticCurveTo(px + lean * 0.4, hy - ph * 0.6, px + lean, hy - ph); x.stroke();
+          x.fillStyle = C('#2f6a3a');
+          for (let f = 0; f < 5; f++) { const a = -Math.PI / 2 + (f - 2) * 0.62; x.beginPath(); x.ellipse(px + lean + Math.cos(a) * 6, hy - ph + Math.sin(a) * 3 + 2, 7, 1.8, a, 0, Math.PI * 2); x.fill(); }
+        }
+      }
+    } else if (T.horizon === 'volcano') {
+      const cx = W * 0.72, bw = Math.min(260, W * 0.36), h = Math.min(70, hy * 0.5);
+      x.fillStyle = C('#3a2c2a'); x.beginPath(); x.moveTo(cx - bw, hy + 1); x.quadraticCurveTo(cx - bw * 0.3, hy - h * 0.6, cx - bw * 0.1, hy - h); x.lineTo(cx + bw * 0.08, hy - h); x.quadraticCurveTo(cx + bw * 0.3, hy - h * 0.6, cx + bw, hy + 1); x.closePath(); x.fill();
+      const g = x.createRadialGradient(cx, hy - h, 2, cx, hy - h, bw * 0.4); g.addColorStop(0, 'rgba(255,120,50,0.75)'); g.addColorStop(1, 'rgba(255,120,50,0)');
+      x.fillStyle = g; x.fillRect(cx - bw * 0.4, hy - h - bw * 0.4, bw * 0.8, bw * 0.6);
+      x.strokeStyle = 'rgba(255,130,60,0.65)'; x.lineWidth = 1.6; x.beginPath(); x.moveTo(cx - 4, hy - h + 2); x.quadraticCurveTo(cx - bw * 0.15, hy - h * 0.5, cx - bw * 0.25, hy - 4); x.moveTo(cx + 6, hy - h + 2); x.quadraticCurveTo(cx + bw * 0.12, hy - h * 0.4, cx + bw * 0.2, hy - 6); x.stroke();
+      this._crater = { x: cx, y: hy - h };
+      x.fillStyle = C('#4a3a36'); x.beginPath(); x.ellipse(W * 0.18, hy + 1, 80, 14, 0, Math.PI, 0); x.fill();
+    } else if (T.horizon === 'ice') {
+      for (let i = 0; i < 5; i++) {
+        const cx = W * (0.06 + i * 0.22 + rnd() * 0.06), w = 26 + rnd() * 50, h = 10 + rnd() * 26;
+        x.fillStyle = C('#e8f4fb'); x.beginPath(); x.moveTo(cx - w, hy + 1);
+        const n = 4 + Math.floor(rnd() * 3);
+        for (let k = 1; k <= n; k++) x.lineTo(cx - w + (2 * w) * k / (n + 1), hy - h * (0.4 + rnd() * 0.6));
+        x.lineTo(cx + w, hy + 1); x.closePath(); x.fill();
+        x.fillStyle = C('#9cc4dc', 0.8); x.beginPath(); x.moveTo(cx, hy + 1); x.lineTo(cx + w * 0.3, hy - h * 0.6); x.lineTo(cx + w, hy + 1); x.closePath(); x.fill();
+      }
+    }
+  }
+  _buildFloor(x, top) {
+    const { W, H } = this.L, T = this.T, rnd = _envRng(7070), lk = 0.3 + 0.7 * this.light, fy = H - top;
+    this._vents = null;
+    if (T.under === 'coral') {
+      x.fillStyle = _envCss(_envMul('#c8b88a', lk * 0.8)); x.beginPath(); x.moveTo(0, fy);
+      for (let px = 0; px <= W; px += 20) x.lineTo(px, fy - 18 - Math.sin(px * 0.013) * 8 - rnd() * 4);
+      x.lineTo(W, fy); x.closePath(); x.fill();
+      const cols = ['#ff8aa0', '#ffb86b', '#b48aff', '#5fd0a0', '#ff7a5a', '#ffd45a'];
+      for (let i = 0; i < Math.round(W / 34); i++) {
+        const cx = rnd() * W, cy = fy - 20 - rnd() * 10, s = 8 + rnd() * 16, c = _envCss(_envMix(_envMul(cols[i % cols.length], lk), this.wDeep, 0.35));
+        x.fillStyle = c; x.strokeStyle = c; x.lineCap = 'round';
+        if (i % 3 === 0) { x.lineWidth = 3; x.beginPath(); for (let b = 0; b < 4; b++) { const a = -Math.PI / 2 + (b - 1.5) * 0.45; x.moveTo(cx, cy); x.quadraticCurveTo(cx + Math.cos(a) * s * 0.6, cy + Math.sin(a) * s * 0.5, cx + Math.cos(a) * s, cy + Math.sin(a) * s); } x.stroke(); }
+        else if (i % 3 === 1) { x.beginPath(); x.ellipse(cx, cy, s * 0.8, s * 0.5, 0, Math.PI, 0); x.fill(); }
+        else { for (let b = 0; b < 3; b++) { x.beginPath(); x.ellipse(cx + (b - 1) * s * 0.4, cy - s * 0.3 - (b % 2) * 4, s * 0.22, s * 0.55, (b - 1) * 0.3, 0, Math.PI * 2); x.fill(); } }
+      }
+    } else if (T.under === 'vents') {
+      x.fillStyle = _envCss(_envMul('#2a1e1c', 0.7 + 0.3 * lk)); x.beginPath(); x.moveTo(0, fy);
+      for (let px = 0; px <= W; px += 24) x.lineTo(px, fy - 14 - Math.abs(Math.sin(px * 0.009)) * 22 - rnd() * 6);
+      x.lineTo(W, fy); x.closePath(); x.fill();
+      this._vents = [];
+      const nv = Math.max(2, Math.round(W / 300));
+      for (let i = 0; i < nv; i++) {
+        const vx = W * (0.15 + i / nv * 0.8) + rnd() * 30, vh = 26 + rnd() * 30, vy = fy - 18;
+        x.fillStyle = _envCss('#3a2a26'); x.beginPath(); x.moveTo(vx - 10, vy); x.lineTo(vx - 4, vy - vh); x.lineTo(vx + 4, vy - vh); x.lineTo(vx + 10, vy); x.closePath(); x.fill();
+        const g = x.createRadialGradient(vx, vy - vh, 1, vx, vy - vh, 36); g.addColorStop(0, 'rgba(255,120,50,0.55)'); g.addColorStop(1, 'rgba(255,120,50,0)');
+        x.fillStyle = g; x.fillRect(vx - 36, vy - vh - 36, 72, 72);
+        this._vents.push({ x: vx, y: top + vy - vh });
+      }
+      const gl = x.createLinearGradient(0, fy - 80, 0, fy); gl.addColorStop(0, 'rgba(255,90,40,0)'); gl.addColorStop(1, 'rgba(255,90,40,0.16)');
+      x.fillStyle = gl; x.fillRect(0, fy - 80, W, 80);
+    } else if (T.under === 'ice') {
+      // an ice shelf hanging under the surface at the far right, pale light through it
+      const sx = W * 0.62;
+      x.fillStyle = _envCss(_envMul('#cfe6f2', 0.5 + 0.5 * lk), 0.55); x.beginPath(); x.moveTo(sx, 8);
+      for (let px = sx; px <= W + 10; px += 18) x.lineTo(px, 8 + 14 + Math.sin(px * 0.05) * 6 + rnd() * 10 + (px - sx) * 0.08);
+      x.lineTo(W + 10, 0); x.lineTo(sx, 0); x.closePath(); x.fill();
+      x.fillStyle = _envCss(_envMul('#20384e', 0.6 + 0.4 * lk)); x.beginPath(); x.moveTo(0, fy);
+      for (let px = 0; px <= W; px += 30) x.lineTo(px, fy - 10 - rnd() * 8);
+      x.lineTo(W, fy); x.closePath(); x.fill();
+    }
   }
 
   /** The sea surface seen in perspective, horizon → near waterline. */
@@ -117,6 +214,7 @@ class TrollEnv {
       x.beginPath(); x.ellipse(rnd() * W, y, W * (0.3 + rnd() * 0.3), 18 + rnd() * 30, 0, 0, Math.PI * 2); x.fill();
     }
     x.globalAlpha = 1;
+    if (this.T) this._buildFloor(x, top); // V4-A
   }
 
   _buildDynamic() {
@@ -159,6 +257,13 @@ class TrollEnv {
     const nrain = this.weather === 'storm' ? q(110) : this.weather === 'rainy' ? q(60) : 0;
     for (let i = 0; i < nrain; i++) this.rain.push({ x: rnd() * W, y: rnd() * H, l: 8 + rnd() * 10, v: 420 + rnd() * 260 });
     this._fog = this.weather === 'fog';
+    // V4-A flavour particles
+    this.flakes = []; this.floes = []; this.puffs = []; this._ventBub = [];
+    const T = this.T;
+    if (T && T.front === 'snow') for (let i = 0, n = q(70); i < n; i++) this.flakes.push({ x: rnd() * W, y: rnd() * H, r: 0.8 + rnd() * 1.8, v: 18 + rnd() * 30, ph: rnd() * 6.28 });
+    if (T && T.front === 'ash') for (let i = 0, n = q(40); i < n; i++) this.flakes.push({ x: rnd() * W, y: rnd() * H, r: 0.8 + rnd() * 1.4, v: 10 + rnd() * 16, ph: rnd() * 6.28, ember: rnd() < 0.25 });
+    if (T && T.under === 'ice') for (let i = 0; i < 4; i++) this.floes.push({ x: rnd() * (W + 200), w: 24 + rnd() * 40, ph: rnd() * 6.28 });
+    if (T && T.horizon === 'volcano') for (let i = 0; i < 7; i++) this.puffs.push({ u: i / 7, s: 0.6 + rnd() * 0.6 });
   }
 
   /** One swell row baked into a strip (W + one period wide); drawn each frame at a scrolling offset. */
@@ -204,6 +309,37 @@ class TrollEnv {
     }
     ctx.globalAlpha = 1;
     void horizonY;
+    if (this.T) this._drawThemeSky(ctx, t, dt); // V4-A
+  }
+  _drawThemeSky(ctx, t) {
+    const { W, horizonY } = this.L, T = this.T;
+    if (T.aurora) {
+      // green / blue / violet curtains, strongest at dusk and night (a faint shimmer by day)
+      const a = this.tod === 'night' ? 0.55 : this.tod === 'evening' ? 0.38 : 0.12;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+      const bands = [['95,224,176', 0.16, 1], ['111,178,255', 0.28, 0.7], ['180,138,255', 0.4, 0.55]];
+      for (const [rgb, yf, w] of bands) {
+        const y0 = horizonY * yf;
+        for (let L = 0; L < 2; L++) {
+          ctx.strokeStyle = `rgba(${rgb},${(a * w * (L ? 0.5 : 0.25)).toFixed(3)})`; ctx.lineWidth = L ? 6 : 26;
+          ctx.beginPath();
+          for (let x = -20; x <= W + 20; x += 24) { const y = y0 + Math.sin(x * 0.006 + t * 0.35 + yf * 9) * 18 + Math.sin(x * 0.017 - t * 0.6) * 7; if (x === -20) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+    if (T.horizon === 'volcano' && this._crater) {
+      // a smoke plume drifting off the crater, a glow that breathes
+      const c = this._crater, gl = 0.5 + 0.5 * Math.sin(t * 0.9);
+      ctx.save();
+      ctx.fillStyle = `rgba(255,110,50,${(0.12 + 0.1 * gl).toFixed(3)})`; ctx.beginPath(); ctx.arc(c.x, c.y, 16 + gl * 6, 0, Math.PI * 2); ctx.fill();
+      for (const p of this.puffs) {
+        const u = (p.u + t * 0.03) % 1, x = c.x - u * 160 * p.s, y = c.y - 8 - u * horizonY * 0.55, r = 8 + u * 34 * p.s;
+        ctx.globalAlpha = (1 - u) * 0.45; ctx.fillStyle = 'rgb(110,98,96)'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
   }
 
   /** Sea band down to just above the near waterline, a thin strip that follows the waves, swell rows, glitter. */
@@ -260,6 +396,13 @@ class TrollEnv {
       ctx.globalAlpha = 0.2 + 0.35 * m.p; ctx.fillRect(m.x, m.y, m.r, m.r);
     }
     ctx.globalAlpha = 1;
+    if (this._vents && this._vents.length) { // V4-A: columns of bubbles off the hydrothermal vents
+      if (this._ventBub.length < 60 && Math.random() < dt * 14) { const v = this._vents[Math.floor(Math.random() * this._vents.length)]; this._ventBub.push({ x: v.x + (Math.random() - 0.5) * 6, y: v.y, r: 1 + Math.random() * 2.2, vy: 30 + Math.random() * 30, life: 1 }); }
+      ctx.fillStyle = 'rgba(255,200,160,0.5)';
+      for (const b of this._ventBub) { b.y -= b.vy * dt; b.x += Math.sin(t * 3 + b.y * 0.05) * 0.3; if (b.y < waterY + 30) b.life -= dt * 2; ctx.globalAlpha = Math.max(0, b.life) * 0.6; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill(); }
+      this._ventBub = this._ventBub.filter(b => b.life > 0);
+      ctx.globalAlpha = 1;
+    }
   }
 
   /** Bright near waterline + its soft underside. */
@@ -271,6 +414,16 @@ class TrollEnv {
     ctx.strokeStyle = _envCss(_envMix(this.skyHor, '#ffffff', 0.55), 0.55 + 0.3 * this.light); ctx.lineWidth = 1.6; ctx.stroke();
     ctx.strokeStyle = _envCss(this.wTop, 0.4); ctx.lineWidth = 7; ctx.translate(0, 4.5); ctx.stroke();
     ctx.restore();
+    if (this.floes && this.floes.length) { // V4-A: ice floes drifting past toward the stern
+      const lk = 0.45 + 0.55 * this.light;
+      ctx.save();
+      for (const f of this.floes) {
+        const x = ((f.x + this.scroll * 0.9) % (W + 240)) - 120, y = this.waveY(x, t);
+        ctx.fillStyle = _envCss(_envMul('#f2f9fd', lk)); ctx.beginPath(); ctx.moveTo(x - f.w / 2, y + 1); ctx.lineTo(x - f.w * 0.4, y - 4); ctx.lineTo(x + f.w * 0.3, y - 5); ctx.lineTo(x + f.w / 2, y + 1); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = _envCss(_envMul('#9cc4dc', lk), 0.6); ctx.fillRect(x - f.w * 0.45, y + 1, f.w * 0.9, 3);
+      }
+      ctx.restore();
+    }
   }
 
   /** Rain, fog banks, storm flashes. */
@@ -296,5 +449,19 @@ class TrollEnv {
       if (this._nextBolt <= 0) { this._flash = 1; this._nextBolt = 6 + Math.random() * 9; }
     }
     if (this._flash > 0) { ctx.fillStyle = `rgba(230,240,255,${this._flash * 0.26})`; ctx.fillRect(0, 0, W, H); this._flash = Math.max(0, this._flash - dt * 2.5); }
+    if (this.flakes && this.flakes.length) { // V4-A: snow (极光海域) / ash and embers (火山海沟)
+      const ash = this.T && this.T.front === 'ash';
+      ctx.save();
+      for (const f of this.flakes) {
+        f.y += (f.ember ? -f.v * 0.8 : f.v) * dt; f.x += (Math.sin(t * 0.8 + f.ph) * 10 + (this._scrollV || 0) * 0.3) * dt;
+        if (f.y > H + 4) { f.y = -4; f.x = Math.random() * W; }
+        if (f.y < -6) { f.y = H; f.x = Math.random() * W; }
+        if (f.x > W + 6) f.x = -6;
+        ctx.fillStyle = f.ember ? 'rgba(255,150,70,0.85)' : ash ? 'rgba(150,140,136,0.6)' : 'rgba(250,252,255,0.85)';
+        ctx.globalAlpha = f.y > waterY ? 0.25 : 1;
+        ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
   }
 }

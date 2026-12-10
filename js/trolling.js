@@ -18,6 +18,10 @@
    Rods:   st 'stow' | 'reset' (paying out) | 'set' | 'chase' | 'strike' | 'hooked' (waiting) | 'fight'
    Save:   gs.trolling = { runs, catches, best: { [type]: kg }, tips: {} } (SaveSystem hooks below).
    Drawing of the sea lives in js/trolling_env.js (TrollEnv).
+   V4-A: the trip follows the selected voyage route (gs.boat.route, js/voyage.js): its fish pool, sea theme,
+   fuel / stamina / time and the co-op's 收购加价 at the end; 小鲸号's upgrades (js/boat.js) add 声呐
+   (sonar screen, school forecast, 巨物 shadows), 冷藏舱 (a hold when the basket is full), 大油箱 (longer
+   runs) and 夜航灯组 (night routes, night fish). Marked // V4-A.
    ========================================================================== */
 const TROLL_ZONE = 'offshore';
 const TROLL_COST = { stamina: 6, coins: 30, minutes: 15, fuelSec: 70 };
@@ -56,9 +60,21 @@ class Trolling {
     this.rods = TROLL_LURES.map((lure, i) => ({ i, lure, st: 'stow', t: 0, fish: null, cool: 0, bend: 0, win: 0, hold: 0, twitch: 0 }));
     this.signs = []; this.nextSign = 5; this.fleeing = []; this.bubbles = [];
     this.active = null; this.run = null; this.last = null; this._clickT = 0;
+    this.hold = []; this.runRoute = null; this.shadow = null; this.nextShadow = 20; this._fuelSec = TROLL_COST.fuelSec; this.sonarT = 0; // V4-A
   }
   get gs() { return this.sc.gs; }
   data() { return Trolling.ensure(this.gs); }
+  /* ---------- V4-A: route + boat ---------- */
+  route() {
+    if (typeof Voyage === 'undefined') return null;
+    return (this.running && this.runRoute && Voyage.get(this.runRoute)) || Voyage.current(this.gs);
+  }
+  /** What a run costs on the current route with this boat (TROLL_COST without js/voyage.js). */
+  cost() { const r = this.route(); return r ? Voyage.cost(r, this.gs) : { ...TROLL_COST }; }
+  eff() { return typeof Boat !== 'undefined' ? Boat.eff(this.gs) : { sonar: 0, bite: 1, rare: 1, signs: 1, wary: 0, shadow: false, hold: 0, fresh: 0, fuel: 1, light: 0, night: false, nightMult: 1, nightBite: 1 }; }
+  pool() { const r = this.route(); return (r && r.pool) || TROLL_FISH; }
+  isNight() { try { return typeof GameEvents !== 'undefined' ? GameEvents.isNight() : getCurrentTimeOfDay() === 'night'; } catch (e) { return false; } }
+  holdSpace() { return Math.max(0, this.eff().hold - (this.hold ? this.hold.length : 0)); }
 
   /* ---------- geometry ---------- */
   geo() {
@@ -107,26 +123,31 @@ class Trolling {
     if (typeof Game !== 'undefined' && (Game._p5Busy || Game._sleeping)) return false;
     const closed = Trolling.closed(); // V3-G 台风封海
     if (closed) { Game.notify(closed, 'warning'); return false; }
-    if ((gs.stamina ?? 100) < TROLL_COST.stamina) { Game.notify('体力不够出航拖钓了，吃根能量棒或者回家睡一觉吧 😴', 'warning'); return false; }
-    if ((gs.coins || 0) < TROLL_COST.coins) { Game.notify(`油费不够（需要 ${TROLL_COST.coins} 金币）`, 'warning'); return false; }
-    if (sc._basketSpaceLeft() <= 0) { Game.notify('鱼篮已满，先去整理鱼篮', 'warning'); return false; }
+    const C = this.cost(), R = this.route(); // V4-A: the route's costs
+    const nb = typeof Voyage !== 'undefined' && R ? Voyage.nightBlock(R, gs) : null;
+    if (nb) { Game.notify(nb, 'warning'); return false; }
+    if ((gs.stamina ?? 100) < C.stamina) { Game.notify('体力不够出航拖钓了，吃根能量棒或者回家睡一觉吧 😴', 'warning'); return false; }
+    if ((gs.coins || 0) < C.coins) { Game.notify(`油费不够（需要 ${C.coins} 金币）`, 'warning'); return false; }
+    if (sc._basketSpaceLeft() <= 0 && this.eff().hold <= 0) { Game.notify('鱼篮已满，先去整理鱼篮', 'warning'); return false; }
     return true;
   }
   startRun() {
     if (!this.canStart()) return false;
-    const sc = this.sc, gs = this.gs, D = this.data();
-    gs.coins -= TROLL_COST.coins;
-    sc._spendStamina(TROLL_COST.stamina);
-    if (typeof Clock !== 'undefined' && Clock.advance) Clock.advance(TROLL_COST.minutes);
+    const sc = this.sc, gs = this.gs, D = this.data(), C = this.cost(), R = this.route();
+    gs.coins -= C.coins;
+    sc._spendStamina(C.stamina);
+    if (typeof Clock !== 'undefined' && Clock.advance) Clock.advance(C.minutes);
+    this.runRoute = R ? R.id : 'offshore'; this._fuelSec = C.fuelSec || TROLL_COST.fuelSec; this.hold = []; this.shadow = null; this.nextShadow = 14 + Math.random() * 14; // V4-A
     this.running = true; this.fuel = 1; this.nextSign = 4 + Math.random() * 4; this.signs = [];
-    this.run = { strikes: 0, missed: 0, lost: 0, catches: [] };
+    this.run = { strikes: 0, missed: 0, lost: 0, catches: [], haul: 0, route: this.runRoute };
     for (const r of this.rods) { r.st = 'reset'; r.t = 0; r.fish = null; r.cool = 1.5 + r.i * 1.2 + Math.random(); r.bend = 0; }
     D.runs = (D.runs || 0) + 1;
     AudioManager.sfxCastWhoosh?.(0.6);
-    this.sc._floater('出航！', this.geo().sternX, this.geo().waterY - 70, '#ffe3a3', 22, 1.2, 'pop');
+    this.sc._floater(R && R.id !== 'offshore' ? `出航！${R.name}` : '出航！', this.geo().sternX, this.geo().waterY - 70, '#ffe3a3', 22, 1.2, 'pop');
     UIManager.updateHUD?.();
     Game._requestAutosave?.();
     if (!D.tips.run) { D.tips.run = true; this.say('captain', '三根竿拖着不同的假饵。慢速钓金枪、快速钓旗鱼！哪根竿「响了」就赶紧点它抢竿！', null, 6500); }
+    if (R && R.id !== 'offshore' && typeof Boat !== 'undefined') { const B = Boat.ensure(gs); if (!B.tips['r_' + R.id]) { B.tips['r_' + R.id] = true; setTimeout(() => this.say('captain', `${R.name}到了！${R.flavor}。这里的鱼跟家门口不一样——钓上来的鱼，合作社收购还多给 ${Math.round((R.pay - 1) * 100)}%！`, null, 6500), 1600); } }
     GameBus.emit('troll:start', D.runs);
     return true;
   }
@@ -135,18 +156,27 @@ class Trolling {
     for (const r of this.rods) { if (r.fish) this._flee(r.fish); r.st = 'stow'; r.fish = null; r.bend = 0; }
     const R = this.run || { catches: [] }; this.run = null;
     const names = R.catches.map(c => FISH_TYPES[c]?.name).filter(Boolean);
-    this.last = { n: names.length, names, strikes: R.strikes, missed: R.missed };
-    const txt = names.length ? `拖钓结束：钓到 ${names.length} 条（${[...new Set(names)].join('、')}）` : `拖钓结束：这一趟空军了…${R.strikes ? `（响竿 ${R.strikes} 次）` : ''}`;
+    const S = this._settle(R); // V4-A: 收购加价 + 冷藏舱
+    this.last = { n: names.length, names, strikes: R.strikes, missed: R.missed, bonus: S.bonus, hold: S.hold, holdN: S.holdN, route: R.route };
+    const extra = (S.bonus ? ` · 收购加价 +${S.bonus}` : '') + (S.holdN ? ` · 冷藏舱 ${S.holdN} 条卖了 ${S.hold}` : '');
+    const txt = names.length ? `拖钓结束：钓到 ${names.length} 条（${[...new Set(names)].join('、')}）${extra}` : `拖钓结束：这一趟空军了…${R.strikes ? `（响竿 ${R.strikes} 次）` : ''}`;
     Game.notify(txt, names.length ? 'success' : 'info');
+    this.runRoute = null;
     GameBus.emit('troll:end', this.last);
     Game._requestAutosave?.();
   }
   /** Leaving the scene / zone mid-run: everything is reeled in, nothing refunded. */
   abort() {
-    this.running = false; this.fuel = 0; this.v = 0; this.active = null; this.run = null;
+    if (this.run) this._settle(this.run); // V4-A: the hold is sold, the haul still gets its 收购加价
+    this.running = false; this.fuel = 0; this.v = 0; this.active = null; this.run = null; this.runRoute = null; this.shadow = null;
     for (const r of this.rods) { r.st = 'stow'; r.fish = null; r.bend = 0; }
     this.signs = []; this.fleeing = []; this.bubbles = [];
     this._holdKey = null; this._btnHold = false;
+  }
+  /** V4-A: route bonus + hold sale (js/voyage.js); plain trolling without it. */
+  _settle(R) {
+    if (typeof Voyage === 'undefined' || !R) { this.hold = []; return { bonus: 0, hold: 0, holdN: 0 }; }
+    try { return Voyage.settle(this, R); } catch (e) { console.warn('voyage settle', e); this.hold = []; return { bonus: 0, hold: 0, holdN: 0 }; }
   }
   setSpeed(i) {
     i = _trClamp(i | 0, 0, TROLL_SPEEDS.length - 1); if (i === this.speed) return;
@@ -156,7 +186,8 @@ class Trolling {
   /* ---------- signs: seabirds / floating weed or logs ---------- */
   _spawnSign(G) {
     const birds = Math.random() < 0.6, k = G.k;
-    const s = { kind: birds ? 'birds' : 'debris', sub: birds ? 'birds' : (Math.random() < 0.6 ? 'weed' : 'log'), x: -110 * k - Math.random() * 60, t: 0, announced: false, ph: Math.random() * 6.28 };
+    const far = this.eff().sonar >= 1 ? G.W * 0.45 : 0; // V4-A: the sonar picks schools up well before they're in sight
+    const s = { kind: birds ? 'birds' : 'debris', sub: birds ? 'birds' : (Math.random() < 0.6 ? 'weed' : 'log'), x: -110 * k - Math.random() * 60 - far, t: 0, announced: false, ph: Math.random() * 6.28 };
     if (birds) {
       s.birds = [...Array(5 + Math.floor(Math.random() * 4))].map(() => ({ ph: Math.random() * 6.28, r: (26 + Math.random() * 46) * k, h: (46 + Math.random() * 64) * k, sp: 0.8 + Math.random() * 0.7, dive: -1 }));
       s.bait = [...Array(14)].map(() => ({ a: Math.random() * 6.28, r: 8 + Math.random() * 30, d: 0.5 + Math.random() }));
@@ -179,22 +210,30 @@ class Trolling {
     const sc = this.sc;
     if (sc.debugSpecies && FISH_TYPES[sc.debugSpecies]) return FISH_TYPES[sc.debugSpecies];
     const gear = getFishingGear(this.gs), wt = WEATHER_TYPES[getCurrentWeather()] || WEATHER_TYPES.sunny;
-    const ctx = typeof fishSpawnContext === 'function' ? fishSpawnContext(TROLL_ZONE) : {};
-    const near = this.signAt(this.lurePos(rod, G).x, G);
-    const ids = Object.keys(TROLL_FISH).map(Number).filter(id => FISH_TYPES[id] && FISH_TYPES[id].catchable && (typeof fishAvailable !== 'function' || fishAvailable(id, ctx)));
+    // V4-A: the route's pool; off the home waters the zone filter is dropped (FISH_INFO zones list dive / dock
+    // waters), and a route can relax a species' weather / season / time condition
+    const POOL = this.pool(), home = POOL === TROLL_FISH, E = this.eff(), night = this.isNight();
+    const ctx0 = typeof fishSpawnContext === 'function' ? fishSpawnContext(home ? TROLL_ZONE : null) : {};
+    const ctxFor = id => { const rl = POOL[id] && POOL[id].relax; if (!rl) return ctx0; const c = { ...ctx0 }; if (rl.includes('weather')) delete c.weather; if (rl.includes('season')) delete c.season; if (rl.includes('time')) delete c.timeOfDay; return c; };
+    const near = this.signAt(this.lurePos(rod, G).x, G), lx = this.lurePos(rod, G).x;
+    const ids = Object.keys(POOL).map(Number).filter(id => FISH_TYPES[id] && FISH_TYPES[id].catchable && (typeof fishAvailable !== 'function' || fishAvailable(id, ctxFor(id))));
     if (!ids.length) return null;
     const rare = id => ['rare', 'legendary'].includes(FISH_TYPES[id].rarity);
+    const sh = this.shadow && this.shadow.def && Math.abs(this.shadow.x - lx) < G.W * 0.3 ? this.shadow : null; // a 巨物 shadow under this lure
+    const nightFish = id => (POOL[id] && POOL[id].night) || (typeof EVG_NIGHT_FISH !== 'undefined' && EVG_NIGHT_FISH[id]);
     const w = id => {
-      const T = TROLL_FISH[id];
+      const T = POOL[id];
       return T.w * (T.lure[rod.lure.id] ?? 0.15) * (T.sp.includes(this.speed) ? 1.5 : 0.4)
-        * (near ? (T.sign && (T.sign === near.kind) ? 4 : 1.3) : 1) * (rare(id) ? gear.rareBoost * wt.rareMult : wt.commonMult)
+        * (near ? (T.sign && (T.sign === near.kind) ? 4 : 1.3) : 1) * (rare(id) ? gear.rareBoost * wt.rareMult * E.rare : wt.commonMult)
+        * (night && E.night && nightFish(id) ? E.nightMult * (T.night || 1) : 1) // V4-A 夜航灯组
+        * (sh && sh.def.id === id ? 14 : 1)
         * (typeof GameEvents !== 'undefined' ? GameEvents.biteBonus(TROLL_ZONE, id) : 1); // V3-G 鱼汛 / night bonus
     };
     const roll = list => { const tot = list.reduce((s, id) => s + w(id), 0); let r = Math.random() * tot; for (const id of list) { r -= w(id); if (r <= 0) return id; } return list[list.length - 1]; };
     let id = roll(ids);
     // big fish are wary: they often turn away at the last second (less so under birds / weed)
     const boosted = typeof GameEvents !== 'undefined' && GameEvents.biteBonus(TROLL_ZONE, id) >= 2;
-    if (rare(id) && !boosted && Math.random() > 0.45 + (near ? 0.25 : 0)) {
+    if (rare(id) && !boosted && !(sh && sh.def.id === id) && Math.random() > 0.45 + (near ? 0.25 : 0) + E.wary) {
       const small = ids.filter(x => !rare(x));
       if (!small.length) return null; // a short strike: something hit, nothing stuck
       id = roll(small);
@@ -207,11 +246,12 @@ class Trolling {
     const sc = this.sc, lp = this.lurePos(rod, G), near = this.signAt(lp.x, G);
     const f = sc._makeFish(def, rod.lure.dist);
     f.birthScale = Math.min(0.95, 0.42 + Math.random() * 0.42 + (near ? 0.08 : 0)); // ≥ 0.79 = a trophy → 巨物 fight (js/boss.js)
+    if (this.shadow && this.shadow.def && this.shadow.def.id === def.id && !this.shadow.taken) { f.birthScale = 0.86 + Math.random() * 0.09; this.shadow.taken = true; f._shadow = true; } // V4-A: the sonar's 巨物
     f._prof = fishFightProfile(def);
     f.x = lp.x + (120 + Math.random() * 150) * G.vs; f.y = Math.min(G.floorY - 30, lp.y + 40 + Math.random() * 70);
     f.baseY = f.y; f.facing = f.targetFacing = -1; f.flipT = 1; f._st = 'chase'; f._rot = 0;
-    const T = TROLL_FISH[def.id];
-    f._refuse = Math.random() < (T && T.sp.includes(this.speed) ? 0.06 : 0.3);
+    const T = this.pool()[def.id] || TROLL_FISH[def.id];
+    f._refuse = !f._shadow && Math.random() < (T && T.sp.includes(this.speed) ? 0.06 : 0.3);
     rod.fish = f; rod.st = 'chase'; rod.t = -delay; rod.chaseDur = 1 + Math.random() * 0.7;
   }
   _strike(rod, G) {
@@ -292,7 +332,9 @@ class Trolling {
     const target = this.running && !busy && this.fuel > 0 ? TROLL_SPEEDS[this.speed].v : 0;
     this.v += (target - this.v) * Math.min(1, dt * (target > this.v ? 0.9 : 1.8));
     this.px = this.v * G.W * 0.075; this.env.scroll += this.px * dt; this.env._scrollV = this.px;
-    if (this.running && !busy && this.fuel > 0) this.fuel = Math.max(0, this.fuel - dt / TROLL_COST.fuelSec * TROLL_SPEEDS[this.speed].fuel);
+    if (this.running && !busy && this.fuel > 0) this.fuel = Math.max(0, this.fuel - dt / (this._fuelSec || TROLL_COST.fuelSec) * TROLL_SPEEDS[this.speed].fuel); // V4-A 大油箱
+    const E = this.eff(), night = this.isNight();
+    this.sonarT += dt;
     // the fight just ended (landed + revealed, or lost): re-set that rod, the waiting fish strike again
     if (this.active && st === 'lost' && !this._lostMark) { this._lostMark = true; if (this.run) this.run.lost++; }
     if (this.active && st === 'idle') {
@@ -301,7 +343,8 @@ class Trolling {
       for (const o of this.rods) if (o.st === 'hooked') { o.st = 'strike'; o.t = 0; o.win = TROLL_BITE.waitWindow * getFishingGear(this.gs).hookWindow; }
     }
     // signs
-    if (this.running && this.fuel > 0 && this.v > 0.2) { this.nextSign -= dt; if (this.nextSign <= 0) { this._spawnSign(G); this.nextSign = 13 + Math.random() * 9; } }
+    if (this.running && this.fuel > 0 && this.v > 0.2) { this.nextSign -= dt * E.signs; if (this.nextSign <= 0) { this._spawnSign(G); this.nextSign = 13 + Math.random() * 9; } }
+    this._updateShadow(dt, G, E);
     for (const s of this.signs) {
       s.x += this.px * dt; s.t += dt;
       if (!s.announced && s.x > G.W * 0.06) { s.announced = true; sc._floater(s.kind === 'birds' ? '鸟山！鱼群就在下面' : `${_TR_SIGN_NAME[s.sub]}！下面藏着鱼`, Math.max(90, s.x + 40), G.horizonY + 8, '#ffe3a3', 16, 1.8, 'pop'); }
@@ -327,7 +370,8 @@ class Trolling {
           const evWait = typeof GameEvents !== 'undefined' ? GameEvents.biteSpeed(TROLL_ZONE) : 1; // V3-G: < 1 = bites come sooner
           // V3-I: baits act through √biteSpeed here — a run's length is set by fuel, so the full bait bonus (×2 with
           // 幸运鱼饵 ×3 + 夜光鱼饵) doubled the fish per run and made trolling ~3× dock fishing per stamina (sim_economy)
-          const rate = TROLL_BITE.base / Math.sqrt(gear.biteSpeed) / Math.max(0.2, evWait) * (near ? 1 + (TROLL_BITE.sign - 1) * near.k : 1) * (0.7 + 0.3 * Math.min(1.4, this.v));
+          const rate = TROLL_BITE.base / Math.sqrt(gear.biteSpeed) / Math.max(0.2, evWait) * (near ? 1 + (TROLL_BITE.sign - 1) * near.k : 1) * (0.7 + 0.3 * Math.min(1.4, this.v))
+            * E.bite * (night && E.night ? E.nightBite : 1); // V4-A 声呐 / 夜航灯组
           if (Math.random() < rate * dt) {
             const def = this.pickSpecies(r, G);
             if (def) this._startChase(r, def, G);
@@ -372,11 +416,32 @@ class Trolling {
     if (this.running && this.fuel <= 0 && st === 'idle' && !this.active && !this.rods.some(r => ['chase', 'strike', 'hooked'].includes(r.st))) this.endRun();
   }
 
+  /** V4-A 彩色声呐: now and then a 巨物's shadow cruises under the boat; a lure near it can raise the giant. */
+  _updateShadow(dt, G, E) {
+    if (this.shadow) {
+      const s = this.shadow; s.t += dt; s.x += (this.px * 0.35 + s.vx) * dt;
+      if (s.taken && !s.fading) { s.fading = true; s.dur = Math.min(s.dur, s.t + 0.8); } // it went for a lure
+      if (s.t > s.dur || s.x > G.W + 200) this.shadow = null;
+      return;
+    }
+    if (!E.shadow || !this.running || this.fuel <= 0 || this.v < 0.2) return;
+    this.nextShadow -= dt;
+    if (this.nextShadow > 0) return;
+    this.nextShadow = 28 + Math.random() * 22 - E.sonar * 4;
+    const pool = this.pool(), ctx = typeof fishSpawnContext === 'function' ? fishSpawnContext(pool === TROLL_FISH ? TROLL_ZONE : null) : {};
+    const cand = Object.keys(pool).map(Number).filter(id => typeof BOSS_LIST !== 'undefined' && BOSS_LIST[id] && FISH_TYPES[id] && FISH_TYPES[id].catchable && (typeof fishAvailable !== 'function' || fishAvailable(id, (pool[id] && pool[id].relax) ? { ...ctx, weather: pool[id].relax.includes('weather') ? undefined : ctx.weather, season: pool[id].relax.includes('season') ? undefined : ctx.season } : ctx)));
+    if (!cand.length) return;
+    const def = FISH_TYPES[cand[Math.floor(Math.random() * cand.length)]];
+    this.shadow = { def, x: -G.W * 0.1, y: G.waterY + (G.floorY - G.waterY) * (0.45 + Math.random() * 0.25), vx: 26 + Math.random() * 20, t: 0, dur: 14 + Math.random() * 6, taken: false };
+    this.sc._floater(`声呐：${def.name}的影子！`, G.W * 0.5, G.waterY + (G.floorY - G.waterY) * 0.3, '#ff9a8a', 16, 2, 'pop');
+    AudioManager.sfxBiteAlarm?.();
+  }
+
   /* ---------- render (replaces FishingScene#render while trolling) ---------- */
   render(dt) {
     const sc = this.sc, ctx = sc.ctx, W = sc.W, H = sc.H;
     if (sc._hintEl && !sc._hintEl.classList.contains('hidden')) sc._hintEl.classList.add('hidden');
-    this.env.ensure(getCurrentTimeOfDay(), getCurrentWeather(), W, H, sc.canvas.dpr || 1);
+    const RT = this.route(); this.env.ensure(getCurrentTimeOfDay(), getCurrentWeather(), W, H, sc.canvas.dpr || 1, RT ? RT.theme : 'offshore'); // V4-A route theme
     sc.update(dt);
     const G = sc._geo(), env = this.env, t = sc.t, st = sc.state;
     ctx.save();
@@ -385,6 +450,8 @@ class Trolling {
     if (cam.shake > 0) { const a = cam.amp * (cam.shake / (cam.shakeDur || 0.3)); ctx.translate((Math.random() - 0.5) * 2 * a, (Math.random() - 0.5) * 2 * a); }
     env.drawSky(ctx, t, dt);
     env.drawUnder(ctx, t, dt);
+    this._drawNightLights(ctx, G); // V4-A
+    this._drawSonar(ctx, G);       // V4-A
     this._drawSignsUnder(ctx, G);
     this._drawBubbles(ctx);
     // lures + their underwater line, fish at the lures
@@ -411,12 +478,72 @@ class Trolling {
     env.drawFront(ctx, t, dt);
     sc._drawFloaters(ctx);
     ctx.restore();
-    sc._drawHUD(ctx, G);
+    // V4-A: the zone pill names the route (FishingScene#zone is a getter: shadow it on the instance for this call)
+    const swap = RT && RT.id !== 'offshore' && sc.zone && !Object.prototype.hasOwnProperty.call(sc, 'zone');
+    if (swap) Object.defineProperty(sc, 'zone', { value: Object.assign(Object.create(sc.zone), { name: RT.name }), configurable: true });
+    try { sc._drawHUD(ctx, G); } finally { if (swap) delete sc.zone; }
     if (st === 'idle' || st === 'fight') this._drawRodBadges(ctx, G);
     if (st === 'reveal') sc._drawReveal(ctx, G, dt);
     if (sc._boss && typeof BossFight !== 'undefined') BossFight.drawOverlay(ctx, sc, G, dt); // V3-F: boss bar, intro, result show
     _checkTimeTransition();
     TrollHud.sync(this);
+  }
+
+  /* ---------- V4-A: night lights, sonar ---------- */
+  _drawNightLights(ctx, G) {
+    const E = this.eff(); if (E.light < 2 || !(this.env.tod === 'night' || this.env.tod === 'evening')) return;
+    const x = G.sternX - G.boatLen * 0.25, y = G.waterY, R = (G.floorY - G.waterY) * (E.light >= 3 ? 0.9 : 0.6);
+    if (!this._lampGrad || this._lampKey !== `${x}|${y}|${R}`) { const g = ctx.createRadialGradient(x, y, 6, x, y + R * 0.3, R); g.addColorStop(0, 'rgba(255,236,170,0.32)'); g.addColorStop(1, 'rgba(255,236,170,0)'); this._lampGrad = g; this._lampKey = `${x}|${y}|${R}`; }
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = this._lampGrad; ctx.fillRect(x - R, y, R * 2, R * 1.3);
+    // baitfish drawn to the light
+    ctx.fillStyle = 'rgba(230,240,220,0.55)';
+    for (let i = 0; i < 12; i++) { const a = this.sc.t * (0.8 + (i % 3) * 0.2) + i * 0.52, bx = x + Math.cos(a) * R * 0.35, by = y + R * 0.3 + Math.sin(a * 1.3) * R * 0.15; ctx.beginPath(); ctx.ellipse(bx, by, 3, 1.1, Math.cos(a) > 0 ? 0.3 : -0.3, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
+  }
+  _drawSonar(ctx, G) {
+    const E = this.eff(); if (E.sonar < 1) return;
+    const sc = this.sc, t = sc.t, ox = G.bowX + G.boatLen * 0.42, oy = G.waterY + 22 * G.k, len = G.floorY - oy, col = E.sonar >= 2 ? '95,224,176' : '168,224,227';
+    ctx.save();
+    // the cone under the hull with a ping that travels down it
+    const half = 0.42 + E.sonar * 0.06;
+    ctx.fillStyle = `rgba(${col},0.05)`; ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ox - Math.tan(half) * len, G.floorY); ctx.lineTo(ox + Math.tan(half) * len, G.floorY); ctx.closePath(); ctx.fill();
+    const u = (t * 0.55) % 1, pr = u * len;
+    ctx.strokeStyle = `rgba(${col},${(0.35 * (1 - u)).toFixed(3)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(ox, oy, pr, Math.PI / 2 - half, Math.PI / 2 + half); ctx.stroke();
+    // schools still out of sight: a chip at the left edge with the distance
+    const ahead = this.signs.filter(s => s.x < -20).sort((a, b) => b.x - a.x)[0];
+    if (ahead && this.running) {
+      const m = Math.max(10, Math.round(-ahead.x / Math.max(1, G.W) * 400)), y = G.waterY + 40 * G.k;
+      ctx.fillStyle = `rgba(${col},0.85)`;
+      for (let i = 0; i < 7; i++) { const a = t * 2 + i; ctx.beginPath(); ctx.arc(14 + Math.cos(a) * 6 + i * 2, y + 16 + Math.sin(a * 1.4) * 5, 1.8, 0, Math.PI * 2); ctx.fill(); }
+      sc._text(ctx, `声呐：${ahead.kind === 'birds' ? '鱼群' : '漂流物'} ${m} 米`, 12, y, 12, `rgb(${col})`, 'left', true, '700');
+    }
+    // blips on the fish chasing the lures; bait balls under the birds
+    ctx.fillStyle = `rgba(${col},0.8)`;
+    for (const s of this.signs) if (s.kind === 'birds' && s.x > -10 && s.x < G.W + 10) { for (let i = 0; i < 5; i++) { ctx.globalAlpha = 0.4 + 0.4 * Math.sin(t * 6 + i); ctx.fillRect(s.x - 20 + i * 9, G.waterY + 30 * G.k + Math.sin(t * 3 + i) * 4, 3, 3); } }
+    ctx.globalAlpha = 1;
+    for (const r of this.rods) {
+      const f = r.fish; if (!f || r.st !== 'chase' || r.t < 0) continue;
+      const boss = typeof BossFight !== 'undefined' && BossFight.isBoss(f.def, f);
+      ctx.strokeStyle = boss ? 'rgba(255,120,110,0.9)' : `rgba(${col},0.9)`; ctx.lineWidth = boss ? 2.4 : 1.4;
+      ctx.beginPath(); ctx.arc(f.x, f.y, (boss ? 26 : 16) + Math.sin(t * 8) * 2, 0, Math.PI * 2); ctx.stroke();
+      if (boss && E.shadow) sc._text(ctx, '巨物！', f.x, f.y - 34, 13, '#ff9a8a', 'center', true, '800');
+    }
+    // a 巨物's shadow cruising deep (彩色声呐+)
+    const s = this.shadow;
+    if (s && s.def) {
+      const a = Math.min(1, s.t / 1.2, (s.dur - s.t) / 1.2), L = Math.max(90, Math.min(220, (s.def.size?.w || 120) * 1.4)) * G.vs;
+      ctx.globalAlpha = 0.55 * Math.max(0, a);
+      ctx.fillStyle = 'rgba(4,12,24,0.85)';
+      ctx.beginPath(); ctx.ellipse(s.x, s.y, L * 0.5, L * 0.13, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(s.x - L * 0.45, s.y); ctx.lineTo(s.x - L * 0.68, s.y - L * 0.16 + Math.sin(t * 5) * 4); ctx.lineTo(s.x - L * 0.64, s.y + L * 0.14 + Math.sin(t * 5) * 4); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(s.x - L * 0.05, s.y - L * 0.1); ctx.lineTo(s.x + L * 0.05, s.y - L * 0.24); ctx.lineTo(s.x + L * 0.12, s.y - L * 0.1); ctx.closePath(); ctx.fill();
+      ctx.globalAlpha = Math.max(0, a);
+      ctx.strokeStyle = `rgba(255,120,110,${(0.5 + 0.4 * Math.sin(t * 6)).toFixed(3)})`; ctx.lineWidth = 2; ctx.setLineDash([6, 5]);
+      ctx.beginPath(); ctx.ellipse(s.x, s.y, L * 0.62, L * 0.24, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      sc._text(ctx, `巨物影子 · ${s.def.name}`, Math.max(80, Math.min(G.W - 80, s.x)), s.y - L * 0.3, 13, '#ffb4a8', 'center', true, '800');
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
   }
 
   _drawUnderRod(ctx, G, r, dt) {
@@ -592,6 +719,11 @@ class Trolling {
     ctx.restore();
   }
   _drawBoat(ctx, G) {
+    if (typeof BoatArt !== 'undefined' && typeof Boat !== 'undefined') { // V4-A: paint + upgrades
+      const B = Boat.ensure(this.gs);
+      BoatArt.draw(ctx, { x0: G.bowX, top: G.deckY, Lb: G.boatLen, k: G.k, lk: this.env.light, night: this.env.tod === 'night', evening: this.env.tod === 'evening', t: this.sc.t, v: this.v, waterY: this.env.L.waterY, paint: Boat.paint(this.gs), lv: B ? B.lv : {} });
+      return;
+    }
     const k = G.k, x0 = G.bowX, x1 = G.sternX, Lb = G.boatLen, top = G.deckY, wl = top + 15 * k, keel = top + 33 * k, lk = this.env.light;
     const C = (h, m = 0.42) => _envCss(_envMul(h, m + (1 - m) * lk));
     ctx.save();
@@ -658,10 +790,12 @@ class Trolling {
     if (!this.running) return (this.gs.stamina ?? 100) <= 0 ? '体力耗尽了，回去休息吧' : '点「开始拖钓」出航';
     if (this.fuel <= 0) return '油用完了，收竿返航…';
     if (this.rods.some(r => r.st === 'chase' && r.t > 0)) return '有鱼在追假饵……';
+    if (this.shadow && !this.shadow.taken) return `声呐上有${this.shadow.def.name}的影子——让假饵从它头上过！`; // V4-A
     const G = this.geo();
     if (this.rods.some(r => r.st === 'set' && this.signAt(this.lurePos(r, G).x, G))) return '鸟山/漂流物就在假饵上面，留意！';
     if (this.fuel < 0.2) return '油快用完了，抓紧最后的机会';
-    return `拖钓中 · 船速「${TROLL_SPEEDS[this.speed].name}」· 等竿子响`;
+    const R = this.route();
+    return `${R && R.id !== 'offshore' ? R.name + ' · ' : ''}拖钓中 · 船速「${TROLL_SPEEDS[this.speed].name}」· 等竿子响`;
   }
   btn(i) { return document.querySelector(`#troll-hud .tr-rod[data-a="rod${i}"]`); }
   say(who, text, el, ms = 4500) { if (typeof Story !== 'undefined' && Story.say && !Story.active?.()) Story.say({ who, text, el: el && el.offsetParent ? el : null, ms }); }
@@ -705,13 +839,14 @@ const TrollHud = {
     const ic = (n, s) => (typeof icon === 'function' ? icon(n, s) : '');
     el.innerHTML = `
       <div class="tr-start hidden" role="group" aria-label="远洋拖钓">
-        <div class="tr-start-t">${ic('boat', 20)}远洋拖钓</div>
+        <div class="tr-start-t">${ic('boat', 20)}<span class="tr-start-name">远洋拖钓</span></div>
         <div class="tr-start-sub">油费 <b>${TROLL_COST.coins}</b> 金币 · 体力 <b>${TROLL_COST.stamina}</b> · 航程约 ${TROLL_COST.fuelSec} 秒</div>
+        <div class="tr-voy" role="group" aria-label="小鲸号"><button class="tr-voy-b tr-chart" data-a="chart" aria-label="远航海图：换航线">${ic('dock', 16)}<span>航线</span></button><button class="tr-voy-b tr-dock" data-a="dock" aria-label="小鲸号船坞：升级">${ic('boat', 16)}<span>船坞</span></button></div>
         <button class="btn btn-primary tr-go" data-a="go" aria-label="开始拖钓（Enter）">${ic('fishing', 18)}开始拖钓<kbd>Enter</kbd></button>
         <div class="tr-last"></div>
       </div>
       <div class="tr-ctrl hidden">
-        <div class="tr-fuel" role="meter" aria-label="油量" aria-valuemin="0" aria-valuemax="100"><span class="tr-fuel-l">油量</span><div class="tr-fuel-track"><div class="tr-fuel-fill"></div></div></div>
+        <div class="tr-fuel" role="meter" aria-label="油量" aria-valuemin="0" aria-valuemax="100"><span class="tr-fuel-l">油量</span><div class="tr-fuel-track"><div class="tr-fuel-fill"></div></div><span class="tr-hold hidden" aria-label="冷藏舱"></span></div>
         <div class="tr-speed" role="group" aria-label="船速（↑↓）">
           ${TROLL_SPEEDS.map((s, i) => `<button class="tr-sp" data-a="sp${i}" aria-label="船速：${s.name}（${s.kn} 节）">${s.name}</button>`).join('')}
         </div>
@@ -723,6 +858,7 @@ const TrollHud = {
     const act = (a, e) => {
       const sc = Game.fishing, T = sc && sc._troll; if (!T || !sc._isLive()) return;
       if (a === 'go') T.startRun();
+      else if (a === 'chart' || a === 'dock') { if (typeof VoyageUI !== 'undefined') VoyageUI.open(a); } // V4-A
       else if (a.startsWith('sp')) T.setSpeed(Number(a.slice(2)));
       else if (a.startsWith('rod')) {
         const ok = T.grabIdx(Number(a.slice(3)));
@@ -750,15 +886,26 @@ const TrollHud = {
     const live = T.running || T.rods.some(r => r.st !== 'stow');
     this._set('live', live, v => { el.querySelector('.tr-start').classList.toggle('hidden', v); el.querySelector('.tr-ctrl').classList.toggle('hidden', !v); el.querySelector('.tr-rods').classList.toggle('hidden', !v); });
     if (!live) {
+      // V4-A: the start card reads the route and its costs
+      const R = T.route(), C = T.cost();
+      this._set('route', R ? `${R.id}|${C.coins}|${C.stamina}|${C.fuelSec}` : 'none', () => {
+        el.querySelector('.tr-start-name').textContent = R && R.id !== 'offshore' ? `远航 · ${R.name}` : '远洋拖钓';
+        el.querySelector('.tr-start-sub').innerHTML = `油费 <b>${C.coins}</b> 金币 · 体力 <b>${C.stamina}</b> · 航程约 ${C.fuelSec} 秒`;
+        el.querySelector('.tr-chart span').textContent = R ? `航线 · ${R.name}` : '航线';
+        el.querySelector('.tr-start').dataset.route = R ? R.id : 'offshore';
+      });
+      this._set('voy', typeof VoyageUI !== 'undefined', v => el.querySelector('.tr-voy').classList.toggle('hidden', !v));
       const closed = Trolling.closed();
       this._set('closed', !!closed, v => { const b = el.querySelector('.tr-go'); b.classList.toggle('tr-closed', v); b.setAttribute('aria-disabled', v ? 'true' : 'false'); });
-      const L = T.last, txt = closed ? closed : L ? (L.n ? `上一趟：${L.n} 条 · ${[...new Set(L.names)].join('、')}` : `上一趟：空军${L.strikes ? `（响竿 ${L.strikes} 次）` : ''}`) : '鸟山和漂流物下面鱼最多 · 船速决定来什么鱼';
+      const L = T.last, txt = closed ? closed : L ? (L.n ? `上一趟：${L.n} 条 · ${[...new Set(L.names)].join('、')}${L.bonus || L.hold ? ` · 加价 +${(L.bonus || 0) + (L.hold || 0)}` : ''}` : `上一趟：空军${L.strikes ? `（响竿 ${L.strikes} 次）` : ''}`) : '鸟山和漂流物下面鱼最多 · 船速决定来什么鱼';
       this._set('last', txt, v => { el.querySelector('.tr-last').textContent = v; });
       return;
     }
     const pct = Math.round(T.fuel * 100);
     this._set('fuel', pct, v => { el.querySelector('.tr-fuel-fill').style.width = v + '%'; el.querySelector('.tr-fuel').setAttribute('aria-valuenow', v); el.querySelector('.tr-fuel').classList.toggle('low', v < 20); });
     this._set('speed', T.speed, v => el.querySelectorAll('.tr-sp').forEach((b, i) => { b.classList.toggle('on', i === v); b.setAttribute('aria-pressed', i === v ? 'true' : 'false'); }));
+    const cap = T.eff().hold; // V4-A 冷藏舱 x/y
+    this._set('hold', cap ? `${T.hold.length}/${cap}` : '', v => { const h = el.querySelector('.tr-hold'); h.classList.toggle('hidden', !v); h.textContent = v ? `冷藏 ${v}` : ''; });
     const rs = T.rods.map(r => r.st).join(',');
     this._set('rods', rs, () => el.querySelectorAll('.tr-rod').forEach((b, i) => { const s = T.rods[i].st; b.classList.toggle('strike', s === 'strike'); b.classList.toggle('busy', s === 'chase'); b.classList.toggle('off', s === 'stow' || s === 'reset'); }));
   },
@@ -809,6 +956,7 @@ const TrollHud = {
   window.addEventListener('keydown', e => {
     const sc = typeof Game !== 'undefined' ? Game.fishing : null;
     if (!sc || !sc._isLive() || !sc._trollMode() || !sc._troll || typing() || (typeof UIManager !== 'undefined' && UIManager.active)) return;
+    if (typeof VoyageUI !== 'undefined' && VoyageUI.isOpen()) return; // V4-A
     const T = sc._troll;
     if (sc.state !== 'idle') return;
     if (['1', '2', '3'].includes(e.key)) { e.preventDefault(); if (e.repeat) return; if (T.grabIdx(Number(e.key) - 1)) { sc.spaceDown = true; T._holdKey = e.code; } }
@@ -826,7 +974,7 @@ const TrollHud = {
     try {
       if (typeof this._trollMode === 'function' && this._trollMode() && this._troll) {
         const T = this._troll, D = T.data();
-        if (T.run) T.run.catches.push(fish.type);
+        if (T.run) { T.run.catches.push(fish.type); if (typeof Voyage !== 'undefined') T.run.haul = (T.run.haul || 0) + Voyage.value(fish); } // V4-A haul
         D.catches = (D.catches || 0) + 1;
         if (!(D.best[fish.type] >= fish.weightKg)) D.best[fish.type] = fish.weightKg;
         const bonus = Math.round((SCORE_RARITY[fish.def.rarity] || 0) * 0.5);
@@ -835,6 +983,36 @@ const TrollHud = {
       }
     } catch (e) { console.warn('trolling catch', e); }
     return info;
+  };
+
+  // V4-A 冷藏舱: a fish kept while the basket is full goes into the hold (sold on arrival); the reveal card's
+  // 「鱼篮已满」 button turns into 「放进冷藏舱」
+  const origResolve = P._resolveReveal, origReveal = P._drawReveal;
+  const holdCase = sc => {
+    if (!sc._trollMode() || !sc._troll || !sc._troll.run) return false;
+    const f = sc.hooked; return !!(f && !f.def.stackable && sc.gs.basket.length >= _FISHING_BASKET_CAP && sc._troll.holdSpace() > 0);
+  };
+  P._resolveReveal = function (keep) {
+    if (keep && (this.state === 'reveal' || this.state === 'land') && holdCase(this)) {
+      const f = this.hooked, T = this._troll;
+      f.scene = 'basket'; f.age = 0; f.captured = false; f._rot = 0; delete f._st; delete f._prof;
+      T.hold.push(f);
+      Game.notify(`${f.def.name} 放进了冷藏舱（${T.hold.length}/${T.eff().hold}），到港直接卖`, 'success');
+      AudioManager.sfxCoin?.();
+      this.hooked = null; this.reveal = null; this.revealInfo = null; this.bobber = null;
+      UIManager.updateHUD(); Game._requestAutosave?.();
+      this._setState('idle');
+      return;
+    }
+    return origResolve.apply(this, arguments);
+  };
+  P._drawReveal = function (ctx, G, dt) {
+    if (!holdCase(this)) return origReveal.apply(this, arguments);
+    const real = this.gs;
+    this.gs = Object.create(real, { basket: { value: { length: 0 }, configurable: true } }); // draw the keep button enabled
+    try { origReveal.apply(this, arguments); } finally { this.gs = real; }
+    const b = this.reveal && this.reveal.buttons && this.reveal.buttons[0];
+    if (b) { ctx.save(); ctx.fillStyle = '#7fd4ff'; this._rr(ctx, b.x, b.y, b.w, b.h, 14); ctx.fill(); this._text(ctx, '放进冷藏舱', b.x + b.w / 2, b.y + b.h / 2, 16, '#071624', 'center', false, '800'); ctx.restore(); }
   };
 
   const later = () => {

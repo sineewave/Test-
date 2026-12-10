@@ -9,6 +9,9 @@
 // human-ish 抢竿 and the fight model incl. 巨物 boss fights), festivals (樱花赛 / 夏日祭 / 黄鱼汛 / 冰钓节),
 // chapters 7–8 (1200-coin supplies, night fishing, voyage, deep night legend), resident arcs and the v3
 // achievements' pearls — and benchmarks every zone + trolling for coins per stamina / per game hour (--bench).
+// V4-A: the late-game coin sink — 小鲸号 upgrades bought when the player is flush (ledger 'boat'), trolling trips on
+// the farthest open voyage route (fuel, the co-op's 收购加价), and --bench rows for every route with the boat at
+// the route's required levels (req) and maxed out (max).
 //
 // Usage: node tools/sim_economy.js [days=30] [seeds=4] [--json out.json] [--quiet] [--root dir] [--bench]
 // Prints a per-day table averaged over the seeds, the plan targets, and a few exploit checks.
@@ -509,6 +512,30 @@ function simulate({ days, seed, bench, ch6By }) {
     try { if (Trolling.closed()) return false; } catch (e) { /* */ }
     return gs.coins >= TROLL_COST.coins + 40 && gs.stamina > TROLL_COST.stamina + 0.2 * gs.maxStamina;
   }
+  /* ---------- V4-A: 小鲸号 upgrades + voyage routes ---------- */
+  const BOATSIM = typeof Boat !== 'undefined' && typeof Voyage !== 'undefined';
+  let routeFor = null;
+  if (BOATSIM) routeFor = T => { // the farthest open route this trip can afford (fuel, stamina, night lights)
+    const b = Boat.ensure(gs); let pick = 'offshore';
+    for (const r of VOYAGE_ROUTES) {
+      if (!b.unlocked.includes(r.id) || Voyage.nightBlock(r, gs)) continue;
+      const c = Voyage.cost(r, gs); if (gs.coins >= c.coins + 400 && gs.stamina > c.stamina + 0.2 * gs.maxStamina) pick = r.id;
+    }
+    b.route = pick; void T;
+  };
+  /** Buys the cheapest next upgrade while the player stays comfortably flush (keeps ~40 % + 1500 in hand). */
+  function boatShop() {
+    if (!BOATSIM || !Boat.repaired(gs)) return;
+    for (let n = 0; n < 4; n++) {
+      let best = null;
+      for (const k of BOAT_UP_KEYS) { const c = Boat.nextCost(k, gs); if (c != null && (!best || c < best.c)) best = { k, c }; }
+      if (!best || gs.coins < best.c * 1.4 + 1500) break;
+      let ok = false; as('boat', () => { ok = Boat.buy(best.k); });
+      if (!ok) break;
+      day.bought.push(`${BOAT_UPGRADES[best.k].name}${Boat.lv(best.k, gs)}`);
+    }
+    Voyage.checkUnlocks(gs, true);
+  }
   /** One run: fuel + stamina, ~70 s of cruising; each strike a human grabs ~88 % of the time, then the fight model. */
   function trollRun() {
     const sc = Game.fishing; if (!sc) return false;
@@ -517,9 +544,13 @@ function simulate({ days, seed, bench, ch6By }) {
     sc.zone = OFF; gs.currentZone = 'offshore'; sc.state = 'idle';
     const T = sc._troll;
     if (gs.basket.length >= 7) emptyBasket();
+    if (routeFor && typeof Voyage !== 'undefined') routeFor(T); // V4-A: the farthest route the player can sail now
+    const C = typeof T.cost === 'function' ? T.cost() : TROLL_COST;
     const c0 = gs.coins, s0 = gs.stamina;
     let ok = false; as('fuel', () => { ok = T.startRun(); });
     if (!ok) return false;
+    const os = T._settle; if (os) T._settle = function (Rn) { let res; as('troll', () => { res = os.call(this, Rn); }); return res; }; // V4-A co-op bonus → 'troll'
+    const rid = T.runRoute || 'offshore'; stats.troll.routes = stats.troll.routes || {}; stats.troll.routes[rid] = (stats.troll.routes[rid] || 0) + 1;
     stats.troll.runs++;
     const gear = getFishingGear(gs), dt = 1 / 15;
     T.speed = R() < 0.5 ? 0 : 1 + (R() < 0.3 ? 1 : 0); // mostly 慢/中, sometimes 快 for 旗鱼
@@ -547,10 +578,13 @@ function simulate({ days, seed, bench, ch6By }) {
       }
     }
     if (T.running) T.endRun();
+    if (os) T._settle = os;
+    const bonus = T.last ? (T.last.bonus || 0) + (T.last.hold || 0) : 0; // V4-A 收购加价 / 冷藏舱
+    value += bonus; stats.troll.value = (stats.troll.value || 0) + bonus; stats.troll.lastCost = C.coins;
     advance(t + fightT);
-    const st = s0 - gs.stamina; stats.troll.stamina += st; stats.troll.coins += value - TROLL_COST.coins; stats.troll.mins += TROLL_COST.minutes + t + fightT;
+    const st = s0 - gs.stamina; stats.troll.stamina += st; stats.troll.coins += value - C.coins; stats.troll.mins += C.minutes + t + fightT;
     (stats.troll.log = stats.troll.log || []).push([Math.round(t), stats.troll.strikes, stats.troll.lands, Math.round(st), minute(), T.speed]);
-    econ.zone.offshore = 0.8 * (econ.zone.offshore || 0) + 0.2 * (value - TROLL_COST.coins) / Math.max(1, st);
+    econ.zone.offshore = 0.8 * (econ.zone.offshore || 0) + 0.2 * (value - C.coins) / Math.max(1, st);
     closeModals();
     return true;
   }
@@ -648,7 +682,7 @@ function simulate({ days, seed, bench, ch6By }) {
             const L0 = stats.troll.lands, V0 = stats.troll.value || 0, r0 = stats.troll.rare || 0, l0 = stats.troll.legend || 0;
             if (!trollRun()) continue; acc.runs++;
             // count from the run's own tally (a run can fill the basket, which gets sold mid-run)
-            acc.n += stats.troll.lands - L0; acc.coins += (stats.troll.value || 0) - V0 - TROLL_COST.coins;
+            acc.n += stats.troll.lands - L0; acc.coins += (stats.troll.value || 0) - V0 - (stats.troll.lastCost ?? TROLL_COST.coins);
             acc.rare += (stats.troll.rare || 0) - r0; acc.legend += (stats.troll.legend || 0) - l0; gs.basket = []; gs.stacks = {};
           } else {
             const f = oneCatch(z); if (f) got.push(f);
@@ -664,6 +698,30 @@ function simulate({ days, seed, bench, ch6By }) {
         gs.basket = []; gs.stacks = {};
         out[pk + ':' + z] = acc;
       }
+    }
+    if (BOATSIM) { // V4-A: voyage routes, late gear, the boat at the route's required levels and maxed
+      gs.inventory = {}; for (const it of PRESETS.late) { const [id, n] = it.split('*'); gs.inventory[id] = Number(n || 1); }
+      routeFor = null;
+      const b = Boat.ensure(gs); b.unlocked = VOYAGE_ROUTES.map(r => r.id);
+      for (const mode of ['req', 'max']) for (const r of VOYAGE_ROUTES) {
+        b.lv = mode === 'max' ? { sonar: 3, cold: 4, tank: 3, light: 3 } : { sonar: 0, cold: 0, tank: 0, light: 0, ...Object.fromEntries(BOAT_UP_KEYS.filter(k => r.req[k]).map(k => [k, r.req[k]])) };
+        b.route = r.id;
+        const acc = { n: 0, coins: 0, stamina: 0, mins: 0, rare: 0, legend: 0, boss: 0, bossWon: 0, runs: 0 };
+        for (let i = 0; i < 40; i++) {
+          gs.clock.day = 1 + Math.floor(R() * 112); gs.clock.minute = 420 + Math.floor(R() * 840);
+          gs.clock.wx = { today: Clock.rollFor(gs.clock.day), changeAt: null, changeTo: null, tomorrow: 'sunny' };
+          if (typeof GameEvents !== 'undefined') { GameEvents._memo = null; }
+          try { if (Trolling.closed() || Voyage.nightBlock(r, gs)) { i--; continue; } } catch (e) { /* */ }
+          gs.basket = []; gs.stacks = {}; gs.stamina = gs.maxStamina = 400; gs.coins = 1e5;
+          const m0 = gs.clock.minute, bf = stats.boss.fights, bw = stats.boss.won, L0 = stats.troll.lands, V0 = stats.troll.value || 0, r0 = stats.troll.rare || 0, l0 = stats.troll.legend || 0;
+          if (!trollRun()) continue; acc.runs++;
+          acc.n += stats.troll.lands - L0; acc.coins += (stats.troll.value || 0) - V0 - stats.troll.lastCost;
+          acc.rare += (stats.troll.rare || 0) - r0; acc.legend += (stats.troll.legend || 0) - l0;
+          acc.stamina += 400 - gs.stamina; acc.mins += gs.clock.minute - m0; acc.boss += stats.boss.fights - bf; acc.bossWon += stats.boss.won - bw;
+        }
+        out[`boat-${mode}:@${r.id}`] = acc;
+      }
+      gs.basket = []; gs.stacks = {};
     }
     return { bench: out };
   }
@@ -742,6 +800,7 @@ function simulate({ days, seed, bench, ch6By }) {
     let reserve = 80 + 100 * ((brRoom().fry || []).length > 0 ? 1 : 0);
     const c7s = gs.story?.ch7; if (c7s && c7s.stage === 'quest' && !c7s.prog.supply) reserve = Math.max(reserve, CH7_CFG.supplyCoins + 240); // saving up for 小鲸号's supplies
     shop(reserve);
+    boatShop(); // V4-A
     advance(Math.max(0, 1200 - minute()));
     tankChores(); watchTank(TANK_VIEW_S * 0.6); manageBreeding(); emptyBasket();
     contestNight();
@@ -761,6 +820,7 @@ function simulate({ days, seed, bench, ch6By }) {
       bossWins: Object.values(gs.bosses || {}).reduce((s, b) => s + (b.n || 0), 0), arcs: typeof NpcArcs !== 'undefined' ? NpcArcs.ids().reduce((s, id) => s + NpcArcs.done(id), 0) : 0,
       ach: Object.keys(gs.achievements || {}).length, fest: (evToday().festival || {}).id || '',
       ch7quest: gs.story?.ch7?.stage === 'quest' && !gs.story.ch7.prog.supply, ch7supply: !!gs.story?.ch7?.prog?.supply,
+      boatLv: BOATSIM ? Boat.total(gs) : 0, boatRoutes: BOATSIM ? Boat.ensure(gs).unlocked.length : 0, // V4-A
     });
     Game._sleeping = false; Game._p5Busy = false;
     Game._p5EndDay('sleep');
@@ -814,7 +874,7 @@ function exploitChecks() {
    Node side: run seeds, average, print
    ====================================================================== */
 const INCOME = ['fishing', 'troll', 'tickets', 'bred', 'lab', 'bounty', 'dive', 'festival', 'arcs', 'ach', 'chapter', 'drops', 'login', 'other'];
-const SPEND = ['gear', 'decor', 'food', 'repair', 'fuel', 'supply', 'other'];
+const SPEND = ['gear', 'decor', 'food', 'repair', 'fuel', 'supply', 'boat', 'other']; // V4-A: 'boat' = 小鲸号 upgrades
 
 async function bench() {
   const browser = await chromium.launch();
@@ -879,11 +939,12 @@ async function main() {
     row.ch = avg(d, r => r.chapter).toFixed(1);
     row.codex = avg(d, r => r.codex).toFixed(1);
     row.gen = avg(d, r => r.maxGen).toFixed(1);
+    row.boat = avg(d, r => r.boatLv).toFixed(1); // V4-A upgrade levels (0..13)
     row.legend = all.filter(r => r.rows[d].legend).length + '/' + all.length;
     row.bought = all[0].rows[d].bought.join(' ');
     table.push(row);
   }
-  const cols = ['day', 'income', 'earned', 'fishing', 'troll', 'tickets', 'bred', 'lab', 'dive', 'bounty', 'festival', 'chapter', 'spent', 'coins', 'visit', 'stars', 'pearls', 'zones', 'rod', 'ch', 'codex', 'gen', 'legend'];
+  const cols = ['day', 'income', 'earned', 'fishing', 'troll', 'tickets', 'bred', 'lab', 'dive', 'bounty', 'festival', 'chapter', 'spent', 'coins', 'visit', 'stars', 'pearls', 'zones', 'rod', 'ch', 'codex', 'gen', 'legend', 'boat'];
   const line = r => cols.map(c => String(r[c]).padStart(c === 'rod' ? 6 : c === 'legend' ? 6 : 7)).join('');
   console.log(cols.map(c => c.padStart(c === 'rod' ? 6 : c === 'legend' ? 6 : 7)).join(''));
   for (const r of table) console.log(line(r) + (QUIET ? '' : '   ' + r.bought));
@@ -906,6 +967,8 @@ async function main() {
   if (process.env.SIMDEBUG) console.log('troll log', JSON.stringify(all[0].stats.troll.log.slice(0, 30)));
   console.log('  dock fishing vs trolling, fresh coins per stamina (days with 远洋渔场 open, avg seeds):', (all.reduce((s, r) => s + r.stats.dock.coins / Math.max(1, r.stats.dock.stamina), 0) / all.length).toFixed(1), 'vs', (all.reduce((s, r) => s + r.stats.troll.coins / Math.max(1, r.stats.troll.stamina), 0) / all.length).toFixed(1));
   console.log('  boss fights won/fought        :', all.map(r => `${r.stats.boss.won}/${r.stats.boss.fights}`).join(' | '));
+  console.log('  V4-A boat levels (end) / routes open / trips by route:', all.map(r => { const x = r.rows[r.rows.length - 1]; return `${x.boatLv}/13 · ${x.boatRoutes} · ${JSON.stringify(r.stats.troll.routes || {})}`; }).join(' | '));
+  console.log('  V4-A boat level 1st reached day (1 / 5 / 9 / 13):', [1, 5, 9, 13].map(n => firstDay(r => r.boatLv >= n)).join('  '));
   const sumCat = (cat) => Math.round(all.reduce((s, r) => s + r.rows.reduce((a, x) => a + (x[cat] || 0), 0), 0) / all.length);
   console.log('  totals over the run (avg)      :', INCOME.map(k => `${k} ${sumCat('in_' + k)}`).join(' · '));
   console.log('  spent                          :', SPEND.map(k => `${k} ${sumCat('out_' + k)}`).join(' · '));
