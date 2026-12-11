@@ -4213,3 +4213,13 @@ body.v4d-photo #story-ring, body.v4d-photo #env-pop, body.v4d-photo #panel-backd
 .bub-tip { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; color: var(--text-300); line-height: 1.45; }
 .bub-tip .ico { flex: 0 0 auto; margin-top: 2px; }
 /* ===== END V4-BUB ===== */
+
+/* ===== V4-R: 团子 4B — coat picker (new game naming card) ===== */
+.lt-coats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; width: 100%; max-width: 320px; }
+.lt-coat { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 44px; padding: 6px 2px 5px; border-radius: 14px; border: 2px solid #e6d3b0; background: #fffaf0; color: #6b5340; font: 600 12px var(--font, inherit); cursor: pointer; transition: border-color .15s, transform .15s, background .15s; }
+.lt-coat canvas { width: 56px; height: 56px; border-radius: 50%; background: radial-gradient(circle at 50% 40%, #2c5a68, #173a46); }
+.lt-coat:active { transform: scale(0.96); }
+.lt-coat.on { border-color: var(--coral-400, #ff8a6b); background: #fff1dc; color: #4a3628; box-shadow: 0 2px 0 rgba(217,185,138,.6); }
+.lt-coat:focus-visible { outline: 2px solid var(--coral-400, #ff8a6b); outline-offset: 2px; }
+@media (max-width: 380px) { .lt-coat canvas { width: 48px; height: 48px; } }
+/* ===== END V4-R ===== */

@@ -24,6 +24,7 @@ Object.assign(Game, {
     Clock.ensure(gs);
     if (!gs.player || typeof gs.player !== 'object') gs.player = {};
     if (typeof gs.player.name !== 'string' || !gs.player.name.trim()) gs.player.name = '团子';
+    if (typeof Cat === 'undefined' || !Cat.COATS || !Cat.COATS[gs.player.coat]) gs.player.coat = 'white'; // V4-R: 团子's coat (saved with gs.player; old saves → 纯白)
     gs.maxStamina = Math.max(100, Math.min(P5_MAX_STAMINA_CAP, Math.round(Number(gs.maxStamina) || 100)));
     gs.stamina = Math.max(0, Math.min(gs.maxStamina, Number.isFinite(gs.stamina) ? gs.stamina : gs.maxStamina));
     if (!gs.today || typeof gs.today !== 'object' || gs.today.day !== gs.clock.day) gs.today = this._p5FreshToday();

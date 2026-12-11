@@ -26,8 +26,8 @@ async function realClick(p, sel, touch) {
   if (touch) await p.touchscreen.tap(cx, cy); else await p.mouse.click(cx, cy);
   return hit;
 }
-const spyReset = p => p.evaluate(() => {
-  if (!window.__v4dSpy) { const h = Cat.HOOKS.head, b = Cat.HOOKS.body; window.__v4dSpy = {}; Cat.HOOKS.head = (ctx, look, o, cur) => { const k = `${Game.scene}:${cur.pose}:head:${look.hat ? look.hat.id : '-'}`; __v4dSpy[k] = (__v4dSpy[k] || 0) + 1; return h(ctx, look, o, cur); }; Cat.HOOKS.body = (ctx, kind, look, br, t) => { const k = `${Game.scene}:${kind}:body:${look.bodyItem ? look.bodyItem.id : '-'}`; __v4dSpy[k] = (__v4dSpy[k] || 0) + 1; return b(ctx, kind, look, br, t); }; }
+const spyReset = p => p.evaluate(() => { // V4-R: the 4B cat draws outfits itself (cached) — record every Cat.draw's outfit instead
+  if (!window.__v4dSpy) { window.__v4dSpy = {}; Cat.onDraw = o => { const L = o.outfit || {}; for (const k of [`${Game.scene}:${o.pose}:head:${L.hat ? L.hat.id : '-'}`, `${Game.scene}:${o.pose}:body:${L.bodyItem ? L.bodyItem.id : '-'}`]) __v4dSpy[k] = (__v4dSpy[k] || 0) + 1; }; }
   for (const k of Object.keys(__v4dSpy)) delete __v4dSpy[k];
 });
 const spy = p => p.evaluate(() => Object.assign({}, window.__v4dSpy));
@@ -80,11 +80,11 @@ async function run(b, name, phone) {
   await spyReset(p);
   await p.evaluate(() => { Game.state.currentZone = 'river'; Game.switchScene('fishing'); }); await W(p, 900);
   s = await spy(p);
-  ok(has(s, /^fishing:fish:head:straw$/) && has(s, /^fishing:sit:body:vest$/), tag('fishing: cat drawn with straw hat + vest'));
+  ok(has(s, /^fishing:\w+:head:straw$/) && has(s, /^fishing:\w+:body:vest$/), tag('fishing: cat drawn with straw hat + vest'));
   await p.screenshot({ path: OUT + name + '-outfit-fishing.png' });
   // ice fishing: the knit hat + scarf win over the wardrobe hat / accessory, clothes stay
-  const ice = await p.evaluate(() => { const o = IceFish.on; IceFish.on = () => true; try { const L = Wardrobe.look('fishing', Game.fishing); return { hat: !!L.hat, acc: !!L.acc, body: !!L.body }; } finally { IceFish.on = o; } });
-  ok(!ice.hat && !ice.acc && ice.body, tag('ice fishing: wardrobe hat / accessory step aside, clothes stay'));
+  const ice = await p.evaluate(() => { const o = IceFish.on; IceFish.on = () => true; try { const L = Wardrobe.look('fishing', Game.fishing); return { hat: L.hat && L.hat.id, acc: !!L.acc, body: !!L.body, ice: L.ice }; } finally { IceFish.on = o; } });
+  ok(ice.hat === 'knit' && ice.ice && !ice.acc && ice.body, tag('ice fishing: knit hat (+ scarf) replace the wardrobe hat / accessory, clothes stay'));
   await spyReset(p);
   await p.evaluate(() => { Game.state.unlockedZones = FISHING_ZONES.map(z => z.id); Game.goDive && Game.goDive('coastal'); }); await W(p, 2400);
   s = await spy(p);

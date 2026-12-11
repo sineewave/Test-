@@ -199,7 +199,7 @@ if (typeof DiveScene !== 'undefined') Object.assign(DiveScene.prototype, {
     return true;
   },
   _sprinkle() {
-    const c = this.cat, x = c.x + c.facing * 52, y = c.y - 2, n = Math.max(8, Quality.n(16));
+    const c = this.cat, x = c.x + c.facing * 52 * (Cat.GAME_K || 1), y = c.y - 2, /* V4-R: the 1.4× cat's paw */ n = Math.max(8, Quality.n(16));
     for (let i = 0; i < n; i++) this.pellets.push({ x: x + (Math.random() - 0.5) * 10, y: y + (Math.random() - 0.5) * 8, vx: c.facing * (30 + Math.random() * 90) + (Math.random() - 0.5) * 40, vy: -20 - Math.random() * 40, ph: Math.random() * 6, life: 14 + Math.random() * 3, bites: 3, r: 2.4 + Math.random() * 1.4 });
     this.feed = { x: x + c.facing * 40, y: y + 20, t: 15 };
     DiveSfx.feed?.();

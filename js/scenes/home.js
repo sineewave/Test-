@@ -134,7 +134,8 @@ class HomeScene {
     const G = this._geo(), r = this.toRoom(G, px, py);
     // the cat first
     const c = this.cat;
-    if (Math.abs(r.x - c.x) < 34 && r.y < c.y + 8 && r.y > c.y - 72 && c.state !== 'sleep') return 'cat';
+    const ck = typeof Cat !== 'undefined' && Cat.GAME_K || 1; // V4-R: the cat is drawn 1.4× bigger → bigger tap area
+    if (Math.abs(r.x - c.x) < 30 * ck && r.y < c.y + 8 && r.y > c.y - 74 * ck && c.state !== 'sleep') return 'cat';
     for (const [k, T] of Object.entries(HOME_TARGETS)) {
       if (r.x >= T.x && r.x <= T.x + T.w && r.y >= T.y && r.y <= T.y + T.h + 30) return k;
     }
@@ -231,7 +232,7 @@ class HomeScene {
       case 'hop': return { pose: 'hop', mood: 'happy' };
       case 'sleep': return { pose: 'sleep', mood: 'neutral' };
       case 'yawnwake': return { pose: 'yawn', mood: 'sleepy' };
-      default: return tired ? { pose: 'yawn', mood: 'sleepy' } : { pose: 'sit', mood: 'neutral' };
+      default: return tired ? { pose: 'yawn', mood: 'sleepy' } : { pose: c.poseT > 4 && c.until > 5 ? 'sit' : 'idle', mood: 'neutral' }; // V4-R: stands idle (sits when lingering)
     }
   }
   _floater(text, ux, uy) { this.floaters.push({ text, x: ux, y: uy, t: 0 }); }
@@ -278,6 +279,7 @@ class HomeScene {
     this._drawSunbeam(ctx, L, wx);
     this._drawCat(ctx, L);
     this._drawLight(ctx, L, left, right, top, bottom);
+    if (typeof Cat !== 'undefined' && Cat.glow && Cat.lastLantern && Cat.lastLantern.lit) Cat.glow(ctx, Cat.lastLantern, this.t, this.cat.state === 'sleep' ? 0.6 : 1.35); // V4-R: the lantern lights the room after the night shade
     this._drawLabels(ctx);
     this._drawFloaters(ctx);
     ctx.restore();
@@ -708,8 +710,9 @@ class HomeScene {
     let y = c.y;
     if (c.state === 'sleep' || c.state === 'yawnwake') y = -60;      // on the bed
     if (c.state === 'treadmill') y = -24;
+    const ck = Cat.GAME_K || 1; // V4-R: 1.4× in-game cat
     const light = Math.max(0.42, Math.min(1, (L.amb[0] + L.amb[1] + L.amb[2]) / 765 + L.lamp * 0.25));
-    Cat.draw(ctx, c.x, y, { pose: p.pose, mood: p.mood, t: this.t + (c.state === 'hop' ? 0 : 0), scale: 1.12, facing: c.state === 'sleep' ? 1 : c.facing, light, phase: c.state === 'treadmill' ? this.t * 15 : undefined, outfit: typeof Wardrobe !== 'undefined' ? Wardrobe.look('home', this) : null }); // V4-D: outfit
+    Cat.draw(ctx, c.x, y, { pose: p.pose, mood: p.mood, t: this.t + (c.state === 'hop' ? 0 : 0), scale: 1.12 * ck, facing: c.state === 'sleep' ? 1 : c.facing, light, phase: c.state === 'treadmill' ? this.t * 15 : undefined, outfit: typeof Wardrobe !== 'undefined' ? Wardrobe.look('home', this) : null }); // V4-D: outfit
     if (c.state === 'hop' && c.poseT < 0.05) AudioManager.sfxCoin?.();
   }
 

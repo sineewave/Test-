@@ -769,17 +769,17 @@ class Trolling {
     const sc = this.sc, st = sc.state, t = sc.t;
     if (st === 'reveal' || st === 'bossshow') return;
     if (st === 'lost') this._sadUntil = t + 2;
-    const cs = G.catSpot, y = G.deckY - 5 * G.k, scl = 0.92 * G.k;
+    const cs = G.catSpot, y = G.deckY - 5 * G.k, scl = 0.92 * G.k * (Cat.GAME_K || 1); // V4-R: 1.4× cat on 小鲸号
     const strike = this.rods.some(r => r.st === 'strike');
     let o;
-    if (st === 'land') o = { pose: 'hop', mood: 'happy' };
+    if (st === 'land') o = { pose: 'hop', expr: 'happy' };
     else if (st === 'fight') {
       const tip = sc._rodTip(G, sc.rodBend, sc.rodSwing), u = 0.1;
-      o = { pose: 'fish', mood: 'tense', grip: { x: G.butt.x + (tip.x - G.butt.x) * u, y: G.butt.y + (tip.y - G.butt.y) * u }, tension: sc.fight ? Math.min(1, sc.fight.T) : 0.5 };
-    } else if (this._sadUntil > t) o = { pose: 'sit', mood: 'sad' };
-    else if (strike) o = { pose: 'hop', mood: 'tense' };
-    else if (this.signs.some(s => s.x > 0 && s.x < G.W)) o = { pose: 'sit', mood: 'happy' };
-    else if (!this.running && (this.gs.stamina ?? 100) < (this.gs.maxStamina || 100) * 0.3) o = { pose: 'yawn', mood: 'sleepy' };
+      o = { pose: 'fish', expr: 'serious', grip: { x: G.butt.x + (tip.x - G.butt.x) * u, y: G.butt.y + (tip.y - G.butt.y) * u }, tension: sc.fight ? Math.min(1, 0.35 + sc.fight.T * 0.65) : 0.6 };
+    } else if (this._sadUntil > t) o = { pose: 'sit', expr: 'sad' };
+    else if (strike) o = { pose: 'hop', expr: 'surprise' };
+    else if (this.signs.some(s => s.x > 0 && s.x < G.W)) o = { pose: 'sit', expr: 'happy' };
+    else if (!this.running && (this.gs.stamina ?? 100) < (this.gs.maxStamina || 100) * 0.3) o = { pose: 'yawn', expr: 'sleepy' };
     else o = { pose: 'sit', mood: 'neutral' };
     Cat.draw(ctx, cs.x, y, { ...o, t, scale: scl, facing: 1, light: Math.max(0.45, this.env.light ?? 1), outfit: typeof Wardrobe !== 'undefined' ? Wardrobe.look('troll', sc) : null }); // V4-D: outfit
   }

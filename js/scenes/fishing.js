@@ -835,20 +835,27 @@ class FishingScene {
     const st = this.state, t = this.t;
     if (st === 'lost') this._catSadUntil = t + 2.2;
     if (st === 'land' || st === 'reveal') this._catHappyUntil = t + 1.4;
-    const cs = G.catSpot, sc = Math.max(0.62, Math.min(1.15, G.dockW / 150)), bob = G.boat ? Math.sin(t * 1.4) * 2 : 0;
+    // V4-R: the 4B cat stands on the dock, 1.4× bigger; expressions follow the line:
+    //   惊讶 on a bite, 认真 while reeling, 委屈 when the fish escapes, 开心 / 得意 (big catch) on landing, 困 when tired
+    const ck = Cat.GAME_K || 1;
+    const cs = G.catSpot, sc = Math.max(0.62, Math.min(1.15, G.dockW / 150)) * ck, bob = G.boat ? Math.sin(t * 1.4) * 2 : 0;
     const y = G.deckY - 6 - (G.boat ? 4 : 0) + bob;
     const tip = this._rodTip(G, this.rodBend, this.rodSwing), u = 0.1;
     const grip = { x: G.butt.x + (tip.x - G.butt.x) * u, y: G.butt.y + (tip.y - G.butt.y) * u + bob };
     const tired = (this.gs.stamina ?? 100) < (this.gs.maxStamina || 100) * 0.3;
+    if (st === 'land' && this.hooked) { const d = this.hooked.def || {}; this._catBig = !['common', 'uncommon'].includes(d.rarity) || (d.size && d.size.w > 140); this._catFish = { body: d.body, fin: d.fin }; }
     let o;
-    if (st === 'land' || (this._catHappyUntil > t && st !== 'fight')) o = { pose: 'hop', mood: 'happy' };
-    else if (this._catSadUntil > t) o = { pose: 'fish', mood: 'sad', grip };
-    else if (st === 'fight') o = { pose: 'fish', mood: 'tense', grip, tension: this.fight ? Math.min(1, this.fight.T) : 0.5 };
-    else if (st === 'bite') o = { pose: 'fish', mood: 'tense', grip, tension: 0.2 };
-    else if (st === 'idle' && tired) o = { pose: 'yawn', mood: 'sleepy' };
-    else o = { pose: 'fish', mood: 'neutral', grip, tension: st === 'charge' ? 0.15 : 0 };
+    if (st === 'land') o = { pose: 'hop', expr: this._catBig ? 'smug' : 'happy' };
+    else if (this._catHappyUntil > t && st !== 'fight') o = { pose: 'hop', expr: this._catBig ? 'smug' : 'happy', fish: this._catFish && /^#[0-9a-f]{6}$/i.test(this._catFish.body || '') ? this._catFish : {} }; // celebrate holding the fish
+    else if (this._catSadUntil > t) o = { pose: 'fish', expr: 'sad', grip };
+    else if (st === 'fight') o = { pose: 'fish', expr: 'serious', grip, tension: this.fight ? Math.min(1, 0.35 + this.fight.T * 0.65) : 0.6 };
+    else if (st === 'bite') o = { pose: 'fish', expr: 'surprise', grip, tension: 0.2 };
+    else if (st === 'idle' && tired) o = { pose: 'yawn', expr: 'sleepy' };
+    else o = { pose: 'fish', mood: 'neutral', grip, tension: st === 'charge' ? 0.15 : 0, expr: st === 'charge' ? 'focus' : null };
     if (st === 'reveal') return; // the reveal card covers the scene
-    Cat.draw(ctx, cs.x, y, { ...o, t, scale: sc, facing: 1, light: Math.max(0.45, this.env.light ?? 1), outfit: typeof Wardrobe !== 'undefined' ? Wardrobe.look('fishing', this) : null }); // V4-D: outfit
+    const ice = typeof IceFish !== 'undefined' && IceFish.on && IceFish.on(this), night = typeof NightFish !== 'undefined' && NightFish.on && NightFish.on(this);
+    this._catLast = o.expr || 'drowsy';
+    Cat.draw(ctx, cs.x, y, { ...o, t, scale: sc, facing: 1, light: Math.max(0.45, this.env.light ?? 1), lantern: ice || night ? true : undefined, outfit: typeof Wardrobe !== 'undefined' ? Wardrobe.look('fishing', this) : null }); // V4-D: outfit
   }
 
   _drawDock(ctx, G) {
