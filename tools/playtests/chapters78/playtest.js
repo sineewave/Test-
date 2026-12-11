@@ -178,7 +178,7 @@ async function desktop(b) {
   await closeBanner();
   await E(() => { Game._onTrip = false; Game.switchScene('home'); }); await W(1000);
   q = await questText();
-  ok(q.includes('终章之后') && q.includes('/60') && (q.match(/完成 ·/g) || []).length >= 8, 'quest log: 8 chapters done + post-game codex goal');
+  ok(q.includes('终章之后') && q.includes('/' + await E(() => V3HAch.total())) && (q.match(/完成 ·/g) || []).length >= 8, 'quest log: 8 chapters done + post-game codex goal'); // V4-C: 80 species, chapter 9 next
   ok(q.includes('居民支线'), 'quest log lists the resident stories');
   await click('.menu-btn[data-panel="quest"]'); await W(800); await shot('12_quest_log_post'); await E(() => UIManager.closePanel()); await W(300);
 

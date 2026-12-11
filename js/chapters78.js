@@ -426,7 +426,7 @@ const Chapter8 = {
     c.stage = 'done'; c.doneDay = StoryChapters.day();
     const st = StoryChapters.st(); st.post = Object.assign(st.post || {}, { codex: true, since: c.doneDay });
     const rw = V3H.reward(CH8_CFG.reward);
-    StoryChapters.banner('第八章 · 深海之光', '全部章节完成', '你替外公看见了深海之光。新目标：把图鉴的 60 种鱼全部收集齐，成为真正的「博物馆馆长」！',
+    StoryChapters.banner('第八章 · 深海之光', typeof Chapter9 !== 'undefined' ? '第八章 完成' : '全部章节完成', `你替外公看见了深海之光。新目标：把图鉴的 ${V3HAch.total()} 种鱼全部收集齐，成为真正的「博物馆馆长」！`, // V4-C: chapters 9–10 follow; species count from the data
       `${rw.html}<span>${icon('codex', 18)}新目标：全图鉴</span>`);
     NPC._cur.captain = '老墨那家伙回镇上了，天天跟我抢码头最好的位置。哼。';
     NPC._cur.otter = '皇带鱼的照片！我要把它印在研究所的封面上！';

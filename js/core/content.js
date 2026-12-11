@@ -5,12 +5,12 @@
    ============================================ */
 const FISHING_ZONES = [
   { id:'river',    name:'河川',     sub:'淡水鱼的家园',           icon:'🌿', unlockScore:0,    locked:false, spawnFactor:0.8,  bgTop:'#0e2818', bgMid:'#1a5c30', fishPool:[1,13,14,15,25,31,32,33,34,35,38] },
-  { id:'coastal',  name:'浅海滩涂', sub:'浅礁与珊瑚的乐园',       icon:'🏖️', unlockScore:200,  locked:false, spawnFactor:1.0,  bgTop:'#0b2e44', bgMid:'#1a6a8a', fishPool:[2,3,25,26,4,33,39,46,47,48,49,56] },
+  { id:'coastal',  name:'浅海滩涂', sub:'浅礁与珊瑚的乐园',       icon:'🏖️', unlockScore:200,  locked:false, spawnFactor:1.0,  bgTop:'#0b2e44', bgMid:'#1a6a8a', fishPool:[2,3,25,26,4,33,39,46,47,48,49,56,66,67] }, // V4-C: + 叶海龙 马鲛
   { id:'mangrove', name:'红树林',   sub:'热带丛林的秘境',         icon:'🌴', unlockScore:600,  locked:false, spawnFactor:1.1,  bgTop:'#0a1808', bgMid:'#1a4a20', fishPool:[13,15,16,17,28,7,32,34,36,37] },
-  { id:'ocean',    name:'开放海洋', sub:'大洋深处的猎场',         icon:'🌊', unlockScore:800,  locked:false, spawnFactor:1.45, bgTop:'#060e20', bgMid:'#0a3060', fishPool:[3,29,5,11,21,30,49,50,51,52,53,54,55,56,58] },
-  { id:'tropical', name:'热带海域', sub:'珊瑚礁中的七彩宝藏',     icon:'🐠', unlockScore:1200, locked:false, spawnFactor:1.3,  bgTop:'#051520', bgMid:'#0a5040', fishPool:[2,6,4,18,8,24,22,39,40,41,42,43,44,45,46,51,54] },
-  { id:'polar',    name:'极地冰川', sub:'冰封之下的冷水精灵',     icon:'🧊', unlockScore:700,  locked:false, spawnFactor:1.6,  bgTop:'#051525', bgMid:'#1a4060', fishPool:[25,26,29,9,19,35,50,53,21,11] }, // V3-I: unlock 1800→700 — cod-heavy cold water pays ~3.4 coins/stamina, between 红树林 (~2.9) and 开放海洋 (~4.8), so it now opens between them (tools/sim_economy.js --bench); + 金枪鱼 / 鲨鱼, whose codex pages already list 极地冰川
-  { id:'deep',     name:'深海',     sub:'黑暗深渊，顶级猎场',     icon:'🔦', unlockScore:2500, locked:false, spawnFactor:2.0,  bgTop:'#010206', bgMid:'#020818', fishPool:[10,23,27,30,22,55,57,58,59] },
+  { id:'ocean',    name:'开放海洋', sub:'大洋深处的猎场',         icon:'🌊', unlockScore:800,  locked:false, spawnFactor:1.45, bgTop:'#060e20', bgMid:'#0a3060', fishPool:[3,29,5,11,21,30,49,50,51,52,53,54,55,56,58,67] }, // V4-C: + 马鲛
+  { id:'tropical', name:'热带海域', sub:'珊瑚礁中的七彩宝藏',     icon:'🐠', unlockScore:1200, locked:false, spawnFactor:1.3,  bgTop:'#051520', bgMid:'#0a5040', fishPool:[2,6,4,18,8,24,22,39,40,41,42,43,44,45,46,51,54,61,62,63] }, // V4-C: + 镰鱼 箱鲀 蓝点魟
+  { id:'polar',    name:'极地冰川', sub:'冰封之下的冷水精灵',     icon:'🧊', unlockScore:700,  locked:false, spawnFactor:1.6,  bgTop:'#051525', bgMid:'#1a4060', fishPool:[25,26,29,9,19,35,50,53,21,11,75,76] }, // V4-C: + 北极红点鲑 圆鳍鱼 — // V3-I: unlock 1800→700 — cod-heavy cold water pays ~3.4 coins/stamina, between 红树林 (~2.9) and 开放海洋 (~4.8), so it now opens between them (tools/sim_economy.js --bench); + 金枪鱼 / 鲨鱼, whose codex pages already list 极地冰川
+  { id:'deep',     name:'深海',     sub:'黑暗深渊，顶级猎场',     icon:'🔦', unlockScore:2500, locked:false, spawnFactor:2.0,  bgTop:'#010206', bgMid:'#020818', fishPool:[10,23,27,30,22,55,57,58,59,69,70] }, // V4-C: + 银斧鱼 蝰鱼
   // V3-E: 远洋渔场 — trolling only (js/trolling.js). Also opens once 开放海洋 is unlocked and 小鲸号 is repaired.
   { id:'offshore', name:'远洋渔场', sub:'开船拖钓，追逐远洋巨物', icon:'🚤', unlockScore:1000, locked:false, spawnFactor:1.5,  bgTop:'#04142c', bgMid:'#0b4a86', fishPool:[56,50,29,51,21,52,11,54,30,55,53] },
 ];
@@ -131,7 +131,7 @@ function _refreshBounties(gs, now) {
   // no legendaries (near-impossible orders) and only fish that can bite this season
   const season=typeof fishSpawnContext==='function'?fishSpawnContext().season:null;
   const inSeason=f=>{const s=typeof FISH_INFO!=='undefined'&&FISH_INFO[f.id]?.seasons;return !s||!season||s.includes(season);};
-  const pool=Object.values(FISH_TYPES).filter(f=>f.catchable&&f.rarity!=='legendary'&&inSeason(f));
+  const pool=Object.values(FISH_TYPES).filter(f=>f.catchable&&f.rarity!=='legendary'&&inSeason(f)&&v4cReachable(f.id,gs)); // V4-C: route-only fish wait for their route
   const usedIds=new Set(kept.map(o=>o.fishTypeId));
   const newOrders=[...kept];
   const need=3-newOrders.length;
@@ -153,7 +153,7 @@ function _getFlashBounty(gs) {
   const period = Math.floor(now / (4*3600*1000));
   if(gs.flashBounty?.period === period && gs.flashBounty.status !== 'expired') return gs.flashBounty;
   const rng = _seededRand((period * 137 + 53) & 0x7fffffff);
-  const pool = Object.values(FISH_TYPES).filter(f => f.catchable && (f.rarity==='uncommon'||f.rarity==='rare'));
+  const pool = Object.values(FISH_TYPES).filter(f => f.catchable && (f.rarity==='uncommon'||f.rarity==='rare') && v4cReachable(f.id, gs)); // V4-C
   const fish = pool[Math.floor(rng() * pool.length)];
   const count = fish.rarity==='uncommon' ? 2+Math.floor(rng()*2) : 1;
   gs.flashBounty = {
@@ -170,7 +170,7 @@ function _getDailyAquaStock(gs) {
   const today=new Date().toDateString();
   if(gs.aquaStock?.date===today) return gs.aquaStock.items;
   const rng=_seededRand(today.split('').reduce((a,c)=>a*31+c.charCodeAt(0),17));
-  const buyable=Object.values(FISH_TYPES).filter(f=>f.catchable&&f.rarity!=='legendary');
+  const buyable=Object.values(FISH_TYPES).filter(f=>f.catchable&&f.rarity!=='legendary'&&!(f.id>60&&FISH_INFO[f.id]&&FISH_INFO[f.id].routes)); // V4-C: the voyage-route species are never sold at the market
   const items=buyable.map(def=>{
     const pool=Object.entries(_CV_WEIGHTS).map(([k,v])=>({k,w:v[def.rarity]||0}));
     const total=pool.reduce((s,x)=>s+x.w,0);
@@ -759,3 +759,74 @@ const VOYAGE_ROUTES = [ // V4-A
     } },
 ];
 for (const r of VOYAGE_ROUTES) if (r.pool) for (const k of Object.keys(r.pool)) if (!r.pool[k]) delete r.pool[k];
+
+/* ============================================
+   V4-C 新鱼种 61–80「传说中的海域」 — data only. Looks: js/render/species3.js (V4-C block); codex text,
+   conditions and voyage routes: js/core/fishinfo.js (FISH_INFO[id].routes). Most live on the V4-A voyage
+   routes (signature species per route); a few also bite at the docks. 80 鲸歌鱼 is the chapter-10 legend
+   (js/chapters910.js adds it to the 极光海域 pool once chapter 10 is done).
+   ============================================ */
+Object.assign(FISH_TYPES, { // V4-C
+  // ── 珊瑚环礁 ──
+  61: { id:61, name:'镰鱼', rarity:'uncommon', desc:'黑白黄三色，背鳍拖着一根白色长丝', catchRate:0.05, size:{w:70,h:82}, tankable:true, basePrice:38, body:'#f4ecd0', fin:'#16161a', eye:'#202020', glow:'rgba(244,236,208,0.5)', speed:1.1, shape:'butterfly', catchable:true },
+  62: { id:62, name:'粒突箱鲀', rarity:'uncommon', desc:'方方正正的黄盒子，满身黑点点', catchRate:0.05, size:{w:62,h:46}, tankable:true, basePrice:36, body:'#f4c81e', fin:'#e8b818', eye:'#1a2a40', glow:'rgba(244,200,30,0.5)', speed:0.7, shape:'round', catchable:true },
+  63: { id:63, name:'蓝点魟', rarity:'uncommon', desc:'沙色圆盘上撒满宝蓝色圆点', catchRate:0.045, size:{w:96,h:44}, tankable:true, basePrice:40, body:'#c9a46a', fin:'#2f8cff', eye:'#e8c060', glow:'rgba(47,140,255,0.5)', speed:0.8, shape:'ray', catchable:true },
+  64: { id:64, name:'珍鲹', rarity:'rare', desc:'浪人鲹！礁盘外最凶的银色猎手', catchRate:0.018, size:{w:135,h:70}, tankable:false, basePrice:105, body:'#9aa6ae', fin:'#3a4048', eye:'#e8e0c8', glow:'rgba(154,166,174,0.62)', speed:1.9, shape:'torpedo', catchable:true },
+  65: { id:65, name:'大魣', rarity:'uncommon', desc:'大梭鱼，下颌前突、满口尖牙', catchRate:0.05, size:{w:140,h:30}, tankable:false, basePrice:38, body:'#a2aeb6', fin:'#5a6870', eye:'#e8e4d0', glow:'rgba(162,174,182,0.5)', speed:2.0, shape:'torpedo', catchable:true },
+  68: { id:68, name:'蓝枪鱼', rarity:'rare', desc:'巨物！长枪一样的吻，兴奋时亮出钴蓝竖纹', catchRate:0.008, size:{w:205,h:60}, tankable:false, basePrice:150, body:'#163a78', fin:'#1a3f84', eye:'#a0c8e8', glow:'rgba(22,58,120,0.65)', speed:2.4, shape:'arowana', catchable:true },
+  // ── 近岸 ──
+  66: { id:66, name:'叶海龙', rarity:'rare', desc:'浑身挂着叶子的小海龙，像一片漂浮的海藻', catchRate:0.04, size:{w:92,h:54}, tankable:true, basePrice:110, body:'#e0a83a', fin:'#9ac850', eye:'#c83a20', glow:'rgba(224,168,58,0.6)', speed:0.35, shape:'seahorse', catchable:true },
+  67: { id:67, name:'蓝点马鲛', rarity:'common', desc:'鲅鱼！银身上缀着几排蓝黑小点', catchRate:0.3, size:{w:112,h:28}, tankable:false, basePrice:9, body:'#3a6f9a', fin:'#7a96a8', eye:'#d0d8e0', glow:'rgba(58,111,154,0.4)', speed:2.0, shape:'torpedo', catchable:true },
+  // ── 火山海沟 ──
+  69: { id:69, name:'银斧鱼', rarity:'common', desc:'像一把小银斧，肚子底下亮着一排灯', catchRate:0.3, size:{w:42,h:40}, tankable:false, basePrice:8, body:'#c8d4e4', fin:'#a8b8cc', eye:'#d8e8ff', glow:'rgba(200,212,228,0.4)', speed:1.2, shape:'disc', catchable:true },
+  70: { id:70, name:'蝰鱼', rarity:'uncommon', desc:'尖牙长到闭不上嘴的深海小怪兽', catchRate:0.06, size:{w:92,h:22}, tankable:false, basePrice:34, body:'#1c2a3a', fin:'#2a3a50', eye:'#bfe8ff', glow:'rgba(40,120,180,0.5)', speed:1.3, shape:'eel', catchable:true },
+  71: { id:71, name:'桶眼鱼', rarity:'rare', desc:'透明的头盔里，一对绿眼睛朝天看', catchRate:0.014, size:{w:66,h:34}, tankable:false, basePrice:96, body:'#3a2e2a', fin:'#5a4a44', eye:'#6aff9a', glow:'rgba(106,255,154,0.6)', speed:0.6, shape:'oval', catchable:true },
+  72: { id:72, name:'宽咽鱼', rarity:'rare', desc:'鹈鹕鳗：一张口袋似的大嘴，尾巴尖亮着粉光', catchRate:0.014, size:{w:124,h:40}, tankable:false, basePrice:92, body:'#141018', fin:'#241c28', eye:'#a0a8c0', glow:'rgba(255,90,170,0.6)', speed:0.8, shape:'eel', catchable:true },
+  73: { id:73, name:'热泉绵鳚', rarity:'uncommon', desc:'住在热泉管虫丛里的粉白色小鳚', catchRate:0.05, size:{w:84,h:20}, tankable:false, basePrice:32, body:'#e6cfc8', fin:'#e0c0b8', eye:'#3a2a30', glow:'rgba(230,207,200,0.5)', speed:0.9, shape:'eel', catchable:true },
+  74: { id:74, name:'皱鳃鲨', rarity:'rare', desc:'六对褶边鳃裂的活化石鲨鱼，像一条海蛇', catchRate:0.012, size:{w:165,h:30}, tankable:false, basePrice:135, body:'#5c4c46', fin:'#4c3e3a', eye:'#c8d8a0', glow:'rgba(92,76,70,0.62)', speed:1.0, shape:'eel', catchable:true },
+  // ── 极光海域 ──
+  75: { id:75, name:'北极红点鲑', rarity:'uncommon', desc:'最北的鲑鱼，肚子像燃着的火', catchRate:0.06, size:{w:102,h:36}, tankable:false, basePrice:34, body:'#4e6a64', fin:'#e0602a', eye:'#e0d8b0', glow:'rgba(224,96,42,0.5)', speed:1.5, shape:'torpedo', catchable:true },
+  76: { id:76, name:'圆鳍鱼', rarity:'uncommon', desc:'圆滚滚的疙瘩球，肚子上有个吸盘', catchRate:0.05, size:{w:62,h:54}, tankable:true, basePrice:36, body:'#6e8c52', fin:'#86a060', eye:'#2a3a20', glow:'rgba(110,140,82,0.5)', speed:0.5, shape:'round', catchable:true },
+  77: { id:77, name:'大西洋狼鱼', rarity:'rare', desc:'满嘴獠牙的冰海啃壳专家', catchRate:0.014, size:{w:132,h:34}, tankable:false, basePrice:98, body:'#6a737c', fin:'#5a626a', eye:'#c8b880', glow:'rgba(106,115,124,0.62)', speed:0.8, shape:'eel', catchable:true },
+  78: { id:78, name:'南极冰鱼', rarity:'rare', desc:'血是透明的！身体像一块冰', catchRate:0.014, size:{w:112,h:28}, tankable:false, basePrice:100, body:'#d4dce4', fin:'#2a2e36', eye:'#202830', glow:'rgba(212,220,228,0.62)', speed:0.8, shape:'arowana', catchable:true },
+  // ── 传说 ──
+  79: { id:79, name:'格陵兰睡鲨', rarity:'legendary', desc:'能活四百年的冰海老寿星', catchRate:0.01, size:{w:235,h:64}, tankable:false, basePrice:620, body:'#4a5058', fin:'#40464e', eye:'#5a7a7a', glow:'rgba(74,80,88,0.75)', speed:0.5, shape:'torpedo', catchable:true },
+  80: { id:80, name:'鲸歌鱼', rarity:'legendary', desc:'传说中会唱歌的巨鱼，鳍上流着极光', catchRate:0.01, size:{w:250,h:92}, tankable:false, basePrice:900, body:'#24366e', fin:'#5fe0b0', eye:'#e8f4ff', glow:'rgba(95,224,176,0.8)', speed:0.6, shape:'torpedo', catchable:true },
+});
+if (typeof MARKET_CATS !== 'undefined') for (const id of [69, 70, 71, 72, 73, 74, 79]) MARKET_CATS.deep.ids.add(id); // V4-C
+
+/** V4-C: can this species turn up for the player yet? Route-only species (FISH_INFO zones = the voyage
+ *  waters only) wait until one of their routes is open — bounties / flash orders never ask for them sooner. */
+function v4cReachable(id, gs) {
+  const I = typeof FISH_INFO !== 'undefined' ? FISH_INFO[id] : null;
+  if (!I || !I.routes || (I.zones || []).some(z => z !== 'offshore')) return true;
+  try { return typeof Voyage !== 'undefined' && I.routes.some(r => Voyage.isUnlocked(r, gs)); } catch (e) { return false; }
+}
+
+/* V4-C: each voyage route gets its signature species (same pool format as V4-A above). */
+(() => {
+  const P = id => VOYAGE_ROUTES.find(r => r.id === id).pool;
+  Object.assign(P('atoll'), {
+    61: { w: 6, sp: [0, 1], lure: { feather: 1.3, jig: 0.7, plug: 0.3 } },                       // 镰鱼
+    62: { w: 5, sp: [0], lure: { feather: 1.2, jig: 1, plug: 0.2 } },                            // 粒突箱鲀
+    63: { w: 4, sp: [0], lure: { jig: 1.4, feather: 0.6, plug: 0.2 }, sign: 'debris' },          // 蓝点魟
+    65: { w: 5, sp: [1, 2], lure: { plug: 1.3, feather: 0.9, jig: 0.5 }, sign: 'birds' },        // 大魣
+    64: { w: 2.4, sp: [1, 2], lure: { plug: 1.4, jig: 0.9, feather: 0.3 }, sign: 'birds' },      // 珍鲹
+    68: { w: 1, sp: [2], lure: { plug: 1.5, feather: 0.6, jig: 0.2 }, sign: 'birds', relax: ['time'] }, // 蓝枪鱼
+  });
+  Object.assign(P('trench'), {
+    69: { w: 9, sp: [0, 1], lure: { jig: 1.3, feather: 0.9, plug: 0.3 }, night: 1.6 },           // 银斧鱼
+    70: { w: 5, sp: [0, 1], lure: { jig: 1.3, plug: 0.7, feather: 0.4 }, night: 2 },             // 蝰鱼
+    73: { w: 4, sp: [0], lure: { jig: 1.4, feather: 0.5, plug: 0.2 }, sign: 'debris' },          // 热泉绵鳚
+    71: { w: 2, sp: [0], lure: { jig: 1.2, feather: 0.9, plug: 0.1 }, night: 1.8 },              // 桶眼鱼
+    72: { w: 2, sp: [0, 1], lure: { jig: 1.3, plug: 0.6, feather: 0.3 }, night: 1.8 },           // 宽咽鱼
+    74: { w: 1.3, sp: [0], lure: { jig: 1.4, plug: 0.5, feather: 0.1 }, night: 2, relax: ['time'] }, // 皱鳃鲨
+  });
+  Object.assign(P('aurora'), {
+    75: { w: 6, sp: [0, 1], lure: { feather: 1.2, jig: 1, plug: 0.5 }, sign: 'birds' },          // 北极红点鲑
+    76: { w: 4, sp: [0], lure: { jig: 1.3, feather: 0.8, plug: 0.1 }, relax: ['season'] },       // 圆鳍鱼
+    77: { w: 2.2, sp: [0], lure: { jig: 1.5, plug: 0.4, feather: 0.2 }, sign: 'debris' },        // 大西洋狼鱼
+    78: { w: 2.2, sp: [0, 1], lure: { jig: 1.3, feather: 0.8, plug: 0.2 } },                     // 南极冰鱼
+    79: { w: 1.1, sp: [0], lure: { jig: 1.4, plug: 0.4, feather: 0.1 }, relax: ['season'], night: 2.5 }, // 格陵兰睡鲨 (evening / night)
+  });
+})();

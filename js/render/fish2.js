@@ -565,15 +565,18 @@ const Fish2 = (() => {
 
   // ── Ray (manta) body: painted top-down ──
   const RAY_OUTLINE = [[1, 0], [1.03, -0.05], [1.08, -0.1], [1.05, -0.15], [0.98, -0.16], [0.9, -0.24], [0.72, -0.56], [0.52, -0.88], [0.4, -1, 1], [0.37, -0.9], [0.3, -0.56], [0.18, -0.3], [0.07, -0.15], [0, -0.06], [0, 0]];
-  function rayPath(g, TW, TH) {
-    const pts = RAY_OUTLINE.concat(RAY_OUTLINE.slice(0, -1).reverse().map(p => [p[0], -p[1], p[2]]));
+  // V4-C 蓝点魟: a round stingray disc (rayShape: 'disc') instead of the manta's pointed wings
+  const RAY_DISC = [[1.02, 0], [1.0, -0.22], [0.95, -0.46], [0.86, -0.7], [0.72, -0.88], [0.54, -0.99], [0.38, -0.97], [0.22, -0.82], [0.1, -0.55], [0.03, -0.25], [0, 0]];
+  function rayPath(g, TW, TH, shape) {
+    const O = shape === 'disc' ? RAY_DISC : RAY_OUTLINE; // V4-C
+    const pts = O.concat(O.slice(0, -1).reverse().map(p => [p[0], -p[1], p[2]]));
     g.beginPath(); pts.forEach(p => g.lineTo(p[0] / 1.08 * TW, TH / 2 + p[1] * TH / 2)); g.closePath();
   }
   function paintRay(m) {
     const ph = m.ph, { TW, TH } = m;
     const tex = document.createElement('canvas'); tex.width = TW; tex.height = TH;
     const g = tex.getContext('2d');
-    rayPath(g, TW, TH); g.save(); g.clip();
+    rayPath(g, TW, TH, ph.rayShape); g.save(); g.clip();
     g.save(); g.translate(TW * 0.55, TH / 2); g.scale(1, TH / TW);
     const rg = g.createRadialGradient(0, 0, 0, 0, 0, TW * 0.7);
     rg.addColorStop(0, hsl(ph.base, 10)); rg.addColorStop(0.6, hsl(ph.base)); rg.addColorStop(1, hsl(ph.base, -10));
@@ -585,9 +588,9 @@ const Fish2 = (() => {
     if (ph.special.ghost) { g.fillStyle = 'rgba(225,240,250,0.5)'; g.fillRect(0, 0, TW, TH); }
     // spine ridge
     g.strokeStyle = hsl(ph.base, 12, 0.35); g.lineWidth = TH * 0.03; g.beginPath(); g.moveTo(TW * 0.05, TH / 2); g.lineTo(TW * 0.85, TH / 2); g.stroke();
-    for (let j = 0; j < 4; j++) { g.lineWidth = TH * (0.12 - j * 0.025); g.strokeStyle = 'rgba(0,10,25,0.06)'; rayPath(g, TW, TH); g.stroke(); }
+    for (let j = 0; j < 4; j++) { g.lineWidth = TH * (0.12 - j * 0.025); g.strokeStyle = 'rgba(0,10,25,0.06)'; rayPath(g, TW, TH, ph.rayShape); g.stroke(); }
     g.restore();
-    g.strokeStyle = hsl(ph.base, -30, 0.6); g.lineWidth = m.outlineTex; rayPath(g, TW, TH); g.stroke();
+    g.strokeStyle = hsl(ph.base, -30, 0.6); g.lineWidth = m.outlineTex; rayPath(g, TW, TH, ph.rayShape); g.stroke();
     return tex;
   }
 
@@ -1041,7 +1044,30 @@ const Fish2 = (() => {
       ctx.beginPath(); ctx.arc(ex + r * 0.12, eyy + r * 0.02, r * (E.pupil || 0.6), 0, TAU); ctx.fillStyle = m.pupil; ctx.fill();
       ctx.beginPath(); ctx.arc(ex + r * 0.32, eyy - r * 0.32, r * 0.24, 0, TAU); ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fill();
     }
+    if (ph.dome) drawDome(ctx, m, B, o); // V4-C 桶眼鱼
   }
+
+  // V4-C 桶眼鱼: a transparent shield over the head with two green barrel eyes looking up inside it.
+  function drawDome(ctx, m, B, o) {
+    const D = ph0(m).dome, hh = m.hh, L = m.L, p = at(m, D.s ?? 0.14), top = profTop(m, D.s ?? 0.14) * hh;
+    setLocal(ctx, B, p.x, p.y, p.a);
+    const rx = (D.w ?? 0.12) * L, ry = top * 0.5 + (D.h ?? 0.9) * hh, cy = -top * 0.5;
+    ctx.beginPath(); ctx.ellipse(0, cy, rx, ry, 0, Math.PI, TAU); ctx.lineTo(rx, cy); ctx.closePath();
+    ctx.fillStyle = 'rgba(190,235,255,0.16)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(225,248,255,0.55)'; ctx.lineWidth = Math.max(m.lw, L * 0.006); ctx.stroke();
+    const tilt = Math.sin((o.time || 0) * 0.5) * 0.25; // the eyes swivel up ↔ forward now and then
+    for (const k of [-0.28, 0.32]) {
+      const ex = k * rx, ew = L * 0.028, eh = ry * 0.78;
+      ctx.save(); ctx.translate(ex, -top * 0.55); ctx.rotate(tilt);
+      ctx.beginPath(); ctx.rect(-ew, -eh, ew * 2, eh); ctx.fillStyle = 'rgba(70,180,110,0.55)'; ctx.fill();
+      ctx.beginPath(); ctx.arc(0, -eh, ew * 1.15, 0, TAU); ctx.fillStyle = hsl({ h: 135, s: 95, l: 62 }, 0, 0.95); ctx.fill();
+      ctx.beginPath(); ctx.arc(ew * 0.3, -eh - ew * 0.35, ew * 0.4, 0, TAU); ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fill();
+      ctx.restore();
+    }
+    ctx.beginPath(); ctx.ellipse(-rx * 0.25, cy - ry * 0.55, rx * 0.4, ry * 0.12, -0.25, 0, TAU); ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fill(); // glassy highlight
+    ctx.setTransform(B);
+  }
+  const ph0 = m => m.ph;
 
   // V3 锤头（锤头鲨）: the cephalofoil read as a T-bar across the snout, an eye at each tip.
   function drawHammer(ctx, m, B, o, part) {
@@ -1129,9 +1155,9 @@ const Fish2 = (() => {
     ctx.beginPath(); ctx.moveTo(-L / 2 + L * 0.02, 0);
     const tl = (ph.tail.len || 0.6) * L * 0.8;
     for (let i = 1; i <= 6; i++) { const u = i / 6; ctx.lineTo(-L / 2 - u * tl, Math.sin(phs * 0.8 - u * 3) * u * L * 0.05); }
-    ctx.strokeStyle = hsl(ph.base, -8, 0.95); ctx.lineWidth = Math.max(m.lw, L * 0.02); ctx.lineCap = 'round'; ctx.stroke(); ctx.lineCap = 'butt';
+    ctx.strokeStyle = ph.tailColor ? hsl(ph.tailColor, 0, 0.95) : hsl(ph.base, -8, 0.95); ctx.lineWidth = Math.max(m.lw, L * (ph.rayShape === 'disc' ? 0.03 : 0.02)); ctx.lineCap = 'round'; ctx.stroke(); ctx.lineCap = 'butt'; // V4-C: tailColor
     // body strips with flapping wings
-    const R = m.ppu * m.span < 50 ? 10 : m.ppu * m.span < 140 ? 18 : 28, sw = 0.6 + 0.4 * o.swim;
+    const R = m.ppu * m.span < 50 ? 10 : m.ppu * m.span < 140 ? 18 : 28, sw = (0.6 + 0.4 * o.swim) * (ph.rayShape === 'disc' ? 0.3 : 1); // V4-C: a disc ripples, it doesn't flap
     const Y = v => { const a = Math.abs(v), lift = Math.sin(phs - a * 1.4); return Math.sign(v) * half * a * (1 - 0.34 * a * (0.5 + 0.5 * lift) * sw); };
     const DX = v => { const a = Math.abs(v); return -a * a * L * 0.05 * Math.cos(phs - a * 1.4) * sw; };
     for (let j = 0; j < R; j++) {

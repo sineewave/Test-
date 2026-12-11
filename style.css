@@ -4116,3 +4116,54 @@ body.v4d-photo #story-ring, body.v4d-photo #env-pop, body.v4d-photo #panel-backd
   .v4b-card .v4b-act { margin-left: 48px; }
 }
 /* ===== END V4-D ===== */
+
+/* ===== V4-C: species 61–80 (codex route chips), chapters 9–10 shows ===== */
+.cx-zone.cx-route { background: rgba(47, 106, 166, 0.12); color: #2f5f8f; }
+#c910-cine { position: absolute; inset: 0; z-index: var(--z-modal); overflow: hidden; background: #01060f; opacity: 0; transition: opacity 700ms ease; }
+#c910-cine.show { opacity: 1; }
+#c910-cine.hidden { display: none; }
+#c910-cine .cc-sea { position: absolute; inset: 0; width: 100%; height: 100%; }
+#c910-cine .cc-title { position: absolute; top: 7%; left: 0; right: 0; text-align: center; color: #eaf6ff; opacity: 0; animation: cnIn 900ms 4.4s ease forwards; text-shadow: 0 0 18px rgba(120,240,210,.8); pointer-events: none; }
+#c910-cine .cc-title small { display: block; font-size: 13px; letter-spacing: .4em; color: var(--water-100); }
+#c910-cine .cc-title b { display: block; font-size: 34px; letter-spacing: .3em; margin-top: 4px; }
+#c910-cine .cc-lines { position: absolute; left: 6%; bottom: 17%; width: min(540px, 88%); color: #f2f8ff; font-family: "Kaiti SC", "STKaiti", "KaiTi", "楷体", var(--font); text-shadow: 0 2px 12px rgba(0,10,30,.95); pointer-events: none; }
+#c910-cine .cc-l { margin: 0 0 6px; font-size: 21px; opacity: 0; animation: cnIn 900ms ease forwards; }
+#c910-cine .cc-l1 { animation-delay: 1.4s; font-size: 25px; }
+#c910-cine .cc-l2 { animation-delay: 3s; }
+#c910-cine .cc-l3 { animation-delay: 4.8s; color: var(--sun-200); }
+#c910-cine .cc-ok { position: absolute; left: 6%; bottom: 6%; min-height: 46px; padding: 0 22px; font-size: 16px; display: inline-flex; align-items: center; gap: 6px; opacity: 0; animation: cnIn 700ms 5.6s ease forwards; }
+#c910-cine.c910-end { display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; background: radial-gradient(ellipse at 50% 0%, #1f4a5a 0%, #0c1a33 55%, #050b18 100%); }
+#c910-cine.c910-end.hidden { display: none; }
+.cc-end-card { width: min(560px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: 12px; color: var(--text-100); }
+.cc-end-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 4px; }
+.cc-end-logo { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-bottom: 14px; color: var(--sun-200); }
+.cc-end-logo b { font-size: 26px; letter-spacing: .2em; color: #fff8ea; }
+.cc-end-logo small { font-size: 12px; letter-spacing: .3em; color: #8fe8d0; }
+.cc-end-cast { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 14px; }
+.cc-end-row { display: flex; align-items: center; gap: 10px; opacity: 0; animation: cnIn 700ms ease forwards; }
+.cc-end-row:nth-child(1) { animation-delay: .2s; } .cc-end-row:nth-child(2) { animation-delay: .45s; } .cc-end-row:nth-child(3) { animation-delay: .7s; }
+.cc-end-row:nth-child(4) { animation-delay: .95s; } .cc-end-row:nth-child(5) { animation-delay: 1.2s; } .cc-end-row:nth-child(6) { animation-delay: 1.45s; }
+.cc-end-row:nth-child(7) { animation-delay: 1.7s; } .cc-end-row:nth-child(8) { animation-delay: 1.95s; }
+.cc-end-face { width: 56px; height: 56px; border-radius: 50%; overflow: hidden; flex-shrink: 0; display: grid; place-items: end center; border: 3px solid #fff8ea; box-shadow: 0 4px 12px rgba(0,8,16,.4); }
+.cc-end-face .portrait { width: 100%; height: 100%; }
+.cc-end-face canvas { display: block; }
+.cc-end-gp .cc-end-face { place-items: center; background: linear-gradient(160deg, #3a6fa8, #1d3a62); color: #fff8ea; }
+.cc-end-who { display: flex; flex-direction: column; min-width: 0; }
+.cc-end-who b { font-size: 15px; }
+.cc-end-who small { font-size: 12px; color: var(--text-300); }
+.cc-end-quote { margin: 16px 6px 10px; text-align: center; font-family: "Kaiti SC", "STKaiti", "KaiTi", "楷体", var(--font); font-size: 18px; color: #fff3c4; opacity: 0; animation: cnIn 900ms 2.3s ease forwards; }
+.cc-end-next { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: rgba(120,240,210,.08); font-size: 13px; color: var(--text-100); }
+.cc-end-next .ico { flex-shrink: 0; margin-top: 2px; }
+#c910-cine .cc-end-card .cc-ok { position: static; animation-delay: 2.4s; align-self: center; min-height: 46px; padding: 0 26px; font-size: 16px; display: inline-flex; align-items: center; gap: 6px; }
+.c910-letter-card .lt-paper { max-height: min(78vh, 720px); overflow-y: auto; }
+@media (max-width: 640px) {
+  #c910-cine .cc-title b { font-size: 26px; }
+  #c910-cine .cc-l { font-size: 17px; }
+  #c910-cine .cc-l1 { font-size: 20px; }
+  #c910-cine .cc-lines { bottom: 15%; }
+  .cc-end-cast { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .cc-end-face { width: 44px; height: 44px; }
+  .cc-end-who b { font-size: 13px; }
+  .cc-end-who small { font-size: 11px; }
+}
+/* ===== END V4-C ===== */
