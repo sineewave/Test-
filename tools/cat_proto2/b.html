@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>团子 · 角色方向 第二轮 B 组</title>
+<style>
+  :root {
+    --ink-900: #071624; --ink-800: #0b2236; --ink-700: #12344f; --ink-600: #1d4e6e;
+    --water-300: #5fb3c4; --water-100: #a8e0e3; --sand-200: #e8d8b5; --coral-400: #ff8a6b; --apricot-300: #ffb86b; --sun-200: #ffe3a3;
+    --text-100: #eaf6f7; --text-300: #9fbac2; --glass: rgba(10, 28, 44, 0.78); --hair: rgba(168, 224, 227, 0.12);
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; color: var(--text-100); min-height: 100vh;
+    font: 14px/1.6 "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "WenQuanYi Zen Hei", system-ui, sans-serif;
+    background: radial-gradient(1200px 600px at 20% -10%, #17405e 0%, transparent 60%), radial-gradient(900px 500px at 100% 0%, #1b3a4f 0%, transparent 55%), var(--ink-900);
+  }
+  .top { max-width: 1880px; margin: 0 auto; padding: 22px 16px 4px; }
+  .pill { display: inline-block; font-size: 11px; letter-spacing: .12em; border-radius: 999px; padding: 2px 10px; margin-right: 6px; background: rgba(255,138,107,.16); color: var(--coral-400); border: 1px solid rgba(255,138,107,.35); }
+  .pill.g { background: transparent; color: var(--text-300); border-color: var(--hair); }
+  h1 { font-size: 23px; margin: 10px 0 2px; letter-spacing: .02em; }
+  h1 small { font-size: 13px; color: var(--text-300); font-weight: 500; margin-left: 6px; }
+  .lead { color: var(--text-300); margin: 4px 0 8px; max-width: 820px; font-size: 13.5px; }
+  #pause { font: inherit; font-size: 12px; border: 1px solid var(--hair); background: rgba(168,224,227,.08); color: var(--text-100); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+  nav.jump { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 2px; }
+  nav.jump a { color: var(--text-100); text-decoration: none; font-size: 12.5px; border: 1px solid var(--hair); border-radius: 999px; padding: 3px 10px; background: rgba(168,224,227,.05); }
+
+  #cards { max-width: 1880px; margin: 0 auto; padding: 12px 16px 24px; display: grid; gap: 18px; grid-template-columns: 1fr; }
+  @media (min-width: 1200px) { #cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .card { position: relative; background: var(--glass); border: 1px solid var(--hair); border-radius: 18px; padding: 16px 14px 18px; box-shadow: 0 18px 40px rgba(0,0,0,.35); min-width: 0; }
+  .card::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px; border-radius: 18px 18px 0 0; background: var(--hl); opacity: .85; }
+  .d4 { --hl: #d9684f; } .d5 { --hl: #9cc3e4; } .d6 { --hl: #ffb86b; }
+  .card header { display: flex; align-items: center; gap: 10px; }
+  .no { font: 700 13px/1 ui-monospace, Menlo, monospace; color: var(--ink-900); background: var(--hl); border-radius: 8px; padding: 7px; }
+  .card h2 { margin: 0; font-size: 19px; }
+  .en { font-size: 10.5px; letter-spacing: .16em; color: var(--text-300); }
+  .desc { margin: 8px 0 6px; color: #cfe3e6; font-size: 13.5px; }
+  .lore { margin: 0 0 8px; font-size: 12.5px; color: var(--text-300); border-left: 2px solid var(--hl); padding: 2px 0 2px 10px; }
+  .sw { display: flex; gap: 4px; margin: 6px 0 10px; flex-wrap: wrap; }
+  .sw span { width: 22px; height: 12px; border-radius: 4px; border: 1px solid rgba(255,255,255,.15); }
+  h3 { font-size: 13px; margin: 16px 2px 6px; color: var(--text-100); display: flex; align-items: center; gap: 6px; }
+  h3::before { content: ""; width: 4px; height: 13px; border-radius: 2px; background: var(--hl); }
+  h3 em { font-style: normal; color: var(--text-300); font-weight: 400; font-size: 11.5px; }
+  .g2 { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+  .g3 { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; }
+  .g4 { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 6px; }
+  figure { margin: 0; min-width: 0; }
+  canvas { display: block; width: 100%; border-radius: 12px; background: #0b2236; }
+  canvas.real { width: auto; max-width: 100%; }
+  figcaption { font-size: 11.5px; color: var(--text-300); margin: 3px 2px 0; text-align: center; }
+  figcaption b { color: var(--text-100); font-weight: 600; }
+  .scroll { overflow-x: auto; }
+  .eval { margin-top: 14px; border-top: 1px dashed var(--hair); padding-top: 10px; }
+  h4 { font-size: 12.5px; margin: 8px 0 2px; } h4.pro { color: #7fd6a4; } h4.con { color: var(--apricot-300); }
+  ul { margin: 0; padding-left: 18px; font-size: 12.5px; color: #cfe3e6; } li { margin: 1px 0; }
+  .rec { max-width: 1100px; margin: 4px auto 40px; padding: 0 16px; }
+  .rec .box { background: var(--glass); border: 1px dashed rgba(255,184,107,.45); border-radius: 16px; padding: 14px 16px; }
+  .rec h2 { font-size: 17px; margin: 0 0 6px; } .rec p { margin: 6px 0; color: #cfe3e6; font-size: 13.5px; }
+  body.only .top, body.only .rec { display: none; }
+  body.only #cards { grid-template-columns: 1fr; padding-top: 14px; }
+  body.comp { background: #000; } body.comp .top, body.comp #cards, body.comp .rec { display: none; }
+  #compcv { display: none; border-radius: 0; }
+  body.comp #compcv { display: block; }
+</style>
+</head>
+<body>
+<div class="top">
+  <span class="pill">第二轮 · B 组</span><span class="pill g">DEV NOTES · 角色 · v0.2 · 方向 4 / 5 / 6</span>
+  <h1>团子 · 角色方向 <small>三套完整角色设定，全部程序化 canvas 绘制</small></h1>
+  <p class="lead">第一轮的问题是“五只同样的白猫，换了笔刷”。这一轮每个方向都先定<b>性格 + 招牌剪影 + 道具</b>，再定画法：主视觉、四面转身、六种表情、六个动作、换装与毛色，以及直接放进游戏截图里的 1:1 合成图和 80 / 60 / 40px 可读性测试。</p>
+  <nav class="jump"><a href="#d4">04 斗篷小旅人</a><a href="#d5">05 水彩毛绒团子</a><a href="#d6">06 麻薯豆豆猫</a><button id="pause">❚❚ 暂停动画</button></nav>
+</div>
+<main id="cards"></main>
+<section class="rec" id="rec"></section>
+<canvas id="compcv"></canvas>
+<script src="bg/bg.js"></script>
+<script src="b_common.js"></script>
+<script src="b_cat4.js"></script>
+<script src="b_cat5.js"></script>
+<script src="b_cat6.js"></script>
+<script src="b_sheet.js"></script>
+</body>
+</html>
