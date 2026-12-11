@@ -32,5 +32,6 @@ run voyage        node tools/playtests/voyage/playtest.js
 run pwa           node tools/playtests/pwa/playtest.js
 run exhibit       node tools/playtests/exhibit/playtest.js
 run life          node tools/playtests/life/playtest.js
+run bubble        node tools/playtests/bubble/playtest.js
 echo; [ $fail = 0 ] && echo "ALL TESTS PASSED" || echo "SOME TESTS FAILED"
 exit $fail

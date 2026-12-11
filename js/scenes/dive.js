@@ -936,6 +936,7 @@ class DiveScene {
     const hl = this.pred.st === 'warn' || this.pred.st === 'pass' ? 0.6 + 0.4 * Math.sin(t * 5) : 0;
     w.drawPlants(ctx, Math.max(0.3, lightHere), t, x0, x1, hl);
     w.drawLife(ctx, this, dt, x0, x1); // V3-C: ambient schools + critters (decoration, js/scenes/dive_env.js)
+    this._drawWhales?.(ctx, x0, x1); // V4-BUB: 鲸婆婆 + calf (js/whale_gran.js)
     this._drawEels(ctx, x0, x1);
     this._drawSchools(ctx, x0, x1);
     this._drawFishes(ctx, dt, x0, x1);
@@ -943,6 +944,7 @@ class DiveScene {
     this._drawCat(ctx);
     w.drawFore(ctx, this); // V3-C: blurred foreground fronds / bubbles in front of the cat
     this._drawNet(ctx);
+    this._drawBubbles?.(ctx); // V4-BUB: 泡泡网 bubbles + charge meter (js/bubble_skill.js)
     this._drawParticles(ctx);
     this._drawFloaters(ctx);
     ctx.restore();
