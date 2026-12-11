@@ -4167,3 +4167,49 @@ body.v4d-photo #story-ring, body.v4d-photo #env-pop, body.v4d-photo #panel-backd
   .cc-end-who small { font-size: 11px; }
 }
 /* ===== END V4-C ===== */
+/* ===== V4-BUB ===== */
+/* 泡泡网: the hold-to-charge 泡泡 button in the dive HUD, the skill card in the quest log */
+.dv-btn-bub { width: 78px; height: 78px; background: radial-gradient(circle at 35% 30%, rgba(190,240,255,.6), rgba(24,58,92,.88) 72%); border-color: rgba(200,244,255,.6); --k: 0; }
+.dv-btn-bub.hidden { display: none; }
+.dv-btn-bub:not(.ready) { filter: saturate(.55) brightness(.85); }
+.dv-btn-bub .bub-ring { position: absolute; inset: -6px; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(#bff4ff calc(var(--k) * 360deg), transparent 0); -webkit-mask: radial-gradient(circle, transparent 58%, #000 60%); mask: radial-gradient(circle, transparent 58%, #000 60%); opacity: 0; transition: opacity 120ms; }
+.dv-btn-bub.on .bub-ring { opacity: 1; }
+.dv-btn-bub.on { transform: scale(.96); box-shadow: 0 0 0 4px rgba(191,244,255,.25), 0 8px 24px rgba(0,8,16,.45); }
+.dv-btn-bub.gold .bub-ring { background: conic-gradient(#ffd76a 360deg, transparent 0); }
+.dv-btn-bub.gold { border-color: #ffd76a; box-shadow: 0 0 0 5px rgba(255,215,106,.3), 0 0 22px rgba(255,215,106,.45); }
+.dv-btn-bub.ready:not(.on) { animation: bubReady 2.4s ease-in-out infinite; }
+@keyframes bubReady { 0%, 100% { box-shadow: 0 8px 24px rgba(0,8,16,.45); } 50% { box-shadow: 0 0 0 4px rgba(191,244,255,.22), 0 8px 24px rgba(0,8,16,.45); } }
+.bub-lvb { position: absolute; bottom: -5px; left: 50%; transform: translateX(-50%); padding: 0 7px; height: 18px; border-radius: var(--r-pill);
+  font: 800 11px/18px var(--font); letter-spacing: 0; background: #bff4ff; color: var(--ink-900); box-shadow: 0 2px 6px rgba(0,8,16,.4); white-space: nowrap; }
+.dv-btn-act[data-kind="cut"] { background: radial-gradient(circle at 35% 30%, rgba(255,214,140,.6), rgba(52,40,20,.88) 72%); border-color: rgba(255,227,163,.65); font-size: 11px; letter-spacing: 0; }
+@media (prefers-reduced-motion: reduce) { .dv-btn-bub.ready:not(.on) { animation: none; } }
+.dive-hud.bub-cut .dv-actions, .dive-hud.bub-cut .dv-warn { opacity: 0; pointer-events: none; transition: opacity 300ms; }
+@media (max-width: 640px) {
+  .dive-hud .dv-actions { grid-template-columns: auto auto auto; grid-template-areas: ". act net" "bub feed cam"; }
+  .dv-actions .dv-btn-bub { grid-area: bub; width: 66px; height: 66px; }
+  .dv-btn-bub .ico { width: 24px; height: 24px; }
+}
+.bub-ql { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; margin-bottom: 14px; border-radius: 14px; background: var(--surface-1); color: var(--text-100);
+  border: 1px solid rgba(168,224,227,.22); }
+.bub-ql.learned { background: linear-gradient(135deg, rgba(120,200,230,.14), rgba(200,160,255,.1)), var(--surface-1); }
+.bub-head { display: flex; align-items: center; gap: 10px; }
+.bub-head b { display: block; font-size: 14px; }
+.bub-head small { display: block; color: var(--text-300); font-size: 12.5px; line-height: 1.4; }
+.bub-face { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; border: 2px solid rgba(255,255,255,.6); }
+.bub-face svg { transform: scale(1.55); transform-origin: 56% 46%; }
+.bub-ql .ql-steps { margin: 0; }
+.bub-skill { display: flex; flex-direction: column; gap: 6px; }
+.bub-lv { display: flex; align-items: center; gap: 5px; }
+.bub-lv i { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 800 11px/1 var(--font); font-style: normal;
+  border: 1.5px solid rgba(191,244,255,.5); color: var(--text-300); background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.25), rgba(120,200,230,.08)); }
+.bub-lv i.on { color: var(--ink-900); background: radial-gradient(circle at 35% 30%, #fff, #bff4ff 55%, #8fd8f0); border-color: #e8fbff; }
+.bub-lv b { margin-left: 4px; font-size: 14px; color: var(--sun-200); }
+.bub-line { font-size: 12.5px; color: var(--text-100); }
+.bub-prog { display: flex; align-items: center; gap: 8px; }
+.bub-bar { flex: 1; height: 7px; border-radius: 4px; background: rgba(191,244,255,.15); overflow: hidden; }
+.bub-bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #8fe0ff, #e3a8ff); }
+.bub-prog small { font-size: 11.5px; color: var(--text-300); white-space: nowrap; }
+.bub-tip { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; color: var(--text-300); line-height: 1.45; }
+.bub-tip .ico { flex: 0 0 auto; margin-top: 2px; }
+/* ===== END V4-BUB ===== */
