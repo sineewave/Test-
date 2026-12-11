@@ -279,29 +279,79 @@ const UIManager = {
     const live=[...area.children].filter(c=>!c.classList.contains('leaving'));
     const last=live[live.length-1];
     const life=type==='achievement'?3400:2600;
-    if(last && last._msg===msg && last._type===type){
+    const q=this._toastQ||(this._toastQ=[]); // V4-Q: toasts past the cap wait their turn
+    const lastQ=q[q.length-1];
+    if(lastQ && lastQ.msg===msg && lastQ.type===type){ lastQ.n++; return; }
+    if(!q.length && last && last._msg===msg && last._type===type){
       last._n=(last._n||1)+1;
       const c=last.querySelector('.toast-count'); c.textContent=`×${last._n}`; c.hidden=false;
       last.classList.remove('bump'); void last.offsetWidth; last.classList.add('bump');
       clearTimeout(last._t); last._t=setTimeout(()=>this._dismissToast(last),life);
       return;
     }
+    // V4-Q: never more than the lane holds; the rest queue, and the oldest toast hurries along.
+    if(live.length>=this._toastCap()){
+      q.push({msg,type,n:1});
+      this._hurryToast(live[0]);
+      return;
+    }
+    this._showToast(area, msg, type, 1, q.length?1800:life);
+  },
+  _showToast(area, msg, type, n, life){
     const el=document.createElement('div');
     el.className=`notification notification-${type}`;
     el.setAttribute('role', type==='error'||type==='warning'?'alert':'status');
     el.innerHTML=`<span class="toast-ic" aria-hidden="true">${icon(this._TOAST_ICON[type]||'info',18)}</span><span class="toast-msg"></span><span class="toast-count" hidden></span>`;
     el.querySelector('.toast-msg').textContent=msg;
-    el._msg=msg; el._type=type;
+    el._msg=msg; el._type=type; el._n=n;
+    if(n>1){ const c=el.querySelector('.toast-count'); c.textContent=`×${n}`; c.hidden=false; }
     area.appendChild(el);
     requestAnimationFrame(()=>el.classList.add('show'));
     el._t=setTimeout(()=>this._dismissToast(el),life);
-    live.push(el);
-    while(live.length>this._TOAST_MAX) this._dismissToast(live.shift());
+    return el;
+  },
+  /** V4-Q: how many toasts fit in the current lane. Phone with a bottom sheet open: toasts sit in the
+   *  top lane (style.css) and only as many as fit above the sheet show; the rest queue. */
+  _toastCap(){
+    const shell=document.getElementById('game-shell');
+    if(window.innerWidth<=740 && shell && shell.classList.contains('has-panel')){
+      const pan=this.active && document.getElementById(`panel-${this.active}`);
+      const area=document.getElementById('notification-area');
+      if(pan && area){
+        const top=area.getBoundingClientRect().top, pr=pan.getBoundingClientRect();
+        // the sheet may still be sliding in: use its resting top (bottom − height)
+        const rest=Math.min(pr.top, window.innerHeight-(parseFloat(getComputedStyle(pan).bottom)||0)-pr.height);
+        return Math.max(1, Math.min(this._TOAST_MAX, Math.floor((rest-top+8)/54)));
+      }
+      return 1;
+    }
+    return this._TOAST_MAX;
+  },
+  _hurryToast(el){
+    if(!el || el._hurried || el.classList.contains('leaving')) return;
+    el._hurried=true; clearTimeout(el._t); el._t=setTimeout(()=>this._dismissToast(el),900);
+  },
+  /** V4-Q: a sheet opened under live toasts: trim them to what the lane holds now. */
+  _fitToasts(){
+    const area=document.getElementById('notification-area'); if(!area) return;
+    const live=[...area.children].filter(c=>!c.classList.contains('leaving'));
+    const cap=this._toastCap();
+    while(live.length>cap){ const el=live.shift(); this._toastQ=this._toastQ||[]; this._toastQ.unshift({msg:el._msg,type:el._type,n:el._n||1}); clearTimeout(el._t); el.remove(); }
   },
   _dismissToast(el){
     if(!el || el.classList.contains('leaving')) return;
     clearTimeout(el._t); el.classList.add('leaving'); el.classList.remove('show');
-    setTimeout(()=>el.remove(),320);
+    setTimeout(()=>{ el.remove(); this._nextToast(); },320);
+  },
+  _nextToast(){
+    const q=this._toastQ; if(!q||!q.length) return;
+    const area=document.getElementById('notification-area'); if(!area) return;
+    const live=[...area.children].filter(c=>!c.classList.contains('leaving'));
+    while(q.length && live.length<this._toastCap()){
+      const t=q.shift();
+      live.push(this._showToast(area, t.msg, t.type, t.n, q.length?1800:(t.type==='achievement'?3000:2400)));
+    }
+    if(q.length) this._hurryToast(live[0]);
   },
 
   // ── Env popover (phone: the compact time chip expands on tap) ──
@@ -338,6 +388,7 @@ const UIManager = {
     const bd=document.getElementById('panel-backdrop');
     clearTimeout(bd._hideT); bd.classList.remove('hidden'); requestAnimationFrame(()=>bd.classList.add('show'));
     document.getElementById('game-shell')?.classList.add('has-panel');
+    setTimeout(()=>this._fitToasts(), this._PANEL_MS+20); // V4-Q
     document.getElementById('feed-menu')?.classList.add('hidden');
     this.toggleEnvPop(false);
     clearTimeout(el._hideT);

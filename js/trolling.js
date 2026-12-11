@@ -153,6 +153,7 @@ class Trolling {
   }
   endRun() {
     this.running = false; this.fuel = 0; this.v = 0;
+    if (this.shadow && !this.shadow.fading) { this.shadow.fading = true; this.shadow.dur = Math.min(this.shadow.dur, this.shadow.t + 0.8); } // V4-Q: the 巨物 slips away with the boat
     for (const r of this.rods) { if (r.fish) this._flee(r.fish); r.st = 'stow'; r.fish = null; r.bend = 0; }
     const R = this.run || { catches: [] }; this.run = null;
     const names = R.catches.map(c => FISH_TYPES[c]?.name).filter(Boolean);
@@ -264,7 +265,10 @@ class Trolling {
     sc._shake(4, 0.25);
     // rod tips sit close together: stack the labels when several rods go off at once
     const lift = (this.rods.filter(r => r !== rod && r.st === 'strike').length) * 30;
-    sc._floater(`${rod.i + 1} 号竿响了！`, this.rodTip(rod, G).tip.x, this.rodTip(rod, G).tip.y - 30 - lift, '#ffb86b', 22, 1.1, 'bang');
+    // V4-Q: the label goes above the strike badges and their countdown rings (_drawRodBadges: the highest ring,
+    // rod 1's, tops out ~63 px over its tip), so the ring never sits on the words
+    const tp = this.rodTip(rod, G).tip, ringTop = Math.min(...this.rods.map(r => this.rodTip(r, G).tip.y - 22 - (2 - r.i) * 10 - 21));
+    sc._floater(`${rod.i + 1} 号竿响了！`, tp.x, Math.max(G.waterY * 0.18 + 20, ringTop - 20 - lift), '#ffb86b', 22, 1.1, 'bang');
     AudioManager.sfxBiteAlarm?.();
     // double hookup: the school is right there — another lure may go off too
     const near = this.signAt(lp.x, G);
@@ -433,7 +437,7 @@ class Trolling {
     const cand = Object.keys(pool).map(Number).filter(id => typeof BOSS_LIST !== 'undefined' && BOSS_LIST[id] && FISH_TYPES[id] && FISH_TYPES[id].catchable && (typeof fishAvailable !== 'function' || fishAvailable(id, (pool[id] && pool[id].relax) ? { ...ctx, weather: pool[id].relax.includes('weather') ? undefined : ctx.weather, season: pool[id].relax.includes('season') ? undefined : ctx.season } : ctx)));
     if (!cand.length) return;
     const def = FISH_TYPES[cand[Math.floor(Math.random() * cand.length)]];
-    this.shadow = { def, x: -G.W * 0.1, y: G.waterY + (G.floorY - G.waterY) * (0.45 + Math.random() * 0.25), vx: 26 + Math.random() * 20, t: 0, dur: 14 + Math.random() * 6, taken: false };
+    this.shadow = { def, x: -G.W * 0.1, y: Math.max(G.waterY + (G.floorY - G.waterY) * 0.35, Math.min(G.waterY + (G.floorY - G.waterY) * (0.45 + Math.random() * 0.25), TrollHud.topY() - 40)), vx: 26 + Math.random() * 20, t: 0, dur: 14 + Math.random() * 6, taken: false };
     this.sc._floater(`声呐：${def.name}的影子！`, G.W * 0.5, G.waterY + (G.floorY - G.waterY) * 0.3, '#ff9a8a', 16, 2, 'pop');
     AudioManager.sfxBiteAlarm?.();
   }
@@ -541,7 +545,9 @@ class Trolling {
       ctx.globalAlpha = Math.max(0, a);
       ctx.strokeStyle = `rgba(255,120,110,${(0.5 + 0.4 * Math.sin(t * 6)).toFixed(3)})`; ctx.lineWidth = 2; ctx.setLineDash([6, 5]);
       ctx.beginPath(); ctx.ellipse(s.x, s.y, L * 0.62, L * 0.24, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-      sc._text(ctx, `巨物影子 · ${s.def.name}`, Math.max(80, Math.min(G.W - 80, s.x)), s.y - L * 0.3, 13, '#ffb4a8', 'center', true, '800');
+      // V4-Q: the label stays clear of the DOM HUD (start card / rod buttons): above it, or not at all
+      const ly = Math.min(s.y - L * 0.3, TrollHud.topY() - 14);
+      if (this.running && ly > G.waterY + 16) sc._text(ctx, `巨物影子 · ${s.def.name}`, Math.max(80, Math.min(G.W - 80, s.x)), ly, 13, '#ffb4a8', 'center', true, '800');
       ctx.globalAlpha = 1;
     }
     ctx.restore();
@@ -877,6 +883,19 @@ const TrollHud = {
     return el;
   },
   hide() { if (this.el && !this.el.classList.contains('hidden')) this.el.classList.add('hidden'); this._c = {}; },
+  /** V4-Q: canvas-space top of the visible HUD blocks (start card, rod buttons); re-measured at most every 0.4 s. */
+  topY() {
+    const now = performance.now();
+    if (this._top && now - this._top.at < 400) return this._top.y;
+    let y = Infinity;
+    const cv = typeof Game !== 'undefined' && Game.canvas;
+    if (this.el && cv && !this.el.classList.contains('hidden')) {
+      const off = cv.getBoundingClientRect().top;
+      for (const b of this.el.querySelectorAll('.tr-start, .tr-rods')) if (!b.classList.contains('hidden')) { const r = b.getBoundingClientRect(); if (r.height) y = Math.min(y, r.top - off); }
+    }
+    this._top = { at: now, y };
+    return y;
+  },
   _set(key, v, fn) { if (this._c[key] !== v) { this._c[key] = v; fn(v); } },
   sync(T) {
     const el = this.build(); if (!el) return;
@@ -1088,6 +1107,64 @@ const TrollHud = {
         if (!D.tips.intro) { D.tips.intro = true; setTimeout(() => { const T = sc._troll; if (T && Game.scene === 'fishing') T.say('captain', '这里就是远洋渔场！点「开始拖钓」，小鲸号会拖着三根竿慢慢开。要找鸟山——鸟往下扎的地方，下面全是鱼！', document.querySelector('#troll-hud .tr-go'), 7000); }, 900); }
       });
     }
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', later); else later();
+})();
+
+/* ==========================================================================
+   V4-Q 冷藏舱 survives the page closing: while a trip is on, its hold (and the trip's haul for the co-op's
+   收购加价) is written next to the save as `trollHold`; on load the boat is back in port, so the captain sells it
+   — the same settle as a normal arrival (js/voyage.js) — and says so. Hooks only (save.js untouched).
+   ========================================================================== */
+(() => {
+  if (typeof SaveSystem === 'undefined') return;
+  const origSave = SaveSystem.save, origMigrate = SaveSystem.migrate;
+  const liveTroll = () => { const sc = typeof Game !== 'undefined' && Game.fishing; return sc && sc._troll; };
+  SaveSystem.save = function (slotId, name, gs) {
+    const ok = origSave.call(this, slotId, name, gs);
+    const T = liveTroll();
+    if (!ok || !gs || !T || T.gs !== gs || !T.run || !(T.hold && T.hold.length)) return ok;
+    try {
+      const all = this.getAll(), d = all[slotId] && all[slotId].data;
+      if (d) {
+        const R = T.run;
+        d.trollHold = { fish: T.hold.map(f => this.serializeFish(f)), run: { route: R.route || T.runRoute || 'offshore', haul: R.haul || 0, catches: (R.catches || []).slice(), strikes: R.strikes || 0, missed: R.missed || 0, lost: R.lost || 0 } };
+        localStorage.setItem(this.KEY, JSON.stringify(all));
+      }
+    } catch (e) { console.warn('hold save failed', e); }
+    return ok;
+  };
+  SaveSystem.migrate = function (data) {
+    const h = data && data.trollHold && typeof data.trollHold === 'object' && Array.isArray(data.trollHold.fish) ? data.trollHold : null;
+    const d = origMigrate.call(this, data);
+    if (typeof Game !== 'undefined') Game._holdPending = h ? JSON.parse(JSON.stringify(h)) : null;
+    return d;
+  };
+  const later = () => {
+    if (typeof Game === 'undefined' || !Game._p5InitState) return;
+    const origInit = Game._p5InitState;
+    Game._p5InitState = function () {
+      const r = origInit.apply(this, arguments);
+      const pend = this._holdPending; this._holdPending = null;
+      // settle after every other init hook has run (gs.boat is restored by an outer wrapper in js/boat.js)
+      if (pend && this.state) { const gs = this.state; setTimeout(() => { if (Game.state === gs) Game._sellSavedHold(gs, pend); }, 0); }
+      return r;
+    };
+    const origNew = Game.newGame;
+    if (origNew) Game.newGame = function () { Game._holdPending = null; return origNew.apply(this, arguments); };
+    Game._sellSavedHold = function (gs, pend) {
+      let fish = [];
+      try { fish = pend.fish.filter(f => f && FISH_TYPES[f.type]).map(f => this._reviveFish(SaveSystem._migrateFishGenes({ ...f }, false), 'basket')); } catch (e) { console.warn('hold revive', e); }
+      if (!fish.length) return null;
+      let S = null;
+      try { if (typeof Voyage !== 'undefined') S = Voyage.settle({ hold: fish }, pend.run); } catch (e) { console.warn('hold settle', e); }
+      if (!S) { let v = 0; for (const f of fish) { try { v += getSellPrice(f); } catch (e) { /* */ } } gs.coins += v; S = { hold: v, holdN: fish.length, bonus: 0 }; }
+      const sold = { n: fish.length, coins: (S.hold || 0) + (S.bonus || 0), names: [...new Set(fish.map(f => f.def.name))] };
+      this._autosave?.(); // written at once, so a reload can't sell it twice
+      UIManager.updateHUD?.();
+      setTimeout(() => { if (Game.state === gs) Game.notify(`小鲸号上次出海没靠港：冷藏舱的 ${sold.n} 条鱼（${sold.names.join('、')}）船长帮你卖了，+${sold.coins} 金币`, 'success'); }, 1200);
+      return sold;
+    };
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', later); else later();
 })();

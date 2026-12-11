@@ -267,7 +267,15 @@ const PhotoMode = {
     el.querySelector('[data-row="filter"]').innerHTML = `<span class="v4p-lbl">滤镜</span>` + PHOTO_FILTERS.map(f => `<button class="v4p-chip${this.filter === f.id ? ' on' : ''}" data-f="${f.id}" aria-pressed="${this.filter === f.id}">${f.name}</button>`).join('');
     el.querySelector('[data-row="frame"]').innerHTML = `<span class="v4p-lbl">相框</span>` + PHOTO_FRAMES.map(f => `<button class="v4p-chip${this.frameId === f.id ? ' on' : ''}" data-fr="${f.id}" aria-pressed="${this.frameId === f.id}">${f.name}</button>`).join('');
   },
+  /** V4-Q: phones — the canvas stops above the controls (style.css), so measure how tall they are. */
+  _fitPhone() {
+    const el = document.getElementById('v4d-photo'), b = el && el.querySelector('.v4p-bottom'), vp = document.getElementById('viewport');
+    if (!b || !vp) return;
+    const h = Math.ceil(vp.getBoundingClientRect().bottom - b.getBoundingClientRect().top) + 6;
+    document.body.style.setProperty('--v4q-photo-ctrl', Math.max(120, h) + 'px');
+  },
   _preview() {
+    if (this.on) this._fitPhone(); // V4-Q
     const f = PHOTO_FILTERS.find(x => x.id === this.filter) || PHOTO_FILTERS[0];
     if (Game.canvas) Game.canvas.style.filter = f.ops.length ? PhotoFx.css(f) : '';
     const el = document.getElementById('v4d-photo'), cv = el && el.querySelector('.v4p-frame'); if (!cv || !Game.canvas) return;

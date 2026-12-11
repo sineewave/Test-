@@ -234,9 +234,23 @@ const Story = {
       const below = r.y + r.h - shell.top + 16, above = r.y - shell.top - bh - 16;
       by = (g.above || below + bh > shell.height - 80) && above > 64 ? above : below;
       if (by + bh > shell.height - 76) by = Math.max(64, above);
+    } else if (Game.scene === 'dive' && document.getElementById('dive-hud')) {
+      // V4-Q: a dive keeps its action buttons and joystick at the bottom: dialogue goes up top, under the HUD's top row
+      bx = shell.width / 2 - bw / 2; by = 64;
+      for (const e of document.querySelectorAll('#dive-hud .dv-top, #dive-hud .dv-surface, #dive-hud .dv-warn, #dive-hud .dv-photo')) {
+        if (e.classList.contains('hidden') || !e.offsetParent) continue;
+        const b = e.getBoundingClientRect(); if (b.height && b.top - shell.top < shell.height * 0.4) by = Math.max(by, b.bottom - shell.top + 8);
+      }
     } else {
       bx = shell.width / 2 - bw / 2;
       by = shell.height - (document.getElementById('menu-bar')?.offsetHeight || 64) - bh - 84;
+    }
+    // V4-Q: never over a scene's header bar (sub-scene headers, the aquarium hall's): drop below it
+    if (!g.top) for (const h of document.querySelectorAll('.sub-scene-header, #v4b-expo .vx-head')) {
+      if (!h.offsetParent) continue;
+      const hb = h.getBoundingClientRect(); if (!hb.height) continue;
+      const top = hb.top - shell.top, bot = hb.bottom - shell.top, y = Math.max(64, by);
+      if (y < bot && y + bh > top) by = bot + 8;
     }
     bx = Math.max(12, Math.min(shell.width - bw - 12, bx));
     bub.style.width = bw + 'px'; bub.style.left = bx + 'px'; bub.style.top = Math.max(64, by) + 'px';

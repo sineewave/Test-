@@ -548,14 +548,34 @@ const GameEvents = {
   },
 
   /* ----- first-time tips (night / ice) ----- */
+  /** V4-Q: a bite, a fight (巨物战 included), the catch card or a boss show is on: tips wait. */
+  tipBusy() {
+    try {
+      const b = document.body.classList;
+      if (b.contains('boss-show') || b.contains('fish-reveal')) return true;
+      const F = typeof Game !== 'undefined' && Game.scene === 'fishing' && Game.fishing;
+      return !!(F && ['bite', 'fight', 'land', 'reveal'].includes(F.state));
+    } catch (err) { return false; }
+  },
   tip(key, title, lines) {
     const e = this.ensure(); if (!e || e.tips[key]) return false;
+    if (this.tipBusy()) return false; // V4-Q: not seen yet — callers try again on a later frame
     e.tips[key] = 1;
     let el = document.getElementById('evg-tip');
     if (!el) { el = document.createElement('div'); el.id = 'evg-tip'; el.className = 'evg-tip hidden'; el.setAttribute('aria-hidden', 'true'); (document.getElementById('game-shell') || document.body).appendChild(el); }
     el.innerHTML = `<b>${_esc(title)}</b>${lines.map(l => `<span>${_esc(l)}</span>`).join('')}`;
     el.classList.remove('hidden'); void el.offsetWidth; el.classList.add('show');
     clearTimeout(this._tipT); this._tipT = setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.classList.add('hidden'), 400); }, 8000);
+    // V4-Q: a fish bites while the tip is up → it steps aside at once (it was read, or it'd cover the fight)
+    // (cut short in its first 3 s, it counts as unseen and comes back after the fight)
+    const t0 = Date.now();
+    clearInterval(this._tipG); this._tipG = setInterval(() => {
+      if (el.classList.contains('hidden')) { clearInterval(this._tipG); return; }
+      if (this.tipBusy()) {
+        clearInterval(this._tipG); clearTimeout(this._tipT); el.classList.remove('show'); setTimeout(() => el.classList.add('hidden'), 300);
+        if (Date.now() - t0 < 3000) delete e.tips[key];
+      }
+    }, 200);
     return true;
   },
 

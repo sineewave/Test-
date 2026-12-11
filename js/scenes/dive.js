@@ -142,7 +142,7 @@ class DiveScene {
     const nFish = 12 + Math.round(w.W / 500);
     for (let i = 0; i < nFish; i++) this._spawnFish(true);
     // big & rare creatures (camera only)
-    const pool = Z.photo.slice();
+    const pool = Z.photo.filter(id => this._inSeason(id)); // V4-Q
     const nBig = Math.min(pool.length, 3);
     for (let i = 0; i < nBig; i++) {
       const id = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
@@ -158,8 +158,14 @@ class DiveScene {
     for (const l of w.lairs) this.eels.push({ lair: l, st: 'hide', t: 0, ext: 0.05, cd: 1 + Math.random() * 2, glint: Math.random() * 3, ax: 0, ay: 0, hit: false, f: null });
     this.pred = { st: Z.predator ? 'idle' : 'off', t: 0, next: 22 + Math.random() * 14, x: 0, y: 0, dir: 1, spotted: false };
   }
+  /** V4-Q: the new species (61+) keep to their seasons / hours under water too (the classic dive lists stay as they were). */
+  _inSeason(id) {
+    if (id <= 60 || typeof fishAvailable !== 'function' || typeof fishSpawnContext !== 'function') return true;
+    const c = fishSpawnContext(null); return fishAvailable(id, { season: c.season, timeOfDay: c.timeOfDay });
+  }
   _pickNet() {
-    const ids = this.world.Z.net.filter(id => FISH_TYPES[id]);
+    let ids = this.world.Z.net.filter(id => FISH_TYPES[id] && this._inSeason(id));
+    if (!ids.length) ids = this.world.Z.net.filter(id => FISH_TYPES[id]);
     const wt = id => ({ common: 3, uncommon: 1.4 }[FISH_TYPES[id].rarity] || 0.5);
     let r = Math.random() * ids.reduce((s, id) => s + wt(id), 0);
     for (const id of ids) { r -= wt(id); if (r <= 0) return id; }
@@ -414,6 +420,8 @@ class DiveScene {
     cat.paddle += (Math.min(1, sp / DIVE_SPEED) - cat.paddle) * Math.min(1, dt * 5);
     cat.inv = Math.max(0, cat.inv - dt); cat.hurt = Math.max(0, cat.hurt - dt * 1.6);
     cat.hidden = surfaced || this.ride ? null : w.hiddenAt(cat.x, cat.y);
+    if (cat.hidden !== cat._hidPrev) { if (cat.hidden && !cat._hidPrev) cat.hideT = 0; cat._hidPrev = cat.hidden; } // V4-Q: 「藏好了」 is a short cue
+    cat.hideT = (cat.hideT || 0) + dt;
     this._animCat(dt, sp, inp, surfaced);
     this._maxDepth = Math.max(this._maxDepth || 0, cat.y / DIVE_M);
     // dive start / end
@@ -882,7 +890,19 @@ class DiveScene {
   _sparkle(x, y, n, col) {
     for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = 40 + Math.random() * 120; this.particles.push({ k: 'spark', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, r: 2 + Math.random() * 3, life: 0.9 + Math.random() * 0.5, max: 1.4, col }); }
   }
-  _floater(text, x, y, col, size, life, pop) { this.floaters.push({ text, x, y, col, size, t: 0, life, pop }); if (this.floaters.length > 24) this.floaters.shift(); }
+  _floater(text, x, y, col, size, life, pop) {
+    // V4-Q: stack instead of overprinting — a new line that lands on a live one moves up above it;
+    // a crowd near the cat gets shorter lives so the pile clears quickly
+    let near = 0;
+    const zk = 1 / Math.max(0.8, (this.cam && this.cam.z) || 1); // floaters are drawn at size / zoom (world units)
+    for (let k = 0; k < 6; k++) {
+      const hit = this.floaters.find(f => f.t < f.life * 0.85 && Math.abs(f.x - x) < 110 && Math.abs(f.y - y) < (f.size + size) * zk * 0.6 + 4);
+      if (!hit) break;
+      y = hit.y - (hit.size + size) * zk * 0.6 - 6; near++;
+    }
+    if (near) { life = Math.min(life, 1.3); for (const f of this.floaters) if (Math.abs(f.x - x) < 110 && Math.abs(f.y - y) < 120) f.life = Math.min(f.life, f.t + 1.2); }
+    this.floaters.push({ text, x, y, col, size, t: 0, life, pop }); if (this.floaters.length > 24) this.floaters.shift();
+  }
   _updateParticles(dt) {
     for (const p of this.particles) {
       if (p.d > 0) { p.d -= dt; continue; }
@@ -1179,8 +1199,15 @@ class DiveScene {
     this._drawPalsOver?.(ctx);
     if (c.hidden && c.hideK > 0.3) { // tuck the cat behind its hiding place (own foreground blades: independent of the environment renderer)
       this._drawHideCover?.(ctx, c.hidden);
-      ctx.font = `700 13px ${_DV_FONT}`; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(168,224,227,0.95)';
-      ctx.fillText('藏好了', c.x, c.y - 52);
+      // V4-Q: a 1.6 s cue when the cat ducks in (not a permanent label), and only when no floater is talking over it
+      const a = Math.min(1, (c.hideK - 0.3) / 0.4) * Math.max(0, Math.min(1, (1.6 - (c.hideT || 0)) / 0.4));
+      const busy = this.floaters.some(f => Math.abs(f.x - c.x) < 120 && Math.abs(f.y - (c.y - 60)) < 40);
+      if (a > 0.02 && !busy) {
+        ctx.save(); ctx.globalAlpha = a;
+        ctx.font = `700 13px ${_DV_FONT}`; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(168,224,227,0.95)';
+        ctx.fillText('藏好了', c.x, c.y - 60 - Math.min(1, c.hideT || 0) * 8);
+        ctx.restore();
+      }
     }
     if (this._limitT > 0 && !surf) {
       ctx.font = `700 14px ${_DV_FONT}`; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,227,163,0.95)';

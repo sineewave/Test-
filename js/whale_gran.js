@@ -375,7 +375,7 @@ if (typeof DiveScene !== 'undefined') {
       const dist = Math.hypot(c.x - g.x, c.y - g.y);
       if (this.charged && (g.songT -= dt) <= 0) {
         g.songT = 13 + Math.random() * 8;
-        if (dist < 1500) { BubbleSfx.song(Math.max(0.25, 1 - dist / 1500)); for (let i = 0; i < 3; i++) g.fx.push({ k: 'note', x: g.x + g.dir * WG_L * 0.25, y: g.y - 40, vx: (Math.random() - 0.5) * 20, vy: -30, t: -i * 0.5, life: 2.6, ch: i % 2 ? '♫' : '♪' }); }
+        if (dist < 1500) { BubbleSfx.song(Math.max(0.25, 1 - dist / 1500)); for (let i = 0; i < 3; i++) g.fx.push({ k: 'note', x: g.x + g.dir * this._wgL() * 0.25, y: g.y - 40, vx: (Math.random() - 0.5) * 20, vy: -30, t: -i * 0.5, life: 2.6, ch: i % 2 ? '♫' : '♪' }); }
       }
       // her: hover, or the demo orbit during the lesson
       const D = this.bub && this.bub.cut;
@@ -399,7 +399,7 @@ if (typeof DiveScene !== 'undefined') {
         if (Math.sin(t * 0.9) > 0.92) k.wig = Math.max(k.wig, 0.6);
         if (Math.random() < dt * 1.5) this.particles.push({ k: 'bub', x: k.x + WG_CALF_L * 0.25, y: k.y - 18, vx: 0, vy: -30, r: 1.4 + Math.random() * 2, life: 3, max: 3, ph: Math.random() * 6, d: 0 });
       } else {
-        const a = k.ph * 0.55, tx = g.x + Math.cos(a) * WG_L * 0.62, ty = g.y + 80 + Math.sin(a * 1.3) * 50;
+        const a = k.ph * 0.55, tx = g.x + Math.cos(a) * this._wgL() * 0.62, ty = g.y + 80 + Math.sin(a * 1.3) * 50;
         const ax = (tx - k.x) * 1.6, ay = (ty - k.y) * 1.6;
         k.vx += (ax - k.vx) * Math.min(1, dt * 1.2); k.vy += (ay - k.vy) * Math.min(1, dt * 1.2);
         k.x += k.vx * dt; k.y += k.vy * dt;
@@ -425,13 +425,15 @@ if (typeof DiveScene !== 'undefined') {
         } else if ((b.stage === 'show' || b.stage === 'spiral') && !g.met) { g.met = true; this._wgLesson(b.stage === 'spiral' ? 'spiral' : 'teach'); }
       }
     },
+    /** V4-Q: her drawn length — the full WG_L, scaled down so she fits a narrow (phone) view (~62% of its width). */
+    _wgL() { const vw = this.W / ((this.cam && this.cam.z) || 1); return Math.min(WG_L, Math.max(200, vw * 0.62)); },
     /** The lesson: a letterboxed little scene, then StoryTalk, then the skill. */
     _wgLesson(kind) {
       const g = this.wg, c = this.cat;
       if (this.photo.on) this.toggleCamera(false);
       if (this.bub) this.bub.charging = false;
       g.dir = c.x < g.x ? -1 : 1;
-      const cx = g.x + g.dir * WG_L * 0.08, cy = g.y - 190; // the little school gathers above her head
+      const cx = g.x + g.dir * this._wgL() * 0.08, cy = g.y - 190; // the little school gathers above her head
       const demo = { wg: true, kind, t: 0, dur: 6.6, cx, cy, gx: g.x, gy: g.y, fish: [], curtain: [], gift: null, emit: 0, cap: 0 };
       for (let i = 0; i < 14; i++) { const a = Math.random() * 6.28, r = 60 + Math.random() * 90; demo.fish.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r * 0.5, vx: 0, vy: 0, ph: Math.random() * 6, s: 1.1 + Math.random() * 0.5 }); }
       this.bub.cut = demo;
@@ -505,12 +507,13 @@ if (typeof DiveScene !== 'undefined') {
         if (k.tangled) WhaleArt.net(ctx, k.x, k.y, g.anchor.x, g.anchor.y, k.cuts, t);
       };
       if (!k.tangled) drawCalf();
-      if (vis(g.x, WG_L)) {
+      const GL = this._wgL(); // V4-Q: fits phone screens
+      if (vis(g.x, GL)) {
         const mood = k.tangled ? 'worried' : (this.bub && this.bub.cut) || g.mouth > 0.5 ? 'happy' : 'kind';
-        WhaleArt.draw(ctx, g.x, g.y, { L: WG_L, dir: g.turn, t, ph: g.ph, mood, mouth: g.mouth * 0.6 });
+        WhaleArt.draw(ctx, g.x, g.y, { L: GL, dir: g.turn, t, ph: g.ph, mood, mouth: g.mouth * 0.6 });
         // a little sparkle of attention when she has something to say
         if (['show', 'spiral'].includes(b.stage) && !g.met) {
-          const sx = g.x + g.turn * WG_L * 0.1, sy = g.y - WG_L * 0.2 - 10 + Math.sin(t * 3) * 4;
+          const sx = g.x + g.turn * GL * 0.1, sy = g.y - GL * 0.2 - 10 + Math.sin(t * 3) * 4;
           ctx.save(); ctx.font = `900 26px ${_DV_FONT}`; ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(7,22,36,.7)'; ctx.fillStyle = '#ffe08a';
           ctx.strokeText('♪', sx, sy); ctx.fillText('♪', sx, sy); ctx.restore();
         }

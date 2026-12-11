@@ -830,3 +830,16 @@ function v4cReachable(id, gs) {
     79: { w: 1.1, sp: [0], lure: { jig: 1.4, plug: 0.4, feather: 0.1 }, relax: ['season'], night: 2.5 }, // 格陵兰睡鲨 (evening / night)
   });
 })();
+
+/* V4-Q: the new species whose home waters have a dive site turn up while diving too (net: common / uncommon and
+   small enough; camera: rare). Route-only species (FISH_INFO zones = the voyage waters only) stay on their routes.
+   js/scenes/dive.js keeps them to their seasons / hours (FISH_INFO), like the rod does. */
+(() => {
+  const add = (z, kind, ids) => { const L = DIVE_ZONES[z][kind]; for (const id of ids) if (!L.includes(id)) L.push(id); };
+  add('tropical', 'net', [61, 62, 63]);   // 镰鱼 粒突箱鲀 蓝点魟 — reef
+  add('coastal', 'net', [67]);            // 蓝点马鲛 — shallow
+  add('coastal', 'photo', [66]);          // 叶海龙 (rare: camera)
+  add('ocean', 'net', [67]);              // 蓝点马鲛
+  add('deep', 'net', [69, 70]);           // 银斧鱼 蝰鱼
+  add('polar', 'net', [75, 76]);          // 北极红点鲑 圆鳍鱼
+})();

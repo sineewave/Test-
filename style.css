@@ -4213,3 +4213,29 @@ body.v4d-photo #story-ring, body.v4d-photo #env-pop, body.v4d-photo #panel-backd
 .bub-tip { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; color: var(--text-300); line-height: 1.45; }
 .bub-tip .ico { flex: 0 0 auto; margin-top: 2px; }
 /* ===== END V4-BUB ===== */
+/* ===== V4-Q polish ===== */
+/* 1. phone: with a bottom sheet open, toasts use a top lane (over the top bar, pointer-transparent)
+      instead of docking over the sheet's action buttons; UIManager._toastCap() limits them to what fits above the sheet */
+@media (max-width: 740px) {
+  #game-shell.has-panel #notification-area { top: calc(var(--safe-t) + 6px); bottom: auto; }
+  #game-shell.has-panel .notification { transform: translateY(-8px) scale(0.98); }
+  #game-shell.has-panel .notification.show { transform: none; }
+}
+/* 8. phone photo mode: the viewfinder is the area above the controls — the bars collapse (the viewport gets the whole
+      screen) and the canvas ends where the controls begin, so the frame preview and its caption are never covered.
+      --v4q-photo-ctrl is measured by PhotoMode._fitPhone() (js/album.js). */
+@media (max-width: 740px) {
+  body.v4d-photo #console-top, body.v4d-photo #menu-bar { display: none !important; }
+  body.v4d-photo #viewport #game-canvas { top: var(--safe-t, 0px); bottom: auto; height: calc(100% - var(--safe-t, 0px) - var(--v4q-photo-ctrl, 200px)); }
+  body.v4d-photo .v4p-top { top: calc(var(--safe-t, 0px) + 10px); }
+  body.v4d-photo .v4p-bottom { bottom: calc(var(--safe-b, 0px) + 8px); }
+  body.v4d-photo .v4p-card { bottom: calc(var(--v4q-photo-ctrl, 200px) + 10px); }
+}
+/* 9. shop tabs on phones: six tabs (服饰 added) share the row as equal icon-over-label tiles instead of clipped pills */
+@media (max-width: 560px) {
+  #shop-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; overflow: visible; }
+  #shop-tabs .shop-tab { flex-direction: column; justify-content: center; gap: 2px; height: auto; min-height: 52px; padding: 6px 2px;
+    border-radius: 14px; font-size: 12px; line-height: 1.1; min-width: 0; }
+  #shop-tabs .shop-tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+}
+/* ===== END V4-Q ===== */
