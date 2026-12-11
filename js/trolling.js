@@ -230,7 +230,8 @@ class Trolling {
         * (typeof GameEvents !== 'undefined' ? GameEvents.biteBonus(TROLL_ZONE, id) : 1); // V3-G 鱼汛 / night bonus
     };
     const roll = list => { const tot = list.reduce((s, id) => s + w(id), 0); let r = Math.random() * tot; for (const id of list) { r -= w(id); if (r <= 0) return id; } return list[list.length - 1]; };
-    let id = roll(ids);
+    // a lure right over a 巨物 shadow gets a fixed share of strikes, so bigger route pools don't dilute it
+    let id = sh && ids.includes(sh.def.id) && Math.random() < 0.25 ? sh.def.id : roll(ids);
     // big fish are wary: they often turn away at the last second (less so under birds / weed)
     const boosted = typeof GameEvents !== 'undefined' && GameEvents.biteBonus(TROLL_ZONE, id) >= 2;
     if (rare(id) && !boosted && !(sh && sh.def.id === id) && Math.random() > 0.45 + (near ? 0.25 : 0) + E.wary) {
