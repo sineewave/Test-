@@ -239,12 +239,14 @@ async function phone(b) {
   // calf rescue on the phone: tap the net
   await E(p, () => { const d = Game.dive, k = d.wg.calf; d.cat.x = k.x + 20; d.cat.y = k.y - 95; d.cat.vx = d.cat.vy = 0; d.cat.inv = 99; d.jellies.forEach(j => { j.x = -9999; }); });
   await p.waitForTimeout(600);
-  const tp = await E(p, () => { const d = Game.dive, k = d.wg.calf, c = d.cam; return { x: (k.x - c.x) * c.z + d.W / 2, y: (k.y - c.y) * c.z + d.H / 2 }; });
   const cv = await p.locator('#game-canvas').boundingBox();
-  for (let i = 0; i < 2; i++) { await p.touchscreen.tap(cv.x + tp.x, cv.y + tp.y); await p.waitForTimeout(260); }
-  ok(await E(p, () => Game.dive.wg.calf.cuts === 2), 'phone: tapping the ghost net snips it');
+  const netAt = () => E(p, () => { const d = Game.dive, k = d.wg.calf, c = d.cam; return { x: (k.x - c.x) * c.z + d.W / 2, y: (k.y - c.y) * c.z + d.H / 2 }; }); // the camera may still be settling: aim at each tap
+  let tp = null;
+  for (let i = 0; i < 2; i++) { tp = await netAt(); await p.touchscreen.tap(cv.x + tp.x, cv.y + tp.y); await p.waitForTimeout(350); }
+  const tapDbg = await E(p, ({ x, y }) => { const d = Game.dive, el = document.elementFromPoint(x, y); return { scene: Game.scene, cuts: d && d.wg && d.wg.calf.cuts, charged: d && d.charged, paused: d && d._paused(), el: el && (el.id || el.className), cat: d && [Math.round(d.cat.x), Math.round(d.cat.y)], tap: d && d._tapLog }; }, { x: cv.x + tp.x, y: cv.y + tp.y });
+  ok(tapDbg.cuts === 2, 'phone: tapping the ghost net snips it ' + JSON.stringify(tapDbg));
   await shot(p, 'p_01_calf');
-  for (let i = 0; i < 3; i++) { await E(p, () => { const d = Game.dive, k = d.wg.calf; d.cat.x = k.x + 20; d.cat.y = k.y - 95; }); await realClick(p, '.dv-btn-act', true); await p.waitForTimeout(250); }
+  for (let i = 0; i < 5 && await E(p, () => Game.dive.wg.calf.tangled); i++) { await E(p, () => { const d = Game.dive, k = d.wg.calf; d.cat.x = k.x + 20; d.cat.y = k.y - 95; }); await realClick(p, '.dv-btn-act', true); await p.waitForTimeout(250); }
   ok(await E(p, () => BubbleSkill.st().stage === 'photos'), 'phone: calf freed with the 剪网 button');
   await p.waitForTimeout(1500);
   await shot(p, 'p_02_rescue_talk');
