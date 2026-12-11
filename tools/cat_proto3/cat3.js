@@ -57,6 +57,7 @@ const Cat3 = (() => {
     { name: '墨点', note: '奶牛', fur: '#f9f4ea', shade: '#e0d6c6', deep: '#c8baa7', earIn: '#e0979a', nose: '#c95f69', patch: ['#33303a', '#33303a'], tail: '#33303a', tux: true, lidSide: -1 },
   ];
 
+  COATS.push({ name: '橘子', note: '橘色虎斑', fur: '#f5b36a', shade: '#e49a4e', deep: '#c97a36', earIn: '#f3a69c', nose: '#e07670', tabby: '#c86a2c', white: '#fffaf1' });
   let V = VARIANTS['4A']; // current variant while drawing
   const I = (ctx, pts, w, o = {}) => ink(ctx, pts, w, Object.assign({ col: V.ink }, o));
   const B = (ctx, x0, y0, cx, cy, x1, y1, w, col, o) => brush(ctx, x0, y0, cx, cy, x1, y1, w, col || V.ink, o);
@@ -293,7 +294,7 @@ const Cat3 = (() => {
     const E = Object.assign({}, EXPR[P.expr] || EXPR.drowsy);
     const t = o.t || 0, R = 22, Y = yaw;
     ctx.save(); if (E.tilt) ctx.rotate(E.tilt);
-    const hoodUp = !F.hat;
+    const hoodUp = !F.hat && !F.bare;
     const earDroop = E.ear || 0;
     const ears = [[-0.64, -1], [0.64, 1]].map(([th, side]) => { const [ex, d] = sph(th, Y, R * 0.95); return { ex, d, side }; });
     const earH = V.hood === 'round' ? 13.5 : 15;
@@ -308,7 +309,7 @@ const Cat3 = (() => {
       fill(ctx, hb, F.cloakD);
       if (V.hood === 'souwester') { ctx.save(); trace(ctx, hb); ctx.clip(); for (const sd of [-1, 1]) fill(ctx, cr([[sd * 38, 18], [sd * 30, 21], [sd * 24, 19], [sd * 31, 13]], true, 5).map(([x, y]) => [x - yaw * 4, y]), F.lining); ctx.restore(); }
       I(ctx, hb, LW, { closed: true, seed: 21 });
-    } else {
+    } else if (!F.bare) {
       // hood pushed down: soft bunched collar behind the chin
       const col = cr([[-27, 8], [-22, 21], [0, 27], [22, 21], [27, 8], [17, 14], [0, 17], [-17, 14]], true, 6);
       fill(ctx, col, F.cloakD); ctx.save(); trace(ctx, col); ctx.clip(); B(ctx, -14, 15, -10, 20, -6, 24, LW * 0.5, rgba(V.ink, 0.5)); B(ctx, 12, 15, 10, 20, 7, 24, LW * 0.5, rgba(V.ink, 0.5)); ctx.restore();
@@ -326,6 +327,7 @@ const Cat3 = (() => {
       if (C.tux) { const lx = sph(-0.43, Y, R)[0]; fill(ctx, cr([[-34, -30], [lx + 6, -30], [lx + 9.5, -12], [lx + 9, V.eyeY + 4], [lx + 2, V.eyeY + 9.5], [lx - 8, V.eyeY + 8], [-34, 4]], true, 6), C.patch[0]); }
       else { fill(ctx, cr([[-30, -26], [-4, -24], [-6, -12], [-14, -3], [-30, -1]], true, 6), C.patch[1]); fill(ctx, cr([[6, -26], [30, -24], [30, 1], [17, -2], [10, -12]], true, 6), C.patch[0]); }
     }
+    if (C.tabby) tabbyHead(ctx, C, Y, fxOff, LW);
     if (V.shade === 'soft') {
       const g = ctx.createRadialGradient(-6, -4, 4, 4, 8, 30); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.6, 'rgba(255,255,255,0)'); g.addColorStop(1, rgba(C.deep, 0.55));
       ctx.fillStyle = g; ctx.fillRect(-32, -30, 64, 60);
@@ -336,6 +338,7 @@ const Cat3 = (() => {
     I(ctx, hp, LW, { closed: true, seed: 5, jit: V.shade === 'soft' ? 0.08 : 0.18 });
     // --- face ---
     face(ctx, E, P, C, LW, Y, t, R);
+    if (o.goggles) goggles(ctx, Y, R, LW, t);
     // --- hood front: cap over the forehead + lining rim ---
     if (hoodUp) {
       const rimC = Math.sin(Y) * 5;
@@ -364,7 +367,7 @@ const Cat3 = (() => {
         earShape(ctx, bx, by - 0.5, rot, h * 0.84, e.side, earC(e.side), LW, earDroop);
       }
       if (F.flowers) flowers(ctx, LW, ears, earGeom);
-    } else hat(ctx, F, LW, yaw, t, ears, earGeom, C, earDroop, earC);
+    } else if (F.hat) hat(ctx, F, LW, yaw, t, ears, earGeom, C, earDroop, earC);
     ctx.restore();
     return E;
   }
@@ -501,6 +504,7 @@ const Cat3 = (() => {
     I(ctx, pts, tw + LW * 2, { light: false, taper: 0, wfn: wf, jit: 0.06 });
     ink(ctx, pts, tw, { col: C.fur, light: false, taper: 0, wfn: wf, jit: 0.04 });
     if (C.tail) ink(ctx, pts.slice(-20), tw, { col: C.tail, light: false, taper: 0, wfn: u => 0.72 - 0.3 * u, jit: 0.04 });
+    if (C.tabby) for (const u of [0.34, 0.5, 0.64, 0.78]) { const i = Math.floor(u * (pts.length - 1)), a = pts[i], b = pts[i + 1], ang = Math.atan2(b[1] - a[1], b[0] - a[0]) + Math.PI / 2, r = tw * 0.5 * (1 - 0.4 * u); B(ctx, a[0] - Math.cos(ang) * r, a[1] - Math.sin(ang) * r, a[0], a[1] + 0.6, a[0] + Math.cos(ang) * r, a[1] + Math.sin(ang) * r, 2.2, C.tabby, { taper: 0.6 }); }
     const hk = pts[pts.length - 1];
     return { hx: hk[0], hy: hk[1] + 1, sw: P.swing };
   }
@@ -715,8 +719,8 @@ const Cat3 = (() => {
         if (P.rod) { const gx = P.pawN[0] + 1, gy = P.pawN[1] + 1; rod = rodPts(gx - Math.cos(P.rod.ang) * 9, gy - Math.sin(P.rod.ang) * 9, P.rod.ang, o.rodLen || 76, P.rod.bend); }
         if (P.pawF && !P.hug) sleeve(g, -6 + yaw * 6, -54, P.pawF[0], P.pawF[1], F, C, LW, true, P.midF);
         foot(g, -9 + P.fx[1] * 0.6 + yaw * 3, -P.lift[1], C, LW); foot(g, 8 + P.fx[0] * 0.6 + yaw * 4, -P.lift[0], C, LW);
-        cloak(g, P, F, LW, yaw, Lb);
-        lantern = lanternAt(g, tl.hx, tl.hy, tl.sw, t, LW);
+        cloak(g, P, F, LW, yaw, o.noLantern ? null : Lb);
+        lantern = o.noLantern ? null : lanternAt(g, tl.hx, tl.hy, tl.sw, t, LW);
         // satchel strap + satchel
         const sx = 12 + yaw * 4;
         B(g, -11 + yaw * 4, -58, 0, -46, sx - 2, -30, LW * 1.6, F.strap, { taper: 0 });
@@ -758,7 +762,7 @@ const Cat3 = (() => {
       });
       g.save(); g.translate(1 + yaw * 2, V.headY); marks(g, 0, 0, E, P, LW, t, V.headK); g.restore();
       g.restore();
-      lantern = { x: lantern.x * V.bodySX, y: lantern.y * V.bodySY, fl: lantern.fl };
+      if (lantern) lantern = { x: lantern.x * V.bodySX, y: lantern.y * V.bodySY, fl: lantern.fl };
     };
     const post = (g, b) => { const a = o.grain ?? V.grain; if (a > 0) { g.globalCompositeOperation = 'source-atop'; g.globalAlpha = a; g.fillStyle = K.grain(g); g.fillRect(0, 0, b.width, b.height); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; } };
     const halo = o.halo ?? V.halo;
@@ -782,5 +786,307 @@ const Cat3 = (() => {
     }
   }
 
-  return { draw, VARIANTS, COATS, EXPR };
+  /* ============================================================ bare body (what is under the 4B cloak) */
+  // A small upright chibi cat: head ≈ 1 : body ≈ 1.2 (ear tip → chin : chin → ground), pear-shaped torso with a
+  // pale chest/belly bib and a little chest ruff, short stubby legs, mitten paws with pink toe beans, long tail
+  // that curls up at the tip (the 4B lantern hooks into that curl), teal collar with the brass fish tag.
+  const BARE = { bare: true, cloak: '#236a7c', cloakD: '#154352', cloakL: '#4596a6', lining: '#e7b84a', trim: '#e7b84a', strap: '#3d2a1e' };
+  const WEAR = {
+    rain: { name: '黄色雨衣 + 雨帽', note: '暴雨天', coat: '#efb533', coatD: '#c68a1d', coatL: '#ffd86c', hat: 'souhat' },
+    knit: { name: '毛线帽 + 围巾', note: '冰钓', hat: 'knit', scarf: '#e7b84a', knitCol: ['#eef0f2', '#2a6276'], mitt: '#2a6276' },
+    vest: { name: '夏日背心 + 草帽', note: '河钓', vest: '#c9b27c', vestD: '#9a8352', hat: 'straw' },
+  };
+  const paleOf = C => C.white || (C.tabby ? '#fffaf1' : mix(C.fur, '#ffffff', 0.6));
+  const BEAN = '#f29aa3';
+
+  function tabbyHead(ctx, C, Y, fxOff, LW) {
+    // white muzzle + chin, forehead "M", cheek stripes
+    fill(ctx, cr([[fxOff - 15, 6], [fxOff - 8, 1.5], [fxOff, 3.5], [fxOff + 8, 1.5], [fxOff + 15, 6], [fxOff + 13, 16], [fxOff, 21], [fxOff - 13, 16]], true, 6), C.white);
+    for (const dx of [-5.5, 0, 5.5]) B(ctx, fxOff + dx, -19, fxOff + dx * 1.1, -14, fxOff + dx * 0.8, -9.5, 2.6, C.tabby, { taper: 0.9 });
+    for (const sd of [-1, 1]) for (let k = 0; k < 2; k++) { const x0 = sd * 27 + fxOff * 0.3, y0 = 0 + k * 4.5; B(ctx, x0, y0, x0 - sd * 4, y0 + 0.4, x0 - sd * 8, y0 + 1.8, 2.2, C.tabby, { taper: 0.9 }); }
+  }
+
+  function goggles(ctx, Y, R, LW, t) {
+    const ex = [sph(-0.43, Y, R)[0], sph(0.43, Y, R)[0]], ey = V.eyeY, cx = (ex[0] + ex[1]) / 2;
+    I(ctx, cr([[-26, ey - 2], [cx, ey - 4.5], [26, ey - 2]], false, 6), 3.6, { col: '#2a6276', light: false, taper: 0, jit: 0 });
+    const L = ex[0] - 8.6, Rr = ex[1] + 8.6;
+    const m = cr([[L, ey - 6.5], [cx, ey - 9], [Rr, ey - 6.5], [Rr + 1.2, ey + 3.5], [cx + 3, ey + 6.2], [cx, ey + 3.4], [cx - 3, ey + 6.2], [L - 1.2, ey + 3.5]], true, 6);
+    fill(ctx, m, 'rgba(160,220,232,0.38)');
+    ctx.save(); trace(ctx, m); ctx.clip(); ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.beginPath(); ctx.ellipse(L + 5, ey - 4, 5, 1.6, -0.35, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.ellipse(cx + 5, ey - 4, 3, 1.1, -0.35, 0, TAU); ctx.fill(); ctx.restore();
+    I(ctx, m, 3.2, { closed: true, col: '#e7b84a', light: false, jit: 0 });
+    I(ctx, m.map(([x, y]) => [cx + (x - cx) * 1.1, ey + (y - ey) * 1.14]), LW * 0.6, { closed: true, jit: 0.05 });
+    // snorkel on the far side, up past the ear
+    const sn = cr([[Rr - 4, ey + 10], [Rr + 4, ey + 8], [Rr + 6, ey - 8], [Rr + 6, -30], [Rr + 3, -36]], false, 6);
+    I(ctx, sn, 4.2 + LW * 1.6, { light: false, taper: 0, jit: 0 }); ink(ctx, sn, 4.2, { col: '#e7b84a', light: false, taper: 0, jit: 0 });
+    for (const u of [0.55, 0.75]) { const p = sn[Math.floor(u * (sn.length - 1))]; line(ctx, [[p[0] - 2.4, p[1]], [p[0] + 2.4, p[1]]], 1.2, '#2a6276'); }
+  }
+
+  function torsoPts(yaw) {
+    if (yaw > 0.6) return cr([[-7, -61], [9, -61], [14.5, -52], [17, -38], [18.5, -26], [15, -16.5], [5, -12], [-9, -12], [-15, -17], [-16, -30], [-14, -46]], true, 6); // profile: round tummy forward
+    const k = 1 - yaw * 0.14;
+    const raw = [[-12, -61], [12, -61], [17, -52], [19.5, -38], [19.5 + yaw * 3, -26], [16 + yaw * 2, -16.5], [7, -12], [-7, -12], [-15.5, -16.5], [-19, -26], [-19.5, -38], [-17, -52]];
+    return cr(raw.map(([x, y]) => [x * k + yaw * (y < -40 ? 2 : 4), y]), true, 6);
+  }
+
+  function bodyMarks(ctx, C, yaw, back, LW) {
+    const pale = paleOf(C), bx = yaw * 8;
+    if (C.tux) { // black saddle over the shoulders / far side
+      if (back) fill(ctx, cr([[-24, -64], [22, -64], [22, -40], [8, -30], [-6, -36], [-24, -28]], true, 6), C.patch[0]);
+      else fill(ctx, cr([[-26, -64], [-2 + bx, -64], [-6 + bx, -52], [-12 + bx, -40], [-26, -32]], true, 6), C.patch[0]);
+    } else if (C.patch) { // calico: orange shoulder, black hip
+      if (back) { fill(ctx, cr([[2, -64], [24, -60], [24, -42], [8, -44]], true, 6), C.patch[0]); fill(ctx, cr([[-24, -30], [-6, -30], [-4, -16], [-24, -12]], true, 6), C.patch[1]); }
+      else { fill(ctx, cr([[8 + bx, -64], [26, -62], [26, -44], [14 + bx, -46]], true, 6), C.patch[0]); fill(ctx, cr([[-26, -34], [-13, -32], [-12, -16], [-26, -12]], true, 6), C.patch[1]); }
+    }
+    if (C.tabby) {
+      if (back) { for (let i = 0; i < 4; i++) { const y = -54 + i * 10; B(ctx, -18, y + 3, 0, y - 2, 18, y + 3, 3, C.tabby, { taper: 0.8 }); } B(ctx, 0, -60, 1, -40, 0, -18, 3, C.tabby, { taper: 0.6 }); }
+      else for (const sd of [-1, 1]) for (let i = 0; i < 3; i++) { const y = -50 + i * 11, x = sd * 21 + yaw * 3; B(ctx, x, y, x - sd * 5, y + 1.5, x - sd * 8, y + 4.5, 2.8, C.tabby, { taper: 0.9 }); }
+    }
+    if (!back && yaw > 0.6) { const bib = cr([[4, -60], [10, -59], [15, -44], [16.5, -28], [12, -15], [5, -14], [6, -30], [4, -46]], true, 6); fill(ctx, bib, pale); I(ctx, bib.slice(30, 60), LW * 0.4, { col: rgba(C.deep, 0.8), light: false, taper: 1, jit: 0.35 }); }
+    else if (!back) { // pale chest + belly bib
+      const k = 1 - yaw * 0.35;
+      const bib = cr([[-7 * k + bx, -59], [7 * k + bx, -59], [11.5 * k + bx, -42], [11 * k + bx, -26], [5 * k + bx, -15], [-5 * k + bx, -15], [-11 * k + bx, -26], [-11.5 * k + bx, -42]], true, 6);
+      fill(ctx, bib, pale);
+      if (!C.tabby) { I(ctx, bib.slice(7, 33), LW * 0.4, { col: rgba(C.deep, 0.85), light: false, taper: 1, jit: 0.35 }); I(ctx, bib.slice(39, 64), LW * 0.4, { col: rgba(C.deep, 0.85), light: false, taper: 1, jit: 0.35 }); }
+    }
+    // cel shade on the shadow side + under the tummy
+    ctx.fillStyle = rgba(C.deep, 0.42); ctx.beginPath(); ctx.ellipse(22 + yaw * 2, -32, 10, 30, 0.12, 0, TAU); ctx.fill();
+    ctx.fillStyle = rgba(C.deep, 0.3); ctx.beginPath(); ctx.ellipse(2, -9, 22, 6, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.beginPath(); ctx.ellipse(-12 + bx * 0.4, -46, 3.4, 9, 0.2, 0, TAU); ctx.fill();
+  }
+
+  function pawBeans(ctx, x, y, C, LW, r = 5.6, rot = 0) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+    const p = cr([[-r, 0.5], [-r * 0.8, -r * 0.8], [0, -r * 1.12], [r * 0.8, -r * 0.8], [r, 0.5], [r * 0.6, r * 0.95], [-r * 0.6, r * 0.95]], true, 6);
+    fill(ctx, p, paleOf(C)); I(ctx, p, LW * 0.75, { closed: true, jit: 0.1 });
+    fill(ctx, cr([[-r * 0.42, r * 0.35], [0, -r * 0.05], [r * 0.42, r * 0.35], [r * 0.25, r * 0.7], [-r * 0.25, r * 0.7]], true, 5), BEAN);
+    for (const [bx, by] of [[-0.62, -0.32], [-0.22, -0.68], [0.22, -0.68], [0.62, -0.32]]) fill(ctx, oval(bx * r, by * r, r * 0.17, r * 0.2, 0, 10), BEAN);
+    ctx.restore();
+  }
+
+  function furArm(ctx, sx, sy, px, py, C, LW, mid, col, beans) {
+    const mx = mid ? mid[0] : (sx + px) / 2 + 2, my = mid ? mid[1] : (sy + py) / 2 + 1;
+    const pts = cr([[sx, sy], [mx, my], [px, py]], false, 6);
+    line(ctx, pts, 8.4 + LW * 2, V.ink); line(ctx, pts, 8.4, col || C.fur);
+    if (C.tabby && !col) for (const u of [0.35, 0.6]) { const p = pts[Math.floor(u * (pts.length - 1))]; line(ctx, [[p[0] - 3.4, p[1] - 1], [p[0] + 3.4, p[1] + 1]], 2, C.tabby); }
+    if (beans) { pawBeans(ctx, px, py, C, LW); return; }
+    const pw = cr([[px - 4.6, py + 1], [px - 3, py - 3.4], [px + 1.5, py - 4], [px + 4.8, py - 1], [px + 4, py + 3.6], [px - 2, py + 4.2]], true, 5);
+    fill(ctx, pw, beans === false && C.mitt ? C.mitt : paleOf(C)); I(ctx, pw, LW * 0.72, { closed: true, seed: 71 });
+    line(ctx, [[px + 0.2, py + 1.2], [px + 0.6, py + 3.6]], LW * 0.28, V.ink); line(ctx, [[px + 2.6, py + 0.6], [px + 3, py + 3]], LW * 0.28, V.ink);
+  }
+
+  function leg(ctx, hx, hy, fx, fy, C, LW, far) {
+    line(ctx, [[hx, hy], [fx, fy - 3]], 10 + LW * 2, V.ink); line(ctx, [[hx, hy], [fx, fy - 3]], 10, far ? mix(C.fur, C.deep, 0.35) : C.fur);
+    foot(ctx, fx, fy, Object.assign({}, C, { fur: paleOf(C) }), LW);
+  }
+
+  function collar(ctx, yaw, LW, t, F) {
+    const c = cr([[-11.5 + yaw * 3, -61.5], [0 + yaw * 4, -59], [11.5 + yaw * 4, -61.5], [12 + yaw * 4, -57.2], [0 + yaw * 4, -54.6], [-12 + yaw * 3, -57.2]], true, 5);
+    fill(ctx, c, '#2a6276'); I(ctx, c, LW * 0.7, { closed: true, jit: 0.05 });
+    const sv = V; V = VARIANTS['4B']; charm(ctx, 1 + yaw * 5, -55.8, LW, t, F, 1.05); V = sv;
+  }
+
+  function headBack(ctx, C, LW, t) {
+    const hp = headPts(0);
+    for (const sd of [-1, 1]) { const Ce = (C.tux && sd > 0) ? Object.assign({}, C, { fur: C.patch[0] }) : C; earShape(ctx, sd * 13.4, -19, sd * 0.3, 15, sd, Object.assign({}, Ce, { earIn: mix(Ce.fur, C.deep, 0.35) }), LW, 0, true); }
+    fill(ctx, hp, C.fur);
+    ctx.save(); trace(ctx, hp); ctx.clip();
+    if (C.tux) fill(ctx, cr([[-4, -30], [34, -30], [34, 8], [10, 10], [2, -6]], true, 6), C.patch[0]);
+    else if (C.patch) { fill(ctx, cr([[-34, -30], [-2, -30], [-6, -8], [-34, -2]], true, 6), C.patch[0]); fill(ctx, cr([[8, -30], [34, -30], [34, 0], [14, -4]], true, 6), C.patch[1]); }
+    if (C.tabby) for (let i = 0; i < 4; i++) B(ctx, -16 + i * 10.6, -19, -15 + i * 10.6, -10, -14 + i * 10.6, -2, 2.8, C.tabby, { taper: 0.9 });
+    ctx.fillStyle = rgba(C.deep, 0.45); ctx.beginPath(); ctx.ellipse(8, 24, 30, 13, -0.1, 0, TAU); ctx.fill();
+    ctx.restore();
+    I(ctx, hp, LW, { closed: true, seed: 5 });
+    for (const sd of [-1, 1]) B(ctx, sd * 24, 6, sd * 30, 5, sd * 35, 6, LW * 0.38, rgba(V.ink, 0.9), { taper: 1 }); // whisker tips peeking out
+  }
+
+  /** Raincoat jacket / summer vest worn on the bare torso. */
+  function jacket(ctx, W, yaw, LW, back) {
+    const pts = cr([[-13, -62], [13, -62], [19, -52], [22, -36], [24 + yaw * 3, -20], [24 + yaw * 3, -13], [0, -10.5], [-24, -13], [-23, -20], [-21.5, -36], [-19, -52]], true, 6);
+    fill(ctx, pts, W.coat);
+    ctx.save(); trace(ctx, pts); ctx.clip();
+    ctx.fillStyle = rgba(W.coatD, 0.75); ctx.beginPath(); ctx.moveTo(8 + yaw * 4, -62); ctx.quadraticCurveTo(16, -36, 13, -8); ctx.lineTo(40, -8); ctx.lineTo(40, -62); ctx.fill();
+    ctx.globalAlpha = 0.6; for (const sx of [-14, -7]) B(ctx, sx, -52, sx - 1, -40, sx - 0.5, -24, 1.4, '#ffffff', { taper: 1 }); ctx.globalAlpha = 1;
+    if (!back) {
+      const sx = 2 + yaw * 9; B(ctx, sx, -60, sx + 1.5, -36, sx + 1, -12, LW * 0.7);
+      for (const ty of [-50, -38, -26]) { const tg = oval(sx + 3.4, ty, 1.2, 2.7, 0.2, 12); fill(ctx, tg, '#3b2a1f'); }
+      for (const px of [-13, 13 + yaw * 4]) { const pk = [[px - 5, -27], [px + 5, -27], [px + 5, -19], [px - 5, -19]]; fill(ctx, pk, W.coatD); I(ctx, pk, LW * 0.45, { closed: true, jit: 0 }); }
+    }
+    ctx.restore(); I(ctx, pts, LW, { closed: true, seed: 93 });
+    // collar flaps
+    if (!back) for (const sd of [-1, 1]) { const f = cr([[sd * 1.5 + yaw * 4, -60], [sd * 12 + yaw * 3, -62], [sd * 9 + yaw * 4, -54]], true, 4); fill(ctx, f, W.coatL); I(ctx, f, LW * 0.55, { closed: true, jit: 0 }); }
+  }
+  function vest(ctx, W, yaw, LW) {
+    for (const sd of [-1, 1]) {
+      const x0 = sd < 0 ? -19 : 19 + yaw * 3, xi = sd * 6 + yaw * 7;
+      const p = cr([[sd * 10 + yaw * 2, -61], [x0 * 1.02, -52], [x0 * 1.08, -34], [x0 * 1.05, -18], [xi + sd * 2, -15], [xi, -40], [sd * 6 + yaw * 4, -58]], true, 5);
+      fill(ctx, p, sd > 0 ? W.vestD : W.vest); I(ctx, p, LW * 0.85, { closed: true, jit: 0.1 });
+      const px = (x0 * 1.04 + xi) / 2; const pk = [[px - 4.6, -32], [px + 4.6, -32], [px + 4.6, -23], [px - 4.6, -23]];
+      fill(ctx, pk, sd > 0 ? mix(W.vestD, '#000000', 0.12) : W.vestD); I(ctx, pk, LW * 0.45, { closed: true, jit: 0 }); line(ctx, [[px - 4.6, -29.5], [px + 4.6, -29.5]], LW * 0.4, V.ink);
+    }
+    // a lure pinned on the chest pocket
+    fill(ctx, oval(-11, -44, 2.6, 1.5, 0.4, 12), '#ff8a6b'); I(ctx, oval(-11, -44, 2.6, 1.5, 0.4, 12), LW * 0.35, { closed: true, jit: 0 });
+  }
+  function souHat(ctx, LW, t, ears, earGeom, C, earDroop, earC) {
+    // a real sou'wester hat: dome crown + brim that dips at the back, ears through slits
+    const brim = cr([[-35, -9], [-26, -15.5], [0, -18], [26, -15.5], [35, -9], [30, -3.5], [0, -6.5], [-30, -3.5]], true, 8);
+    fill(ctx, brim, '#d99e22'); ctx.save(); trace(ctx, brim); ctx.clip(); ctx.setLineDash([1.5, 1.8]); line(ctx, cr([[-31, -8], [0, -12.5], [31, -8]], false, 8), LW * 0.32, 'rgba(90,60,10,0.7)'); ctx.setLineDash([]); ctx.restore();
+    I(ctx, brim, LW, { closed: true, seed: 44 });
+    const crown = cr([[-19, -13], [-18, -24], [-8, -31], [8, -31], [18, -24], [19, -13]], false, 6).concat([[19, -12.5], [-19, -12.5]]);
+    fill(ctx, crown, '#efb533'); ctx.save(); trace(ctx, crown); ctx.clip(); ctx.fillStyle = 'rgba(198,138,29,0.7)'; ctx.beginPath(); ctx.ellipse(16, -16, 12, 18, 0.3, 0, TAU); ctx.fill(); ctx.globalAlpha = 0.6; B(ctx, -13, -16, -10, -26, -2, -29, 1.4, '#ffffff', { taper: 1 }); ctx.globalAlpha = 1; for (let i = -16; i <= 16; i += 8) line(ctx, [[i, -31], [i * 1.1, -13]], LW * 0.3, 'rgba(120,80,10,0.35)'); ctx.restore();
+    I(ctx, crown, LW, { closed: true, seed: 45 });
+    for (const e of ears) if (e.d > -0.5) { const [bx, by, rot, h] = earGeom(e); ctx.save(); ctx.translate(bx, by); ctx.rotate(rot); fill(ctx, oval(0, 2, 6.8, 2.2, 0, 16), 'rgba(80,50,10,0.6)'); ctx.restore(); earShape(ctx, bx, by - 0.6, rot, h * 0.8, e.side, earC(e.side), LW, earDroop); }
+    // chin strap
+    B(ctx, -24, -5, -21, 10, -12, 17, LW * 0.6, '#7a5a20', { taper: 0 }); B(ctx, 24, -5, 21, 10, 12, 17, LW * 0.6, '#7a5a20', { taper: 0 });
+  }
+
+  function swimBare(ctx, o, C, F, LW, W) {
+    const t = o.t || 0, k = t * 5.2, pale = paleOf(C);
+    ctx.rotate(Math.sin(t * 1.3) * 0.05);
+    // tail streaming
+    const tp = cr([[-22, 0], [-32, 2 + Math.sin(k) * 3], [-42, 0 + Math.sin(k - 1) * 4], [-49, -5 + Math.sin(k - 2) * 5], [-47, -11 + Math.sin(k - 2.5) * 5], [-43, -12]], false, 6);
+    I(ctx, tp, 7.2 + LW * 2, { light: false, taper: 0, wfn: u => 1 - 0.4 * u, jit: 0.05 }); ink(ctx, tp, 7.2, { col: C.tail || C.fur, light: false, taper: 0, wfn: u => 1 - 0.45 * u, jit: 0.05 });
+    // far legs + arm
+    const legs = [];
+    for (const [i, off] of [[1, Math.PI], [0, 0]]) {
+      const a = Math.sin(k + off) * 0.6, lx = -15 + i * 3, ly = 7;
+      legs.push([i, lx, ly, lx - 11 * Math.cos(a), ly + 5 + 6 * Math.sin(a), a]);
+    }
+    const legDraw = ([i, lx, ly, fx, fy, a]) => { line(ctx, [[lx, ly], [fx, fy]], 9 + LW * 2, V.ink); line(ctx, [[lx, ly], [fx, fy]], 9, i ? mix(C.fur, C.deep, 0.35) : C.fur); if (i) { const pw = oval(fx - 1, fy + 0.5, 4.6, 3.6, a * 0.5, 14); fill(ctx, pw, pale); I(ctx, pw, LW * 0.8, { closed: true }); } else pawBeans(ctx, fx - 2, fy + 1, C, LW, 5.2, Math.PI / 2 + a * 0.4); };
+    legDraw(legs[0]);
+    const armF = [Math.sin(k + 0.8 + Math.PI), Math.cos(k + 0.8 + Math.PI)];
+    furArm(ctx, 8, 0, 20 + armF[0] * 6, 7 - armF[1] * 4, C, LW, null, W && W.coat ? W.coatD : mix(C.fur, C.deep, 0.35));
+    // torso (horizontal bean) + markings
+    const tor = cr([[-24, -1], [-16, -10.5], [0, -12], [13, -9], [17, 1], [10, 10], [-6, 11.5], [-20, 8]], true, 6);
+    fill(ctx, tor, C.fur);
+    ctx.save(); trace(ctx, tor); ctx.clip();
+    if (C.tux) fill(ctx, cr([[-30, -14], [16, -14], [10, -4], [-8, -2], [-30, 0]], true, 5), C.patch[0]);
+    else if (C.patch) { fill(ctx, cr([[2, -14], [20, -14], [18, -2], [6, -4]], true, 5), C.patch[0]); fill(ctx, cr([[-30, -14], [-14, -14], [-12, 2], [-30, 4]], true, 5), C.patch[1]); }
+    if (C.tabby) for (let i = 0; i < 4; i++) B(ctx, -18 + i * 9, -13, -17 + i * 9, -6, -19 + i * 9, -1, 2.8, C.tabby, { taper: 0.8 });
+    fill(ctx, cr([[-18, 6], [-4, 4.5], [12, 4], [14, 14], [-18, 14]], true, 5), pale);
+    ctx.fillStyle = rgba(C.deep, 0.35); ctx.fillRect(-30, 7, 60, 8);
+    ctx.restore(); I(ctx, tor, LW, { closed: true, seed: 3 });
+    legDraw(legs[1]);
+    return () => { // near arm drawn after the head
+      const a = [Math.sin(k + 0.8), Math.cos(k + 0.8)];
+      furArm(ctx, 10, 2, 23 + a[0] * 7, 9 - a[1] * 4, C, LW);
+    };
+  }
+
+  function drawBare(ctx, x, y, o) {
+    V = VARIANTS['4B'];
+    const size = o.size || 80, s = size / V.refH, fc = o.facing < 0 ? -1 : 1, t = o.t || 0;
+    const C = Object.assign({}, COATS[o.coat || 0]); const W = o.wear ? WEAR[o.wear] : null;
+    const F = Object.assign({}, BARE, W ? { hat: W.hat === 'souhat' ? null : W.hat, souhat: W.hat === 'souhat', knitCol: W.knitCol } : {});
+    if (W && W.mitt) C.mitt = W.mitt;
+    const LW = V.lwK * Math.max(V.minLW, 1.35 / s);
+    const view = o.view || '34', back = view === 'back';
+    const yaw = view === 'front' || back ? 0 : view === 'side' ? 0.72 : (o.yaw ?? 0.26);
+    let lamp = null, P = null;
+    const body = g => {
+      g.save(); g.translate(x, y); g.scale(fc * s, s);
+      const sit = o.pose === 'sit', dy = sit ? 13 : 0;
+      if (o.pose === 'swim') {
+        const near = swimBare(g, o, C, F, LW, W);
+        g.save(); g.translate(29, -11); g.scale(0.86, 0.86); head(g, Object.assign({}, o, { goggles: true }), { blink: 1, look: 0.3, marks: [], expr: o.expr || 'happy' }, C, F, LW / 0.86, 0.22); g.restore();
+        near(); g.restore(); return;
+      }
+      P = pose(Object.assign({}, o, { pose: ['idle', 'wave', 'sit'].includes(o.pose) || !o.pose ? 'idle' : o.pose }));
+      const wk = t * TAU * 1.5;
+      let pawN = P.pawN, pawF = P.pawF, midN = P.midN, midF = P.midF, beans = false;
+      const side = yaw > 0.6, shN = side ? [4, -53] : [12 + yaw * 3, -53], shF = side ? [-1, -54] : [-12 + yaw * 6, -53];
+      if (!P.rod && o.pose !== 'celebrate') {
+        const sw = o.pose === 'walk' ? Math.sin(wk) * (side ? 8 : 5) : 0;
+        pawN = [16 + yaw * 4 + sw, -33]; pawF = [-17 + yaw * 5 - sw, -33]; midN = [18 + yaw * 4 + sw * 0.4, -44]; midF = [-19 + yaw * 5 - sw * 0.4, -44];
+        if (side) { pawN = [6 + sw, -32]; pawF = [2 - sw, -33]; midN = [5 + sw * 0.3, -43]; midF = [0 - sw * 0.3, -44]; }
+        if (o.pose === 'wave') { pawN = [27 + yaw * 2, -70 + Math.sin(t * 6) * 1.5]; midN = [27, -52]; beans = true; }
+        if (sit) { pawN = [6 + yaw * 6, -17]; pawF = [-7 + yaw * 6, -17]; midN = [14 + yaw * 4, -30]; midF = [-15 + yaw * 5, -30]; }
+      }
+      g.fillStyle = 'rgba(20,16,30,0.22)'; g.beginPath(); g.ellipse(0, 0, 25, 4.4, 0, 0, TAU); g.fill();
+      g.translate(0, P.jump); g.rotate(P.lean); g.scale(1, P.sy); g.translate(0, P.bob);
+      const armCol = W && W.coat ? W.coat : null, armColD = W && W.coat ? W.coatD : mix(C.fur, C.deep, 0.3);
+      let rod = null, tl = null;
+      g.save(); g.scale(V.bodySX, V.bodySY);
+      if (!back) {
+        tl = tailAndLantern(g, o, P, C, F, LW, yaw);
+        if (o.lantern) lamp = lanternAt(g, tl.hx, tl.hy, tl.sw, t, LW);
+        if (P.rod) { const gx = pawN[0] + 1, gy = pawN[1] + 1; rod = rodPts(gx - Math.cos(P.rod.ang) * 9, gy - Math.sin(P.rod.ang) * 9, P.rod.ang, o.rodLen || 76, P.rod.bend); }
+        furArm(g, shF[0], shF[1] + dy, pawF[0], pawF[1], C, LW, midF, armColD);
+      }
+      g.translate(0, dy);
+      // legs
+      const fN = side ? [3 + P.fx[0] * 0.9, -P.lift[0]] : [8 + P.fx[0] * 0.6 + yaw * 5, -P.lift[0]], fF = side ? [-3 + P.fx[1] * 0.9, -P.lift[1]] : [-9 + P.fx[1] * 0.6 + yaw * 2, -P.lift[1]];
+      if (!sit) {
+        leg(g, side ? -3 : -8 + yaw * 2, -16, fF[0], fF[1], C, LW, side);
+        if (!side) leg(g, 8 + yaw * 4, -16, fN[0], fN[1], C, LW);
+      }
+      // torso
+      const tp = torsoPts(yaw);
+      fill(g, tp, C.fur); g.save(); trace(g, tp); g.clip(); bodyMarks(g, C, yaw, back, LW); g.restore();
+      I(g, tp, LW, { closed: true, seed: 91 });
+      if (!back) { // chest ruff tuft under the chin
+        const bx = yaw * 8;
+        for (const [a, b] of [[-5, -2], [-1, 2], [3, 6]]) B(g, bx + a, -56, bx + (a + b) / 2, -51.5, bx + b, -55, LW * 0.45, rgba(V.ink, 0.6), { taper: 1 });
+      }
+      if (!sit && side) leg(g, 4, -16, fN[0], fN[1], C, LW);
+      if (sit) { // haunches on the ground, little feet poking forward
+        for (const sd of [-1, 1]) { const th = oval(sd * 12.5 + yaw * 4, -9 - dy, 10.5, 9, sd * 0.25, 22); fill(g, th, C.fur); g.save(); trace(g, th); g.clip(); g.fillStyle = rgba(C.deep, 0.35); g.beginPath(); g.ellipse(sd * 12 + 6, -2 - dy, 10, 6, 0, 0, TAU); g.fill(); g.restore(); I(g, th, LW * 0.9, { closed: true }); }
+        for (const sd of [-1, 1]) foot(g, sd * 7.5 + yaw * 6, 1 - dy, Object.assign({}, C, { fur: paleOf(C) }), LW);
+      }
+      if (W && W.coat) jacket(g, W, yaw, LW, back);
+      if (W && W.vest) vest(g, W, yaw, LW);
+      if (back) {
+        for (const sd of [-1, 1]) furArm(g, sd * 13, -52, sd * 18, -33, C, LW, [sd * 20, -44], armCol);
+        const tb = cr([[0, -17], [12, -13], [26, -17], [33, -31], [33.5, -45], [30, -53], [26.5, -50]], false, 6);
+        I(g, tb, 7.4 + LW * 2, { light: false, taper: 0, wfn: u => 1 - 0.4 * u, jit: 0.06 }); ink(g, tb, 7.4, { col: C.tail || C.fur, light: false, taper: 0, wfn: u => 1 - 0.4 * u, jit: 0.04 }); fill(g, oval(1.5, -16.5, 4.6, 3.6, 0, 16), C.tail && !C.tux ? C.fur : (C.tail || C.fur));
+        if (C.tabby) for (const i of [14, 22, 30, 38]) { const a = tb[i], b = tb[i + 1], ang = Math.atan2(b[1] - a[1], b[0] - a[0]) + Math.PI / 2; B(g, a[0] - Math.cos(ang) * 3.4, a[1] - Math.sin(ang) * 3.4, a[0], a[1], a[0] + Math.cos(ang) * 3.4, a[1] + Math.sin(ang) * 3.4, 2.2, C.tabby, { taper: 0.6 }); }
+      } else {
+        if (!(W && W.coat)) collar(g, yaw, LW, t, F);
+        if (o.satchel) { const sx = 12 + yaw * 4; B(g, -11 + yaw * 4, -58, 0, -46, sx - 2, -30, LW * 1.6, F.strap, { taper: 0 }); satchel(g, sx, -27, F, LW, t); charm(g, sx + 8.6, -29.5, LW, t, F, 1.35); }
+        if (W && W.scarf) {
+          const sc = cr([[-15, -61], [0, -56], [15, -61], [16, -54], [0, -49], [-16, -54]], true, 5);
+          fill(g, sc, W.scarf); I(g, sc, LW, { closed: true });
+          const tl2 = cr([[7 + yaw * 4, -54], [11 + yaw * 4, -42 + Math.sin(t * 2)], [8 + yaw * 4 + Math.sin(t * 2.3) * 1.5, -33], [2 + yaw * 4, -34], [2 + yaw * 4, -52]], true, 5);
+          fill(g, tl2, W.scarf); I(g, tl2, LW * 0.9, { closed: true });
+          g.save(); g.setLineDash([1.4, 1.6]); line(g, cr([[-14, -57], [0, -52.5], [14, -57]], false, 5), LW * 0.3, 'rgba(255,255,255,0.6)'); g.restore();
+        }
+      }
+      g.restore();
+      // head
+      const hy = V.headY + dy;
+      g.save(); g.translate(1 + yaw * 2, hy); g.scale(V.headK, V.headK);
+      let E = null;
+      if (back) { headBack(g, C, LW / V.headK, t); if (F.hat === 'knit' || F.hat === 'straw') hat(g, F, LW, 0, t, [], () => [0, 0, 0, 0], C, 0, () => C); }
+      else {
+        if (F.souhat) { const Fs = Object.assign({}, F); E = head(g, o, P, C, Fs, LW / V.headK, yaw); }
+        else E = head(g, o, P, C, F, LW / V.headK, yaw);
+      }
+      g.restore();
+      if (F.souhat && !back) { // hat on top of the bare head
+        g.save(); g.translate(1 + yaw * 2, hy); g.scale(V.headK, V.headK);
+        const R = 22, ears = [[-0.64, -1], [0.64, 1]].map(([th, side]) => { const [ex, d] = sph(th, yaw, R * 0.95); return { ex, d, side }; });
+        const earGeom = e => [e.ex * 0.98, -19 + (1 - e.d) * 3, e.side * 0.3 + yaw * 0.1, 15 * (0.75 + 0.25 * e.d)];
+        souHat(g, LW / V.headK, t, ears, earGeom, C, 0, side => C);
+        g.restore();
+      }
+      g.save(); g.scale(V.bodySX, V.bodySY);
+      if (!back) {
+        if (rod) {
+          line(g, rod.pts, LW * 1.9 + 1.4, V.ink); line(g, rod.pts, 1.6, '#c9a46a'); line(g, rod.pts.slice(0, 5), 2.8, '#6a4a2e');
+          const tip = rod.tip; let end = null, ctrl;
+          if (P.rod.fly !== undefined) { const f = P.rod.fly, CX = o.castX ?? 150; end = [lerp(tip[0], CX, f), lerp(tip[1] + 10, 2, f) - Math.sin(f * Math.PI) * 30]; ctrl = [lerp(tip[0], (tip[0] + CX) / 2, f), Math.min(tip[1], end[1]) - 20 * f + 18]; if (P.rod.u < 0.42) { end = [tip[0] + 2, tip[1] + 14]; ctrl = [tip[0] + 1, tip[1] + 7]; } }
+          if (end) { g.beginPath(); g.moveTo(tip[0], tip[1]); g.quadraticCurveTo(ctrl[0], ctrl[1], end[0], end[1]); g.strokeStyle = 'rgba(255,250,240,0.9)'; g.lineWidth = Math.max(0.9, 0.8 / s); g.stroke(); const bb = oval(end[0], end[1], 2.7, 3.3, 0, 12); fill(g, bb, '#fff7ea'); g.save(); trace(g, bb); g.clip(); g.fillStyle = '#e0483c'; g.fillRect(end[0] - 4, end[1] - 4, 8, 4); g.restore(); I(g, bb, LW * 0.5, { closed: true }); }
+        }
+        furArm(g, shN[0], shN[1] + dy, pawN[0], pawN[1], C, LW, midN, armCol, beans);
+      }
+      g.restore();
+      if (E) { g.save(); g.translate(1 + yaw * 2, hy); marks(g, 0, 0, E, P, LW, t, V.headK); g.restore(); }
+      g.restore();
+      if (lamp) lamp = { x: lamp.x * V.bodySX, y: lamp.y * V.bodySY, fl: lamp.fl };
+    };
+    const post = (g, b) => { g.globalCompositeOperation = 'source-atop'; g.globalAlpha = V.grain; g.fillStyle = K.grain(g); g.fillRect(0, 0, b.width, b.height); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; };
+    K.layer(ctx, body, post, 1, 0, 'drop-shadow(0 0 ' + Math.max(1.2, 2 * s) + 'px rgba(255,236,204,' + V.halo + '))');
+    if (lamp && o.glow !== false) { ctx.save(); ctx.translate(x, y); ctx.scale(fc * s, s); ctx.translate(0, P.jump); ctx.rotate(P.lean); ctx.scale(1, P.sy); ctx.translate(0, P.bob); glow(ctx, lamp, 40, 1); ctx.restore(); }
+  }
+
+  return { draw, drawBare, VARIANTS, COATS, EXPR, WEAR };
 })();

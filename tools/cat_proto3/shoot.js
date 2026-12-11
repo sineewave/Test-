@@ -13,6 +13,7 @@ const CARDS = [['hero', '1_hero'], ['expr', '2_expr'], ['act', '3_actions'], ['w
   const jobs = [];
   for (const v of ['4A', '4B', '4C']) for (const [c, n] of CARDS) jobs.push([`?v=${v}&card=${c}`, `${v}_${n}.png`]);
   jobs.push(['?v=cmp', 'compare.png']);
+  [['turn', '1_turnaround'], ['layers', '2_layers'], ['poses', '3_poses'], ['coats', '4_coats'], ['outfits', '5_outfits']].forEach(([c, n]) => jobs.push([`?v=body&card=${c}`, `4B_body_${n}.png`]));
   for (const [q, file] of jobs) {
     if (ONLY && !file.startsWith(ONLY)) continue;
     const p = await ctx.newPage(); p.on('pageerror', e => console.log('ERR', file, e.message)); p.on('console', m => { if (m.type() === 'error') console.log('CONSOLE', file, m.text()); });

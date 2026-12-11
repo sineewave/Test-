@@ -213,7 +213,7 @@
       for (const i of [1, 2]) cv(g, 175, 318, (ctx, w, h, t, dpr) => { panel(ctx, w, h, vid, 'stand', dpr); D(ctx, w * 0.52, h * 0.9, { v: vid, size: h * (vid === '4C' ? 0.74 : 0.8), pose: 'idle', outfit: i, t: t + i, yaw: 0.2 }); }, `${V.outfits[i].name}<br><em>${V.outfits[i].note}</em>`);
       el('div', 'lab', '毛色', card);
       const g2 = el('div', 'grid', null, card); g2.style.gridTemplateColumns = '1fr 1fr 1fr';
-      Cat3.COATS.forEach((c, i) => cv(g2, 114, 262, (ctx, w, h, t, dpr) => { panel(ctx, w, h, vid, 'bust', dpr); D(ctx, w * 0.56, h * 0.93, { v: vid, size: h * 0.86, pose: 'idle', coat: i, t: t + i * 1.3, yaw: 0.2 }); }, `${c.name} <em>${c.note}</em>`));
+      Cat3.COATS.slice(0, 3).forEach((c, i) => cv(g2, 114, 262, (ctx, w, h, t, dpr) => { panel(ctx, w, h, vid, 'bust', dpr); D(ctx, w * 0.56, h * 0.93, { v: vid, size: h * 0.86, pose: 'idle', coat: i, t: t + i * 1.3, yaw: 0.2 }); }, `${c.name} <em>${c.note}</em>`));
     },
     game(card, vid) {
       header(card, vid, '放进游戏 · 手机真实大小');
@@ -244,17 +244,89 @@
     });
   }
 
+  /* ---------------------------------------------------------- 4B body (bare cat under the cloak) */
+  const BODY_CARDS = [['turn', '转身'], ['layers', '穿衣顺序'], ['poses', '动作'], ['coats', '毛色'], ['outfits', '换装']];
+  const DB = (ctx, x, y, o) => Cat3.drawBare(ctx, x, y, Object.assign({ v: '4B' }, o));
+  const V4B = VAR['4B'];
+  function bodyHeader(card, sub) { el('div', 'hd', `<span class="tag">4B</span><h1>不穿斗篷的团子<small>${sub}</small></h1>`, card); }
+  function grid(card, cols, gap = 8, mt = 10) { const g = el('div', 'grid', null, card); g.style.gridTemplateColumns = cols; g.style.gap = gap + 'px'; g.style.rowGap = '4px'; g.style.marginTop = mt + 'px'; return g; }
+  function tag(ctx, x, y, text, ax = 'left') { ctx.save(); ctx.font = '700 13px "WenQuanYi Zen Hei", sans-serif'; const w = ctx.measureText(text).width + 14; const x0 = ax === 'left' ? x : x - w; ctx.fillStyle = 'rgba(5,15,25,0.78)'; ctx.beginPath(); ctx.roundRect(x0, y - 11, w, 22, 8); ctx.fill(); ctx.fillStyle = '#f0c04e'; ctx.fillText(text, x0 + 7, y + 5); ctx.restore(); }
+  function pointer(ctx, x0, y0, x1, y1) { ctx.save(); ctx.strokeStyle = 'rgba(240,192,78,0.9)'; ctx.lineWidth = 1.4; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = '#f0c04e'; ctx.beginPath(); ctx.arc(x1, y1, 2.6, 0, TAU); ctx.fill(); ctx.restore(); }
+  const BODY = {
+    turn(card) {
+      bodyHeader(card, '四面转身 · 头 : 身 ≈ 1 : 1.2');
+      const g = grid(card, '1fr 1fr');
+      const W = 175, H = 334, size = 250, s = size / V4B.refH;
+      const views = [['front', '正面', 'wave'], ['34', '3/4', 'idle'], ['side', '侧面', 'idle'], ['back', '背面', 'idle']];
+      for (const [view, lab, pose] of views) cv(g, W, H, (ctx, w, h, t, dpr) => {
+        panel(ctx, w, h, '4B', 'bust', dpr);
+        const gx = w * (view === 'side' ? 0.5 : 0.52), gy = h * 0.93;
+        DB(ctx, gx, gy, { size, view, pose, t, expr: view === 'front' ? 'happy' : 'drowsy' });
+        if (view === 'front') {
+          const top = gy - V4B.refH * s, chin = gy + (V4B.headY + 18) * s;
+          ctx.save(); ctx.strokeStyle = 'rgba(240,192,78,0.85)'; ctx.lineWidth = 1.5;
+          for (const yy of [top, chin, gy]) { ctx.beginPath(); ctx.moveTo(8, yy); ctx.lineTo(20, yy); ctx.stroke(); }
+          ctx.beginPath(); ctx.moveTo(14, top); ctx.lineTo(14, gy); ctx.stroke(); ctx.restore();
+          ctx.save(); ctx.font = '700 14px "WenQuanYi Zen Hei", sans-serif'; ctx.fillStyle = '#f0c04e'; ctx.fillText('头', 18, (top + chin) / 2 + 5); ctx.fillText('身', 18, (chin + gy) / 2 + 5); ctx.restore();
+          pointer(ctx, w - 58, h * 0.12, w * 0.5 + 27 * s, gy - 66 * s); tag(ctx, w - 6, h * 0.1, '肉球', 'right');
+        }
+        if (view === '34') { pointer(ctx, w - 66, h * 0.49, w * 0.52 + 6 * s, gy - 40 * s); tag(ctx, w - 6, h * 0.47, '白肚兜', 'right'); pointer(ctx, 62, h * 0.35, w * 0.52 + 2 * s, gy - 55 * s); tag(ctx, 6, h * 0.33, '项圈小鱼'); }
+        if (view === 'side') { pointer(ctx, 60, h * 0.42, w * 0.5 - 38 * s, gy - 46 * s); tag(ctx, 6, h * 0.4, '尾尖卷钩'); }
+      }, lab);
+    },
+    layers(card) {
+      bodyHeader(card, '一层层穿上 → 4B 默认造型');
+      const g = grid(card, '1fr 1fr');
+      const W = 175, H = 334, size = 236;
+      const steps = [['① 光身子', o => DB(o.ctx, o.x, o.y, { size, pose: 'idle', t: o.t })],
+        ['② + 挎包', o => DB(o.ctx, o.x, o.y, { size, pose: 'idle', t: o.t, satchel: true })],
+        ['③ + 斗篷 · 雨帽', o => D(o.ctx, o.x, o.y, { v: '4B', size, pose: 'idle', t: o.t, noLantern: true })],
+        ['④ + 提灯 = 4B', o => D(o.ctx, o.x, o.y, { v: '4B', size, pose: 'idle', t: o.t })]];
+      steps.forEach(([lab, fn], i) => cv(g, W, H, (ctx, w, h, t, dpr) => { panel(ctx, w, h, '4B', i === 3 ? 'stand' : 'bust', dpr); if (i === 3) rainFx(ctx, w, h, t, 0.5); fn({ ctx, x: w * 0.55, y: h * 0.92, t }); }, lab));
+    },
+    poses(card) {
+      bodyHeader(card, '动作 · 看身体怎么动');
+      const g = grid(card, '1fr 1fr');
+      const W = 175, H = 334, s = 200 / V4B.refH;
+      cv(g, W, H, (ctx, w, h, t, dpr) => { panel(ctx, w, h, '4B', 'stand', dpr); DB(ctx, w * 0.52, h * 0.88, { size: 210, pose: 'sit', t, view: 'front', expr: 'drowsy' }); }, '坐着待机');
+      cv(g, W, H, (ctx, w, h, t, dpr) => { panel(ctx, w, h, '4B', 'stand', dpr); DB(ctx, w * 0.5, h * 0.88, { size: 200, pose: 'walk', t: t + 0.17, view: 'side', expr: 'drowsy' }); }, '走路');
+      cv(g, W, H, (ctx, w, h, t, dpr) => { panel(ctx, w, h, '4B', 'dock', dpr); const cx = w * 0.36, cy = h * 0.62, ss = 160 / V4B.refH; DB(ctx, cx, cy, { size: 160, pose: 'cast', castU: 0.47, rodLen: 54, castX: (w * 0.97 - cx) / ss, t, expr: 'focus' }); }, '抛竿');
+      cv(g, W, H, (ctx, w, h, t, dpr) => { panel(ctx, w, h, '4B', 'under', dpr); DB(ctx, w * 0.4, h * 0.52, { size: 200, pose: 'swim', t }); }, '游泳 <em>潜水镜</em>');
+      void s;
+    },
+    coats(card) {
+      bodyHeader(card, '底色毛色 · 4 选 1');
+      const g = grid(card, '1fr 1fr');
+      [[0, '纯白', '团子 · 默认'], [3, '橘色虎斑', '橘子'], [2, '奶牛', '墨点 · 黑白'], [1, '三花', '花卷']].forEach(([c, lab, note], i) =>
+        cv(g, 175, 334, (ctx, w, h, t, dpr) => { panel(ctx, w, h, '4B', 'bust', dpr); DB(ctx, w * 0.52, h * 0.93, { size: 250, pose: 'idle', coat: c, t: t + i * 0.9, view: '34' }); }, `${lab} <em>${note}</em>`));
+    },
+    outfits(card) {
+      bodyHeader(card, '不穿斗篷，换别的衣服');
+      const g = grid(card, '1fr 1fr');
+      for (const k of ['rain', 'knit']) cv(g, 175, 318, (ctx, w, h, t, dpr) => { panel(ctx, w, h, '4B', 'stand', dpr); if (k === 'rain') rainFx(ctx, w, h, t, 0.6); DB(ctx, w * 0.52, h * 0.92, { size: 236, pose: 'idle', wear: k, t, view: '34' }); }, `${Cat3.WEAR[k].name}`);
+      el('div', 'lab', '衣柜三个槽位 <em>帽子 · 衣服 · 配饰</em>', card);
+      cv(card, 358, 300, (ctx, w, h, t, dpr) => {
+        panel(ctx, w, h, '4B', 'stand', dpr); fireflies(ctx, w, h, t, 4);
+        DB(ctx, w * 0.33, h * 0.93, { size: 236, pose: 'idle', wear: 'vest', t, view: '34' });
+        ctx.save(); ctx.font = '700 17px "WenQuanYi Zen Hei", sans-serif'; ctx.fillStyle = '#eef7f7'; ctx.fillText('夏日背心 + 草帽', w * 0.6, h * 0.2);
+        ctx.font = '15px "WenQuanYi Zen Hei", sans-serif';
+        [['帽子', '草帽'], ['衣服', '钓鱼背心'], ['配饰', '项圈小鱼牌']].forEach(([a, b], i) => { const y = h * 0.36 + i * 40; ctx.fillStyle = 'rgba(5,15,25,0.7)'; ctx.beginPath(); ctx.roundRect(w * 0.6, y - 16, 132, 30, 9); ctx.fill(); ctx.fillStyle = '#f0c04e'; ctx.fillText(a, w * 0.6 + 10, y + 4); ctx.fillStyle = '#eef7f7'; ctx.fillText(b, w * 0.6 + 52, y + 4); });
+        ctx.restore();
+      });
+    },
+  };
+
   /* ---------------------------------------------------------- nav + boot */
   const vid = Q.get('v') || '4A', cardId = Q.get('card') || 'hero';
   if (Q.get('shot')) document.body.classList.add('shot');
   const go = (v, c) => { const q = new URLSearchParams(location.search); q.set('v', v); if (c) q.set('card', c); location.search = q.toString(); };
   const vbar = document.getElementById('vbar'), cbar = document.getElementById('cbar');
-  for (const v of ['4A', '4B', '4C', 'cmp']) { const b = el('button', v === vid ? 'on' : '', { '4A': '4A 红斗篷', '4B': '4B 雨夜蓝', '4C': '4C 软萌', cmp: '三选一对比' }[v], vbar); b.onclick = () => go(v, cardId); }
-  if (vid !== 'cmp') for (const [c, lab] of CARDS) { const b = el('button', c === cardId ? 'on' : '', lab, cbar); b.onclick = () => go(vid, c); }
+  for (const v of ['4A', '4B', '4C', 'cmp', 'body']) { const b = el('button', v === vid ? 'on' : '', { '4A': '4A 红斗篷', '4B': '4B 雨夜蓝', '4C': '4C 软萌', cmp: '三选一对比', body: '4B 身体' }[v], vbar); b.onclick = () => go(v, v === 'body' ? 'turn' : (vid === 'body' ? 'hero' : cardId)); }
+  if (vid !== 'cmp') for (const [c, lab] of (vid === 'body' ? BODY_CARDS : CARDS)) { const b = el('button', c === cardId ? 'on' : '', lab, cbar); b.onclick = () => go(vid, c); }
   const root = document.getElementById('root');
-  const card = el('section', 'card v' + vid, null, root);
-  document.body.className += ' v' + vid;
-  if (vid === 'cmp') buildCompare(card); else BUILD[cardId](card, vid);
+  const card = el('section', 'card v' + (vid === 'body' ? '4B' : vid), null, root);
+  document.body.className += ' v' + (vid === 'body' ? '4B' : vid);
+  if (vid === 'cmp') buildCompare(card); else if (vid === 'body') (BODY[cardId] || BODY.turn)(card); else BUILD[cardId](card, vid);
   requestAnimationFrame(frame);
   window.__ready = () => items.every(it => it.done) && Object.values(imgs).every(i => i.complete);
   window.__errors = () => items.filter(it => it.err).map(it => String(it.err.stack || it.err));
