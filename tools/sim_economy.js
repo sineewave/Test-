@@ -12,6 +12,8 @@
 // V4-A: the late-game coin sink — 小鲸号 upgrades bought when the player is flush (ledger 'boat'), trolling trips on
 // the farthest open voyage route (fuel, the co-op's 收购加价), and --bench rows for every route with the boat at
 // the route's required levels (req) and maxed out (max).
+// V4-I: the late-game goals — gift shop / café Lv4–5 and the 大厅装修 renovations (bought like the other expansions,
+// big tickets only when comfortably flush), boat paints / flags once the boat is maxed (one a day when very flush).
 //
 // Usage: node tools/sim_economy.js [days=30] [seeds=4] [--json out.json] [--quiet] [--root dir] [--bench [--routes]]
 // V4-I: --bench also lists where the 巨物 fights came from per route (species · 影 sonar shadow · 大 trophy size);
