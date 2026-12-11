@@ -123,6 +123,11 @@ function _runTitleAnim(){
       if(f.x<-120)f.x=W+120; if(f.x>W+120)f.x=-120;
       drawFish(ctx,f,dt); _drawFishSparkles(ctx,f,t);
     }
+    // V4-R: 团子 drifts across the deep with the storm lantern lit (one pass every ~22 s, just above the title)
+    if(typeof Cat!=='undefined'){
+      const u=(t/22+0.12)%1, cx=-90+(W+180)*u, cy=H*0.16+Math.sin(t*0.9)*10, k=Math.max(0.9,Math.min(1.5,W/420));
+      try{ Cat.draw(ctx,cx,cy,{pose:'swim',t,scale:k,facing:1,paddle:0.45,lantern:true,expr:u>0.4&&u<0.6?'happy':null,pitch:Math.sin(t*0.9)*0.08}); }catch(e){ /* the cat is decoration */ }
+    }
     _titleRaf=requestAnimationFrame(frame);
   }
   frame();

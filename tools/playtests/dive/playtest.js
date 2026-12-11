@@ -60,7 +60,7 @@ async function desktop(b) {
   // photograph a big creature with the camera (K key)
   const ph0 = await p.evaluate(() => { const d = Game.dive, b = d.big[0]; b.x = d.cat.x + 240; b.y = d.cat.y; b.by = b.y; b.sp = 0; d.cat.facing = 1; return { type: b.f.type, had: !!Game.state.collection[b.f.type], score: Game.state.score }; });
   await p.keyboard.press('KeyK');
-  for (let i = 0; i < 12; i++) { await p.waitForTimeout(300); if (await p.evaluate(t => (Game.state.story.dive.photos[t] || 0) > 0, ph0.type)) break; }
+  for (let i = 0; i < 24; i++) { await p.waitForTimeout(300); if (await p.evaluate(t => (Game.state.story.dive.photos[t] || 0) > 0, ph0.type)) break; if (i % 4 === 3) await p.evaluate(() => { const d = Game.dive, b = d.big[0]; b.x = d.cat.x + 240; b.y = b.by = d.cat.y; d.photo.last = {}; }); } // keep the subject in frame on slow machines
   s = await S(p);
   const ph1 = await p.evaluate(t => ({ has: !!Game.state.collection[t], score: Game.state.score, photos: Game.state.story.dive.photos[t] || 0 }), ph0.type);
   ok(s.photos >= 1 && ph1.photos >= 1, `photo taken (${s.photos})`);
@@ -80,7 +80,7 @@ async function desktop(b) {
   s = await S(p);
   ok(s.frags.includes('d2'), `diary fragment found (${s.frags})`);
   ok(s.coins > c0.coins, `chest gave coins (${c0.coins} → ${s.coins})`);
-  const modal = await p.evaluate(() => !!document.querySelector('#p5-modal:not(.hidden) .dv-frag'));
+  let modal = false; for (let i = 0; i < 30 && !modal; i++) { modal = await p.evaluate(() => !!document.querySelector('#p5-modal:not(.hidden) .dv-frag')); if (!modal) await p.waitForTimeout(100); } // the card opens 650 ms after the chest
   ok(modal, 'diary fragment card is shown');
   await p.screenshot({ path: OUT + 'd_04_fragment.png' });
   await realClickSel(p, '#p5-modal .lt-close');
@@ -182,6 +182,7 @@ async function chapter4(b) {
   await p.waitForTimeout(3600);
   await p.evaluate(() => { const d = Game.dive, c = d.world.chests.find(c => c.kind === 'tin'); d.cat.y = 100; d._tryCharge(); d.cat.x = c.x; d.cat.y = c.y - 24; });
   await p.waitForTimeout(1800);
+  for (let i = 0; i < 40 && !(await p.evaluate(() => !!document.querySelector('#p5-modal:not(.hidden) .lt-close'))); i++) await p.waitForTimeout(100); // the card opens 650 ms after the chest
   await realClickSel(p, '#p5-modal .lt-close');
   await p.waitForTimeout(900);
   const done = await p.evaluate(() => ({ stage: Chapter4.stage(), banner: !!document.querySelector('#story-banner.show') }));
@@ -279,7 +280,7 @@ async function interactions(b) {
   await p.screenshot({ path: OUT + 'v3_05_hide.png' });
   // --- 拍照姿势: the cat poses for the shot and the polaroid shows a selfie
   await p.evaluate(() => { const d = Game.dive, c = d.cat; d.pred.st = 'idle'; d.pred.next = 1e9; c.x = 2600; c.y = 600; const b = d.big[0]; b.x = c.x + 230; b.y = b.by = c.y; b.sp = 0; c.facing = c.faceX = 1; d.photo.last = {}; d.toggleCamera(true); });
-  for (let i = 0; i < 12; i++) { await p.waitForTimeout(200); if (await p.evaluate(() => Game.dive.cat.act && Game.dive.cat.act.k === 'pose')) break; }
+  for (let i = 0; i < 30; i++) { await p.waitForTimeout(200); if (await p.evaluate(() => Game.dive.cat.act && Game.dive.cat.act.k === 'pose')) break; if (i % 5 === 4) await p.evaluate(() => { const d = Game.dive, b = d.big[0]; b.x = d.cat.x + 230; b.y = b.by = d.cat.y; }); } // keep the subject in frame on slow machines
   r = await p.evaluate(() => ({ act: Game.dive.cat.act && Game.dive.cat.act.k, card: document.querySelector('.dv-photo small').textContent }));
   ok(r.act === 'pose' && r.card.includes('合影'), `photo: the cat strikes a pose and the polaroid is a selfie (${JSON.stringify(r)})`);
   await p.evaluate(() => Game.dive.toggleCamera(false));

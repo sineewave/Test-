@@ -92,12 +92,24 @@ Object.assign(UIManager, {
       const card = this.p5Modal(`
         <div class="lt-paper lt-naming">
           <canvas class="lt-cat" width="160" height="160"></canvas>
-          <h3 class="lt-q">这只小白猫，叫什么名字呢？</h3>
+          <h3 class="lt-q">这只小猫，叫什么名字呢？</h3>
+          <div class="lt-coats" role="radiogroup" aria-label="选一个毛色">${(typeof Cat !== 'undefined' ? Cat.COAT_IDS : []).map(id => `<button type="button" class="lt-coat" role="radio" data-coat="${id}" aria-checked="false"><canvas width="56" height="56"></canvas><span>${Cat.COATS[id].name}</span></button>`).join('')}</div>
           <input class="lt-name" type="text" maxlength="8" value="${_esc(name)}" aria-label="猫咪的名字">
           <button class="btn btn-primary lt-go">就叫这个名字</button>
         </div>`, 'p5-letter');
       const cv = card.querySelector('.lt-cat'), cx = cv.getContext('2d');
-      const draw = () => { if (!cv.isConnected) return; const dpr = devicePixelRatio || 1; if (cv.width !== 160 * dpr) { cv.width = 160 * dpr; cv.height = 160 * dpr; } cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, 160, 160); Cat.draw(cx, 80, 142, { pose: 'sit', scale: 1.85, t: performance.now() / 1000, facing: 1 }); requestAnimationFrame(draw); };
+      // V4-R: pick 团子's coat (纯白 default) — stored in gs.player.coat, changeable later in the wardrobe
+      if (!gs.player.coat || !Cat.COATS[gs.player.coat]) gs.player.coat = 'white';
+      const coats = [...card.querySelectorAll('.lt-coat')];
+      const paintCoats = () => coats.forEach(b => {
+        const on = b.dataset.coat === gs.player.coat; b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false');
+        const c = b.querySelector('canvas'), x = c.getContext('2d'), dpr = Math.min(2, devicePixelRatio || 1);
+        if (c.width !== 56 * dpr) { c.width = c.height = 56 * dpr; } x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, 56, 56);
+        Cat.portrait(x, 28, 30, 42, { t: 1.3, coat: b.dataset.coat, mood: on ? 'happy' : 'neutral', lantern: false });
+      });
+      coats.forEach(b => b.onclick = () => { gs.player.coat = b.dataset.coat; AudioManager.sfxButton?.(); paintCoats(); GameBus.emit('cat:coat', gs.player.coat); });
+      paintCoats();
+      const draw = () => { if (!cv.isConnected) return; const dpr = devicePixelRatio || 1; if (cv.width !== 160 * dpr) { cv.width = 160 * dpr; cv.height = 160 * dpr; } cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, 160, 160); Cat.draw(cx, 80, 150, { pose: 'idle', scale: 2.05, t: performance.now() / 1000, facing: 1, coat: gs.player.coat, lantern: false }); requestAnimationFrame(draw); };
       draw();
       const inp = card.querySelector('.lt-name'), go = () => {
         const v = inp.value.trim().slice(0, 8); gs.player.name = v || '团子';

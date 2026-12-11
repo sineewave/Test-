@@ -472,7 +472,7 @@ class DiveScene {
   }
   _mouth() {
     const c = this.cat, a = c.pitch * c.facing;
-    const b = Cat.swimBreath ? Cat.swimBreath(this._gearLook?.()) : { x: 30, y: 4 }, ox = b.x * c.facing, oy = b.y;
+    const b = Cat.swimBreath ? Cat.swimBreath(this._gearLook?.()) : { x: 30, y: 4 }, ck = Cat.GAME_K || 1, ox = b.x * ck * c.facing, oy = b.y * ck; // V4-R: 1.4× cat
     return { x: c.x + ox * Math.cos(a) - oy * Math.sin(a), y: c.y + ox * Math.sin(a) + oy * Math.cos(a) };
   }
   _holdingBreath() { return this.charged && this.o2 / this.o2Max < 0.3 && !this.ride; }
@@ -659,7 +659,8 @@ class DiveScene {
     }
     if ((e.st === 'lunge' || e.st === 'out') && !e.hit && !calm) {
       const h = this._eelHead(e);
-      if (Math.hypot(h.x - cat.x, h.y - cat.y) < 34) { e.hit = true; if (this._loseO2(DIVE_EEL_O2, h.x, h.y, '海鳗突袭！')) { this.flashCol = '255,200,150'; DiveSfx.hurt(); } }
+      if (Math.hypot(h.x - cat.x, h.y - cat.y) < 40) { e.hit = true; // V4-R: 1.4× cat body
+ if (this._loseO2(DIVE_EEL_O2, h.x, h.y, '海鳗突袭！')) { this.flashCol = '255,200,150'; DiveSfx.hurt(); } }
     }
   }
   scareEel(e) {
@@ -818,7 +819,7 @@ class DiveScene {
     const cat = this.cat; this._grabChest = null;
     for (const c of this.world.chests) {
       if (c.open) { c.anim = Math.min(1, c.anim + dt * 2.2); continue; }
-      const near = Math.hypot(cat.x - c.x, cat.y - (c.y - 20)) < (c.kind === 'clam' ? 50 : 60);
+      const near = Math.hypot(cat.x - c.x, cat.y - (c.y - 20)) < (c.kind === 'clam' ? 50 : 60) * (Cat.GAME_K || 1); // V4-R: bigger cat, longer reach
       if (near && this.charged) {
         this._grabChest = c;
         c.prog += dt / 0.55;
@@ -1159,8 +1160,8 @@ class DiveScene {
       ctx.restore();
       if (!c.open && c.prog > 0.02) { // opening ring
         ctx.strokeStyle = 'rgba(255,227,163,0.95)'; ctx.lineWidth = 4; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.arc(c.x, c.y - 52, 13, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, c.prog)); ctx.stroke();
-        ctx.strokeStyle = 'rgba(255,227,163,0.25)'; ctx.beginPath(); ctx.arc(c.x, c.y - 52, 13, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(c.x, c.y - 66, 13, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, c.prog)); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,227,163,0.25)'; ctx.beginPath(); ctx.arc(c.x, c.y - 66, 13, 0, Math.PI * 2); ctx.stroke();
       }
     }
   }
@@ -1178,10 +1179,10 @@ class DiveScene {
     let act = null, actK = 0.5, extra = {};
     if (c.act) { act = c.act.k; actK = c.act.dur === Infinity ? 0.5 : c.act.t / c.act.dur; extra = { item: c.act.item, poseKind: c.act.kind }; }
     else if (c.startT > 0.6 && !surf) { act = 'startle'; actK = Math.min(0.5, (1.1 - c.startT) * 2); }
-    else if (this._grabChest) { act = 'grab'; actK = 0.5; extra.reachY = Math.max(0, Math.min(12, this._grabChest.y - c.y - 20)); }
+    else if (this._grabChest) { act = 'grab'; actK = 0.5; extra.reachY = Math.max(0, Math.min(12, (this._grabChest.y - c.y - 20) / (Cat.GAME_K || 1))); } // V4-R
     else if (c.hideK > 0.5) { act = 'hide'; actK = 0.5; }
     const turn = c.faceX;
-    return { pose: 'swim', t, scale: 1, facing: turn >= 0 ? 1 : -1, turn,
+    return { pose: 'swim', t, scale: Cat.GAME_K || 1, lantern: (this._darkA || 0) > 0.12 || (typeof GameEvents !== 'undefined' && GameEvents.isNight()), facing: turn >= 0 ? 1 : -1, turn,
       pitch: surf ? 0 : c.pitch - (1 - Math.abs(c.faceX)) * 0.3, paddle: surf ? 0.3 : c.paddle, phase: c.swimPh,
       dash: surf ? 0 : c.dash, bank: c.bank, tailLag: c.tailLag, flow: surf ? 0.1 : c.flow, look: c.lookX, lookY: c.lookY,
       hurt: c.hurt, surface: surf, mood, expr, act, actK, ...extra, fluff: Math.min(1, c.startT * 1.4),
@@ -1201,11 +1202,11 @@ class DiveScene {
       this._drawHideCover?.(ctx, c.hidden);
       // V4-Q: a 1.6 s cue when the cat ducks in (not a permanent label), and only when no floater is talking over it
       const a = Math.min(1, (c.hideK - 0.3) / 0.4) * Math.max(0, Math.min(1, (1.6 - (c.hideT || 0)) / 0.4));
-      const busy = this.floaters.some(f => Math.abs(f.x - c.x) < 120 && Math.abs(f.y - (c.y - 60)) < 40);
+      const busy = this.floaters.some(f => Math.abs(f.x - c.x) < 120 && Math.abs(f.y - (c.y - 66)) < 40);
       if (a > 0.02 && !busy) {
         ctx.save(); ctx.globalAlpha = a;
         ctx.font = `700 13px ${_DV_FONT}`; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(168,224,227,0.95)';
-        ctx.fillText('藏好了', c.x, c.y - 60 - Math.min(1, c.hideT || 0) * 8);
+        ctx.fillText('藏好了', c.x, c.y - 66 - Math.min(1, c.hideT || 0) * 8); // V4-R: above the 1.4× cat
         ctx.restore();
       }
     }
@@ -1305,6 +1306,7 @@ class DiveScene {
     };
     const c = this.cat;
     hole(c.x, c.y, this.gear.lamp ? 190 : 120, this.gear.lamp ? 0.95 : 0.62);
+    const LL = Cat.lastLantern; if (LL && LL.lit) hole(LL.x, LL.y, 105, 0.75); // V4-R: 团子's storm lantern lights the dark water
     if (this.gear.lamp) { // a warm cone in front of the mask
       const [px, py] = toS(c.x + c.facing * 26, c.y - 4), R = 560 * z * s, ang = c.facing > 0 ? c.pitch : Math.PI - c.pitch;
       const gg = x.createRadialGradient(px, py, 10 * s, px, py, R);

@@ -7,10 +7,12 @@
    - WARDROBE_ITEMS: 3 slots — hat (帽子), body (衣服), acc (配饰). Unlocks: starter, bought in the
      shop's 「服饰」 tab, achievements (图鉴 / 巨物 / 远洋), festivals (参加就送节日服), daily requests.
      The 4th wardrobe tab 「潜水装」 is the existing dive look list (js/dive_pals.js DIVE_OUTFITS).
-   - Drawing: Cat.HOOKS.head / Cat.HOOKS.body (js/render/cat.js, lines marked V4-D). Scenes pass
-     `outfit: Wardrobe.look(context, scene)` to Cat.draw — one call per scene (lines marked V4-D).
-     Context outfits win: ice fishing's knit hat + scarf replace the wardrobe hat / accessory;
-     underwater only the hat shows (over the dive look, never with the brass helmet).
+   - Drawing (V4-R): the 4B cat draws every item itself (js/render/cat_wear.js, by item id) into its cached
+     bitmaps. Scenes pass `outfit: Wardrobe.look(context, scene)` to Cat.draw — one call per scene.
+     No clothes item = the default rainy-night teal cloak (its hood goes down when a hat is worn).
+     Context outfits win: ice fishing's knit hat + yellow scarf + navy cloak replace the wardrobe hat /
+     accessory; underwater only the hat shows (over the dive look, never with the brass helmet).
+   - 毛色 tab (V4-R): 纯白 / 橘色虎斑 / 奶牛 / 三花, stored in gs.player.coat (picked when starting a new game).
    - UI: #panel-wardrobe (big animated preview + item grid), shop tab 「服饰」.
    ========================================================================== */
 if (typeof _ICON_BODIES !== 'undefined') {
@@ -81,6 +83,7 @@ const WARDROBE_SLOTS = [
   { id: 'body', name: '衣服', icon: 'hanger' },
   { id: 'acc', name: '配饰', icon: 'sparkle' },
   { id: 'dive', name: '潜水装', icon: 'wave' },
+  { id: 'coat', name: '毛色', icon: 'palette' }, // V4-R
 ];
 const WARDROBE_ITEMS = [
   /* hats */
@@ -93,6 +96,7 @@ const WARDROBE_ITEMS = [
   { id: 'knit', slot: 'hat', name: '雪花毛线帽', desc: '蓝白毛线帽，顶上一颗大绒球。', unlock: { fest: 'icefest' }, ears: true },
   { id: 'bandana', slot: 'hat', name: '海盗头巾', desc: '红底白点的头巾，帮镇上跑腿的勋章。', unlock: { dailies: 3 } },
   { id: 'crown', slot: 'hat', name: '小皇冠', desc: '图鉴收录 30 种鱼的小馆长专属。', unlock: { species: 30 } },
+  { id: 'souhat', slot: 'hat', name: '黄雨帽·小鱼挂饰', desc: '老水手的黄油布雨帽，帽檐上挂着一条小黄铜鱼。', unlock: { price: 320 }, ears: true }, // V4-R
   /* clothes */
   { id: 'vest', slot: 'body', name: '钓鱼背心', desc: '口袋很多的卡其色钓鱼背心。', unlock: { price: 380 }, look: { main: '#c8b07a', dark: '#9a8352', trim: '#6e5a34', pat: 'vest' } },
   { id: 'sailor', slot: 'body', name: '水手服', desc: '白色水手服，海军蓝领子和红领巾。', unlock: { price: 520 }, look: { main: '#f6f8fb', dark: '#cfd8e4', trim: '#2c4a7a', pat: 'sailor' } },
@@ -112,181 +116,9 @@ const WARDROBE_ITEMS = [
 ];
 const WARDROBE_BY_ID = Object.fromEntries(WARDROBE_ITEMS.map(i => [i.id, i]));
 
-/* ---------- drawing (head space) ---------- */
-const WardrobeArt = {
-  rr(ctx, x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); },
-  ears(ctx, o) { // ears poking out through the hat (same params as Cat's head())
-    const E = typeof Cat !== 'undefined' && Cat._ear; if (!E) return;
-    const lx = o.look || 0, droop = o.earDroop || 0;
-    E(ctx, -9 + lx * 0.3, -11.5, -1, -0.32 + (o.earL || 0), droop);
-    E(ctx, 11 + lx * 0.3, -11.5, 1, 0.32 + (o.earR || 0), droop);
-  },
-  flower(ctx, x, y, r, col, core) {
-    ctx.fillStyle = col;
-    for (let i = 0; i < 5; i++) { const a = i * Math.PI * 2 / 5 - Math.PI / 2; ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * r * 0.62, y + Math.sin(a) * r * 0.62, r * 0.5, r * 0.36, a, 0, Math.PI * 2); ctx.fill(); }
-    ctx.fillStyle = core; ctx.beginPath(); ctx.arc(x, y, r * 0.25, 0, Math.PI * 2); ctx.fill();
-  },
-  star(ctx, x, y, r, rot = 0) {
-    ctx.beginPath();
-    for (let i = 0; i < 10; i++) { const a = rot + i * Math.PI / 5 - Math.PI / 2, rr = i % 2 ? r * 0.48 : r; ctx[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
-    ctx.closePath();
-  },
-  hat: {
-    straw(ctx, k, t, o, A) {
-      ctx.fillStyle = '#f3d68e'; ctx.strokeStyle = '#b38c48'; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.moveTo(-13 + k, -13); ctx.bezierCurveTo(-13 + k, -28, 15 + k, -28, 15 + k, -13); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = 'rgba(160,120,60,0.45)'; ctx.lineWidth = 0.8;
-      ctx.beginPath(); for (const yy of [-18, -22]) { ctx.moveTo(-12 + k, yy); ctx.quadraticCurveTo(1 + k, yy - 2, 14 + k, yy); } ctx.stroke();
-      A.ears(ctx, o);
-      ctx.fillStyle = '#e0614f'; ctx.beginPath(); ctx.moveTo(-13 + k, -13); ctx.lineTo(15 + k, -13); ctx.lineTo(15 + k, -16.5); ctx.bezierCurveTo(5 + k, -18, -3 + k, -18, -13 + k, -16.5); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#f6dc98'; ctx.strokeStyle = '#b38c48'; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.ellipse(1 + k, -12.5, 26, 5.2, -0.03, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = 'rgba(160,120,60,0.4)'; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.ellipse(1 + k, -12.5, 20, 3.4, -0.03, 0, Math.PI * 2); ctx.stroke();
-    },
-    bucket(ctx, k, t, o, A) {
-      ctx.fillStyle = '#8fa36a'; ctx.strokeStyle = '#5d6e40'; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.moveTo(-12 + k, -12); ctx.lineTo(-10 + k, -24); ctx.quadraticCurveTo(1 + k, -28, 12 + k, -24); ctx.lineTo(14 + k, -12); ctx.closePath(); ctx.fill(); ctx.stroke();
-      A.ears(ctx, o);
-      ctx.fillStyle = '#7c8f58'; ctx.beginPath(); ctx.moveTo(-19 + k, -8); ctx.quadraticCurveTo(1 + k, -16, 21 + k, -8); ctx.lineTo(18 + k, -13.5); ctx.quadraticCurveTo(1 + k, -18.5, -16 + k, -13.5); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = '#c8b07a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-12 + k, -15.5); ctx.quadraticCurveTo(1 + k, -18.8, 14 + k, -15.5); ctx.stroke();
-      // a lure pinned on the side
-      ctx.fillStyle = '#ff8a6b'; ctx.beginPath(); ctx.ellipse(9 + k, -20, 2.6, 1.4, -0.4, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#666'; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.arc(11.5 + k, -18.6, 1.2, 0, Math.PI * 1.4); ctx.stroke();
-    },
-    captain(ctx, k) {
-      ctx.save(); ctx.translate(1 + k, -15); ctx.rotate(-0.06);
-      ctx.fillStyle = '#fbfbf7'; ctx.strokeStyle = '#8a8f9a'; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.ellipse(0, -9, 15, 5.4, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#26365c'; ctx.beginPath(); ctx.moveTo(-11.5, -8.5); ctx.lineTo(11.5, -8.5); ctx.lineTo(10.5, 0); ctx.lineTo(-10.5, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#fbfbf7'; ctx.beginPath(); ctx.ellipse(0, -9.5, 13.5, 4.2, 0, Math.PI, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#1a1f2a'; ctx.beginPath(); ctx.moveTo(-2, 0); ctx.quadraticCurveTo(8, 4.5, 16, 1); ctx.lineTo(11, -1); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = '#ffd45a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-10.5, -1.2); ctx.lineTo(10.5, -1.2); ctx.stroke();
-      // gold anchor
-      ctx.strokeStyle = '#ffd45a'; ctx.lineWidth = 1.1; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(1, -7.2); ctx.lineTo(1, -2.6); ctx.moveTo(-1, -6); ctx.lineTo(3, -6); ctx.moveTo(-1.6, -3.8); ctx.quadraticCurveTo(1, -1.4, 3.6, -3.8); ctx.stroke();
-      ctx.restore();
-    },
-    sakura(ctx, k, t, o, A) {
-      ctx.fillStyle = '#7fb069'; ctx.beginPath(); ctx.ellipse(6.5 + k, -15.8, 3.2, 1.4, -0.5, 0, Math.PI * 2); ctx.fill();
-      A.flower(ctx, 12 + k, -14, 4.4, '#ffb3c9', '#ffe08a');
-      A.flower(ctx, 6 + k, -18.5, 3.4, '#ffd0de', '#ffe08a');
-      const p = (t * 0.6) % 1; ctx.globalAlpha = 1 - p; ctx.fillStyle = '#ffc6d6';
-      ctx.beginPath(); ctx.ellipse(16 + k + p * 6, -10 + p * 18, 1.6, 1, p * 6, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
-    },
-    matsuri(ctx, k, t) {
-      ctx.save(); ctx.beginPath(); ctx.ellipse(1 + k * 0.4, -1, 21.5, 16.8, 0, 0, Math.PI * 2); ctx.clip();
-      ctx.fillStyle = '#fbf7f2'; ctx.fillRect(-24, -13.5, 48, 6.2);
-      ctx.fillStyle = '#e0483c'; for (let x = -22; x < 24; x += 7) { ctx.beginPath(); ctx.moveTo(x, -13.5); ctx.lineTo(x + 3.5, -13.5); ctx.lineTo(x + 1, -7.3); ctx.lineTo(x - 2.5, -7.3); ctx.closePath(); ctx.fill(); }
-      ctx.restore();
-      ctx.strokeStyle = 'rgba(150,60,50,0.6)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(-18.5, -12.5); ctx.quadraticCurveTo(1, -15, 20.5, -12.5); ctx.stroke();
-      const fl = Math.sin(t * 3) * 1.5;
-      ctx.fillStyle = '#e0483c'; ctx.strokeStyle = '#a8302a'; ctx.lineWidth = 0.9;
-      ctx.beginPath(); ctx.ellipse(-19, -10.5, 3, 2.4, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(-20, -9.5); ctx.quadraticCurveTo(-25, -5 + fl, -26 + fl, 0); ctx.lineTo(-23.5 + fl, 0.6); ctx.quadraticCurveTo(-22, -5, -19, -9); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(-20.5, -11.5); ctx.quadraticCurveTo(-26, -13 - fl, -29, -9 - fl); ctx.lineTo(-27.5, -7.5 - fl); ctx.quadraticCurveTo(-25, -10.5, -20, -10.2); ctx.closePath(); ctx.fill(); ctx.stroke();
-    },
-    beret(ctx, k) {
-      ctx.save(); ctx.translate(2 + k, -16.5); ctx.rotate(0.22);
-      ctx.fillStyle = '#9b2f45'; ctx.strokeStyle = '#621a2a'; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.ellipse(0, -1, 16, 6.6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.beginPath(); ctx.ellipse(-4, -3.5, 8, 2.4, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#621a2a'; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(1, -7); ctx.lineTo(2.4, -10.5); ctx.stroke();
-      // maple leaf pin
-      ctx.fillStyle = '#ff9a3c'; WardrobeArt.star(ctx, 9.5, 1.2, 4, 0.2); ctx.fill();
-      ctx.strokeStyle = '#c0601a'; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(9.5, 1.2); ctx.lineTo(10.5, 5.5); ctx.stroke();
-      ctx.restore();
-    },
-    knit(ctx, k, t, o, A) {
-      ctx.fillStyle = '#5b8fd8'; ctx.strokeStyle = '#34609e'; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.moveTo(-15.5 + k, -9); ctx.bezierCurveTo(-15 + k, -25, 17 + k, -25, 17.5 + k, -9); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = '#34609e'; ctx.lineWidth = 0.8; ctx.beginPath(); for (const rx of [-9, -3, 3, 9]) { ctx.moveTo(rx + k, -10); ctx.quadraticCurveTo(rx + 1 + k, -16, rx + 0.5 + k, -21); } ctx.stroke();
-      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.beginPath(); // snowflake
-      for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3; ctx.moveTo(1 + k + Math.cos(a) * 3.2, -17 + Math.sin(a) * 3.2); ctx.lineTo(1 + k - Math.cos(a) * 3.2, -17 - Math.sin(a) * 3.2); }
-      ctx.stroke();
-      A.ears(ctx, o);
-      ctx.fillStyle = '#f4f7fb'; ctx.strokeStyle = 'rgba(80,110,160,0.6)'; ctx.lineWidth = 1;
-      A.rr(ctx, -17 + k, -11.5, 36, 6, 3); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.arc(1 + k, -25.5, 4.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    },
-    bandana(ctx, k, t) {
-      ctx.fillStyle = '#d83a3a'; ctx.strokeStyle = '#9a2424'; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.moveTo(-18 + k * 0.5, -5); ctx.bezierCurveTo(-19 + k * 0.5, -19, -9 + k, -19.5, 1 + k, -19); ctx.bezierCurveTo(12 + k, -19.5, 20.5 + k * 0.5, -13, 20.5 + k * 0.5, -5);
-      ctx.quadraticCurveTo(1, -10, -18 + k * 0.5, -5); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#fff6f0';
-      for (const [x, y] of [[-10, -14], [-3, -16.5], [5, -15], [12, -13], [-6, -10.5], [2, -11.5], [10, -9], [16, -8.5], [-14, -8.5]]) { ctx.beginPath(); ctx.arc(x + k * 0.8, y, 1.1, 0, Math.PI * 2); ctx.fill(); }
-      const fl = Math.sin(t * 2.6) * 1.4;
-      ctx.fillStyle = '#d83a3a';
-      ctx.beginPath(); ctx.moveTo(-17.5, -7); ctx.lineTo(-27 + fl, -3); ctx.lineTo(-24 + fl, 1.5); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(-17.5, -6); ctx.lineTo(-24 - fl, 5); ctx.lineTo(-20 - fl, 6.5); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.arc(-17.8, -6.4, 2.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    },
-    crown(ctx, k, t) {
-      ctx.save(); ctx.translate(1.5 + k, -16); ctx.rotate(0.08);
-      const g = ctx.createLinearGradient(0, -12, 0, 0); g.addColorStop(0, '#ffe98a'); g.addColorStop(1, '#e0a62a');
-      ctx.fillStyle = g; ctx.strokeStyle = '#a8761a'; ctx.lineWidth = 1.1;
-      ctx.beginPath(); ctx.moveTo(-9, 0); ctx.lineTo(-10, -10); ctx.lineTo(-5, -5.5); ctx.lineTo(0, -12); ctx.lineTo(5, -5.5); ctx.lineTo(10, -10); ctx.lineTo(9, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#ff6f8f'; ctx.beginPath(); ctx.arc(0, -3, 1.7, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#6fd0ff'; ctx.beginPath(); ctx.arc(-5.5, -2.4, 1.2, 0, Math.PI * 2); ctx.arc(5.5, -2.4, 1.2, 0, Math.PI * 2); ctx.fill();
-      const tw = Math.max(0, Math.sin(t * 3)); if (tw > 0.6) { ctx.fillStyle = `rgba(255,255,255,${(tw - 0.6) * 2.4})`; WardrobeArt.star(ctx, 0, -12, 2.4); ctx.fill(); }
-      ctx.restore();
-    },
-  },
-  acc: {
-    bell(ctx, k) {
-      ctx.fillStyle = '#e0483c'; ctx.strokeStyle = '#a8302a'; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.ellipse(1.5 + k * 0.5, 13.2, 11.5, 3, 0, 0, Math.PI); ctx.lineTo(-10 + k * 0.5, 13.2); ctx.ellipse(1.5 + k * 0.5, 12.4, 11.5, 3, 0, Math.PI, 0, true); ctx.closePath(); ctx.fill(); ctx.stroke();
-      const g = ctx.createRadialGradient(2 + k - 1, 16.5, 0.5, 2 + k, 17.5, 3.6); g.addColorStop(0, '#fff3b0'); g.addColorStop(1, '#e0a62a');
-      ctx.fillStyle = g; ctx.strokeStyle = '#9a6c12'; ctx.beginPath(); ctx.arc(2 + k, 17.6, 3.1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(2 + k, 18.4); ctx.lineTo(2 + k, 20.4); ctx.moveTo(0 + k, 18); ctx.lineTo(4 + k, 18); ctx.stroke();
-    },
-    bowtie(ctx, k) {
-      const x = 2.5 + k, y = 15.2;
-      ctx.fillStyle = '#e0483c'; ctx.strokeStyle = '#a8302a'; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 7, y - 4); ctx.lineTo(x - 7, y + 4); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 7, y - 4); ctx.lineTo(x + 7, y + 4); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#ffffff'; for (const dx of [-4.5, 4.5]) { ctx.beginPath(); ctx.arc(x + dx, y, 0.8, 0, Math.PI * 2); ctx.fill(); }
-      ctx.fillStyle = '#c23a30'; WardrobeArt.rr(ctx, x - 2, y - 2.2, 4, 4.4, 1.2); ctx.fill(); ctx.stroke();
-    },
-    glasses(ctx, k, t, o) {
-      const lx = o.look || 0;
-      ctx.strokeStyle = '#6b4a2e'; ctx.lineWidth = 1.4;
-      ctx.fillStyle = 'rgba(200,235,255,0.18)';
-      for (const [ex, r] of [[-5 + lx, 5.2], [9.5 + lx, 5.6]]) { ctx.beginPath(); ctx.arc(ex, 0.8, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
-      ctx.beginPath(); ctx.moveTo(0.2 + lx, 0.2); ctx.quadraticCurveTo(2.2 + lx, -1.4, 3.9 + lx, 0.2); ctx.moveTo(-10.2 + lx, 0); ctx.lineTo(-17.5 + lx * 0.3, -2); ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 0.9;
-      for (const [ex, r] of [[-5 + lx, 5.2], [9.5 + lx, 5.6]]) { ctx.beginPath(); ctx.arc(ex, 0.8, r * 0.65, -2.5, -1.8); ctx.stroke(); }
-    },
-    shades(ctx, k, t, o) {
-      const lx = o.look || 0;
-      ctx.strokeStyle = '#ff7fae'; ctx.lineWidth = 1.4; ctx.fillStyle = 'rgba(40,30,70,0.82)';
-      for (const [ex, r] of [[-5 + lx, 6], [9.5 + lx, 6.5]]) { WardrobeArt.star(ctx, ex, 0.8, r); ctx.fill(); ctx.stroke(); }
-      ctx.beginPath(); ctx.moveTo(0.6 + lx, -0.2); ctx.lineTo(3.6 + lx, -0.2); ctx.moveTo(-10.5 + lx, -0.5); ctx.lineTo(-17.5 + lx * 0.3, -2.5); ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,0.75)'; for (const ex of [-6.5 + lx, 8 + lx]) { ctx.beginPath(); ctx.arc(ex, -1, 1, 0, Math.PI * 2); ctx.fill(); }
-    },
-    scarf(ctx, k, t) {
-      const fl = Math.sin(t * 3.1) * 1.6;
-      const stripes = (fn) => { ctx.save(); fn(); ctx.clip(); ctx.fillStyle = '#f4f7f0'; for (let x = -30; x < 30; x += 6) ctx.fillRect(x, -10, 3, 50); ctx.restore(); };
-      ctx.fillStyle = '#3aa39a'; ctx.strokeStyle = '#25716b'; ctx.lineWidth = 1.1;
-      const tailP = () => { ctx.beginPath(); ctx.moveTo(-7, 14); ctx.quadraticCurveTo(-13, 20 + fl, -14 + fl, 28); ctx.lineTo(-8 + fl, 28.5); ctx.quadraticCurveTo(-7, 21, -2, 15.5); ctx.closePath(); };
-      tailP(); ctx.fill(); ctx.stroke(); stripes(tailP);
-      const wrapP = () => { ctx.beginPath(); ctx.ellipse(1.5 + k * 0.4, 14, 14.5, 4.4, 0.03, 0, Math.PI * 2); };
-      wrapP(); ctx.fillStyle = '#3aa39a'; ctx.fill(); ctx.stroke(); stripes(wrapP);
-      wrapP(); ctx.strokeStyle = '#25716b'; ctx.stroke();
-    },
-    shells(ctx, k) {
-      ctx.strokeStyle = '#c9a27a'; ctx.lineWidth = 0.9;
-      ctx.beginPath(); ctx.moveTo(-9 + k * 0.4, 11.5); ctx.quadraticCurveTo(2 + k, 19.5, 13 + k * 0.4, 11.5); ctx.stroke();
-      const beads = ['#8fe0f5', '#ffffff', '#ffb3c9', '#ffffff', '#8fe0f5'];
-      beads.forEach((c, i) => { const u = (i + 1) / 6, x = -9 + k * 0.4 + 22 * u, y = 11.5 + Math.sin(u * Math.PI) * 5.6; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, 1.3, 0, Math.PI * 2); ctx.fill(); });
-      ctx.save(); ctx.translate(2 + k, 18.8);
-      ctx.fillStyle = '#ffd0b8'; ctx.strokeStyle = '#d98a6a'; ctx.lineWidth = 0.9;
-      ctx.beginPath(); ctx.moveTo(0, -1.5); ctx.arc(0, 1.2, 4, Math.PI * 1.15, Math.PI * 1.85, true); ctx.closePath(); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(-3.6, 0); ctx.quadraticCurveTo(0, -5.5, 3.6, 0); ctx.quadraticCurveTo(0, 5, -3.6, 0); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); for (const a of [-0.8, 0, 0.8]) { ctx.moveTo(0, 2.6); ctx.lineTo(Math.sin(a) * 3, 2.6 - Math.cos(a) * 4.4); } ctx.stroke();
-      ctx.restore();
-    },
-  },
-};
+/* ---------- drawing ---------- */
+// V4-R: the old head-space art (WardrobeArt) was drawn for the phase-5 cat; js/render/cat_wear.js redraws every item for the 4B cat.
+const WardrobeArt = {};
 
 /* ---------- wardrobe logic ---------- */
 const Wardrobe = {
@@ -299,9 +131,10 @@ const Wardrobe = {
     const w = this.w(); if (!w) return null;
     let hat = this.item(w.hat), body = this.item(w.body), acc = this.item(w.acc);
     if (ctxName === 'dive') { body = null; acc = null; }
-    if (ctxName === 'fishing' && scene && typeof IceFish !== 'undefined' && IceFish.on && IceFish.on(scene)) { hat = null; acc = null; } // ice fishing: knit hat + scarf win
-    if (!hat && !body && !acc) return null;
-    return { hat, body: body ? body.look : null, bodyItem: body, acc };
+    const ice = ctxName === 'fishing' && scene && typeof IceFish !== 'undefined' && IceFish.on && IceFish.on(scene);
+    if (ice) { hat = this.item('knit'); acc = null; } // ice fishing: knit hat + yellow scarf (+ navy cloak) win — V4-R: drawn by the cat
+    if (!hat && !body && !acc && !ice) return null;
+    return { hat, body: body ? body.look : null, bodyItem: body, acc, ice: !!ice };
   },
   /** A look holding just these items (previews). */
   lookOf(ids) {
@@ -382,113 +215,16 @@ const Wardrobe = {
   },
   newCount() { const w = this.w(); if (!w) return 0; return Object.keys(w.owned).filter(id => WARDROBE_BY_ID[id] && !w.seen[id]).length; },
   _badge() { try { const b = document.querySelector('#v4d-dock [data-a="wardrobe"] .v4d-dot'); if (b) b.classList.toggle('on', this.newCount() > 0); } catch (e) { /* */ } },
-
-  /* ---------- drawing hooks ---------- */
-  drawHead(ctx, look, o, cur) {
-    const t = o.t || 0, lx = o.look || 0, k = lx * 0.3;
-    const swim = cur && cur.pose === 'swim';
-    if (!swim && look.acc && WardrobeArt.acc[look.acc.id]) { ctx.save(); WardrobeArt.acc[look.acc.id](ctx, k, t, o, WardrobeArt); ctx.restore(); }
-    if (look.hat && WardrobeArt.hat[look.hat.id]) { ctx.save(); WardrobeArt.hat[look.hat.id](ctx, k, t, o, WardrobeArt); ctx.restore(); }
-  },
-  _BOUNDS: { sit: [-22, -40, 46, 42], walk: [-22, -33, 46, 28], sleep: [-30, -30, 60, 32] },
-  drawBody(ctx, kind, look, br, t) {
-    const L = look.body; if (!L) return;
-    const [bx, by, bw, bh] = this._BOUNDS[kind] || this._BOUNDS.sit;
-    ctx.save(); ctx.clip();
-    const g = ctx.createLinearGradient(bx, by, bx + bw * 0.6, by + bh);
-    g.addColorStop(0, L.main); g.addColorStop(0.7, L.main); g.addColorStop(1, L.dark);
-    ctx.fillStyle = g; ctx.fillRect(bx, by, bw, bh);
-    try { this._pattern(ctx, kind, L, bx, by, bw, bh, t || 0); } catch (e) { /* pattern is decoration */ }
-    // soft shade along the lower / back edge, light on the chest
-    const sh = ctx.createRadialGradient(bx + bw * 0.62, by + bh * 0.35, 2, bx + bw * 0.5, by + bh * 0.5, bw * 0.75);
-    sh.addColorStop(0, 'rgba(255,255,255,0.16)'); sh.addColorStop(0.6, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(20,20,50,0.22)');
-    ctx.fillStyle = sh; ctx.fillRect(bx, by, bw, bh);
-    ctx.restore();
-  },
-  _pattern(ctx, kind, L, bx, by, bw, bh, t) {
-    const sit = kind === 'sit', walk = kind === 'walk';
-    switch (L.pat) {
-      case 'vest': {
-        if (sit) { ctx.fillStyle = '#f5f3f8'; ctx.beginPath(); ctx.moveTo(4, -30); ctx.lineTo(10, -30); ctx.lineTo(9, 0); ctx.lineTo(6, 0); ctx.closePath(); ctx.fill(); }
-        ctx.fillStyle = L.dark; ctx.strokeStyle = L.trim; ctx.lineWidth = 0.9;
-        const P = sit ? [[11, -19, 7, 6], [-4, -18, 7, 6], [12, -10, 6, 5]] : walk ? [[-10, -22, 7, 6], [4, -22, 7, 6]] : [[-12, -18, 8, 7], [6, -18, 8, 7]];
-        for (const [x, y, w, h] of P) { ctx.fillRect(x, y, w, h); ctx.strokeRect(x, y, w, h); ctx.beginPath(); ctx.moveTo(x, y + 2); ctx.lineTo(x + w, y + 2); ctx.stroke(); }
-        ctx.fillStyle = '#ff8a6b'; ctx.beginPath(); ctx.ellipse(P[0][0] + 3.5, P[0][1] - 1.2, 2.2, 1.1, -0.3, 0, Math.PI * 2); ctx.fill(); // a lure on the pocket
-        break;
-      }
-      case 'sailor': {
-        ctx.strokeStyle = 'rgba(44,74,122,0.55)'; ctx.lineWidth = 1.6;
-        ctx.beginPath(); for (let y = by + bh - 4; y > by + bh * 0.45; y -= 5) { ctx.moveTo(bx, y); ctx.lineTo(bx + bw, y); } ctx.stroke();
-        if (sit) {
-          ctx.fillStyle = L.trim; ctx.beginPath(); ctx.moveTo(-17, -24); ctx.lineTo(19, -24); ctx.lineTo(12, -15); ctx.lineTo(7, -20); ctx.lineTo(-3, -20); ctx.lineTo(-12, -16); ctx.closePath(); ctx.fill();
-          ctx.strokeStyle = '#fff'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(-14, -22.5); ctx.lineTo(16, -22.5); ctx.stroke();
-          ctx.fillStyle = '#e0483c'; ctx.beginPath(); ctx.moveTo(4, -20); ctx.lineTo(11, -20); ctx.lineTo(7.5, -12); ctx.closePath(); ctx.fill();
-        } else { ctx.fillStyle = L.trim; ctx.fillRect(walk ? 10 : 12, by, 12, bh); }
-        break;
-      }
-      case 'coat': {
-        ctx.fillStyle = L.dark;
-        if (sit) { ctx.beginPath(); ctx.moveTo(1, -26); ctx.lineTo(9, -16); ctx.lineTo(12, -26); ctx.closePath(); ctx.fill(); }
-        ctx.fillStyle = L.trim;
-        const B = sit ? [[3, -14], [10, -14], [3, -7], [10, -7]] : walk ? [[-6, -20], [-6, -13], [4, -20], [4, -13]] : [[-8, -16], [0, -16], [8, -16]];
-        for (const [x, y] of B) { ctx.beginPath(); ctx.arc(x, y, 1.3, 0, Math.PI * 2); ctx.fill(); }
-        ctx.fillStyle = L.trim; ctx.fillRect(bx, by + bh - 4, bw, 1.4);
-        break;
-      }
-      case 'sakura': {
-        const pts = [[-10, -22], [2, -18], [13, -24], [-6, -10], [8, -8], [16, -12], [-14, -4], [0, -3], [-2, -27], [-20, -14], [20, -4]];
-        for (const [x, y] of pts) WardrobeArt.flower(ctx, x, walk ? y + 2 : sit ? y : y + 4, 2.4, '#fff3f7', L.trim);
-        if (sit) { ctx.fillStyle = L.trim; ctx.fillRect(bx, -14, bw, 4); }
-        break;
-      }
-      case 'yukata': {
-        ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 0.9;
-        for (const [x, y] of [[-12, -20], [4, -26], [10, -8], [-6, -6], [16, -18]]) { ctx.beginPath(); ctx.arc(x, y, 3, Math.PI, 0); ctx.arc(x + 6, y, 3, Math.PI, 0); ctx.stroke(); }
-        for (const [x, y] of [[-2, -18], [12, -27], [-14, -10]]) { // little goldfish
-          ctx.fillStyle = '#ff8a4c'; ctx.beginPath(); ctx.ellipse(x, y, 2.6, 1.6, 0, 0, Math.PI * 2); ctx.fill();
-          ctx.beginPath(); ctx.moveTo(x - 2, y); ctx.lineTo(x - 5, y - 2); ctx.lineTo(x - 5, y + 2); ctx.closePath(); ctx.fill();
-        }
-        if (sit) { ctx.fillStyle = L.trim; ctx.fillRect(bx, -13, bw, 4.5); ctx.fillStyle = '#ffd45a'; ctx.fillRect(bx, -11.2, bw, 0.9); }
-        else if (walk) { ctx.fillStyle = L.trim; ctx.fillRect(-4, by, 5, bh); }
-        if (sit) { ctx.strokeStyle = '#f4f0e8'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(1, -26); ctx.lineTo(7, -14); ctx.moveTo(13, -26); ctx.lineTo(7, -14); ctx.stroke(); }
-        break;
-      }
-      case 'knit': {
-        ctx.strokeStyle = L.dark; ctx.lineWidth = 0.8;
-        ctx.beginPath(); for (let x = bx + 2; x < bx + bw; x += 4) { ctx.moveTo(x, by); ctx.lineTo(x, by + bh); } ctx.stroke();
-        ctx.fillStyle = L.trim; ctx.fillRect(bx, by + bh - 4.5, bw, 3);
-        // the big leaf
-        const lx0 = sit ? 7 : walk ? 0 : 2, ly0 = sit ? -16 : walk ? -19 : -14;
-        ctx.fillStyle = '#ffd45a'; ctx.beginPath(); ctx.moveTo(lx0, ly0 - 6); ctx.quadraticCurveTo(lx0 + 6, ly0 - 1, lx0, ly0 + 5); ctx.quadraticCurveTo(lx0 - 6, ly0 - 1, lx0, ly0 - 6); ctx.fill();
-        ctx.strokeStyle = '#b8701c'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(lx0, ly0 - 5); ctx.lineTo(lx0, ly0 + 6); ctx.stroke();
-        break;
-      }
-      case 'puffer': {
-        ctx.strokeStyle = L.dark; ctx.lineWidth = 1;
-        ctx.beginPath(); for (let y = by + 6; y < by + bh; y += 6) { ctx.moveTo(bx, y); for (let x = bx; x <= bx + bw; x += 8) ctx.quadraticCurveTo(x + 4, y + 2.4, x + 8, y); } ctx.stroke();
-        ctx.fillStyle = L.trim; ctx.beginPath();
-        if (sit) for (let x = -17; x <= 20; x += 3.2) ctx.arc(x, -25 + Math.sin(x) * 0.6, 2.4, 0, Math.PI * 2);
-        for (let x = bx; x <= bx + bw; x += 3.2) ctx.arc(x, by + bh - 2.5, 2, 0, Math.PI * 2);
-        ctx.fill();
-        if (sit) { ctx.fillStyle = '#fff'; for (const y of [-18, -12, -6]) { ctx.beginPath(); ctx.arc(7.5, y, 1.2, 0, Math.PI * 2); ctx.fill(); } }
-        break;
-      }
-      case 'rain': {
-        ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.ellipse(bx + bw * 0.38, by + bh * 0.3, bw * 0.12, bh * 0.25, -0.4, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = L.trim;
-        const B = sit ? [[7.5, -19], [7.5, -12], [7.5, -5]] : walk ? [[-4, -20], [6, -20]] : [[-8, -16], [2, -16], [12, -16]];
-        for (const [x, y] of B) { ctx.beginPath(); ctx.arc(x, y, 1.5, 0, Math.PI * 2); ctx.fill(); }
-        ctx.strokeStyle = L.dark; ctx.lineWidth = 0.9; if (sit) { ctx.beginPath(); ctx.moveTo(7.5, -26); ctx.lineTo(7.5, 0); ctx.stroke(); }
-        break;
-      }
-    }
+  /** V4-R: 团子's coat (纯白 / 橘色虎斑 / 奶牛 / 三花) lives in gs.player.coat. */
+  coat(gs = this.gs()) { const c = gs && gs.player && gs.player.coat; return typeof Cat !== 'undefined' && Cat.COATS[c] ? c : 'white'; },
+  setCoat(id, gs = this.gs()) {
+    if (!gs || typeof Cat === 'undefined' || !Cat.COATS[id]) return false;
+    if (!gs.player || typeof gs.player !== 'object') gs.player = { name: '团子' };
+    gs.player.coat = id; AudioManager.sfxButton?.(); Game._requestAutosave?.(); GameBus.emit('cat:coat', id);
+    return true;
   },
 };
 WardrobeArt.Wardrobe = Wardrobe;
-if (typeof Cat !== 'undefined' && Cat.HOOKS) {
-  Cat.HOOKS.head = (ctx, look, o, cur) => { try { Wardrobe.drawHead(ctx, look, o, cur); } catch (e) { /* outfit is decoration */ } };
-  Cat.HOOKS.body = (ctx, kind, look, br, t) => { try { Wardrobe.drawBody(ctx, kind, look, br, t); } catch (e) { /* */ } };
-}
 
 /* ---------- unlock wiring ---------- */
 (() => {
@@ -524,7 +260,11 @@ const WardrobeUI = {
     const w = Wardrobe.w(gs), tabs = WARDROBE_SLOTS.map(s => `<button class="v4w-tab${this.tab === s.id ? ' on' : ''}" role="tab" aria-selected="${this.tab === s.id}" data-tab="${s.id}">${icon(s.icon, 16)}<span>${s.name}</span></button>`).join('');
     const worn = ['hat', 'body', 'acc'].map(s => { const it = Wardrobe.item(w[s]); return `<span class="v4w-chip${it ? '' : ' empty'}">${_esc(WARDROBE_SLOTS.find(x => x.id === s).name)}：${it ? _esc(it.name) : '无'}${it ? `<button class="v4w-x" data-off="${s}" aria-label="卸下${_esc(it.name)}">${icon('close', 12)}</button>` : ''}</span>`; }).join('');
     let cards = '';
-    if (this.tab === 'dive') {
+    if (this.tab === 'coat') { // V4-R: 毛色
+      const cur = Wardrobe.coat(gs);
+      cards = (typeof Cat !== 'undefined' ? Cat.COAT_IDS : []).map(id => `<button class="v4w-card${cur === id ? ' on' : ''}" data-coat="${id}"><canvas width="112" height="84" data-coat-cv="${id}"></canvas>
+          <b>${_esc(Cat.COATS[id].name)}</b><small>${cur === id ? '现在的毛色' : '点一下换成这个毛色'}</small></button>`).join('');
+    } else if (this.tab === 'dive') {
       const L = typeof diveLook === 'function' ? diveLook(gs) : null;
       cards = (typeof DIVE_OUTFITS !== 'undefined' ? DIVE_OUTFITS : []).map(o => {
         const own = diveOutfitOwned(gs, o), on = L && L.outfit === o.id;
@@ -543,7 +283,7 @@ const WardrobeUI = {
     const ownedN = WARDROBE_ITEMS.filter(it => w.owned[it.id]).length;
     return `<div class="v4w-top"><canvas class="v4w-stage" width="200" height="170" aria-label="小猫试衣镜"></canvas>
         <div class="v4w-side"><div class="v4w-count">${icon('hanger', 16)}收集 ${ownedN}/${WARDROBE_ITEMS.length}</div>${worn}
-        <div class="v4w-tip">在家、钓鱼、拖钓和潜水时都会穿着哦（冰钓时会换上毛线帽和围巾）。</div></div></div>
+        <div class="v4w-tip">在家、钓鱼、拖钓和潜水时都会穿着哦。不穿衣服时披着雨夜蓝斗篷；冰钓时会换上毛线帽和围巾。</div></div></div>
       <div class="v4w-tabs" role="tablist" aria-label="衣柜分类">${tabs}</div>
       <div class="v4w-grid">${cards}</div>`;
   },
@@ -553,6 +293,7 @@ const WardrobeUI = {
     pc.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => this.setTab(b.dataset.tab));
     pc.querySelectorAll('[data-off]').forEach(b => b.onclick = e => { e.stopPropagation(); Wardrobe.unequip(b.dataset.off); this.render(gs); });
     pc.querySelectorAll('[data-id]').forEach(b => b.onclick = () => { if (Wardrobe.equip(b.dataset.id)) this.render(gs); });
+    pc.querySelectorAll('[data-coat]').forEach(b => b.onclick = () => { if (Wardrobe.setCoat(b.dataset.coat, gs)) this.render(gs); }); // V4-R
     pc.querySelectorAll('[data-dive]').forEach(b => b.onclick = () => {
       const o = diveOutfit(b.dataset.dive);
       if (!diveOutfitOwned(gs, o)) { Game.notify(`还没解锁：${diveOutfitHint(o)}`, 'info'); return; }
@@ -563,11 +304,12 @@ const WardrobeUI = {
     pc.querySelectorAll('canvas[data-cv]').forEach(cv => {
       const it = Wardrobe.item(cv.dataset.cv), x = this._ctx(cv, 112, 84);
       const ids = [it.id]; if (it.slot !== 'body' && w.body) ids.push(w.body);
-      try { Cat.draw(x, 56, it.slot === 'acc' ? 108 : it.slot === 'body' ? 80 : 92, { pose: 'sit', t: 1.3, scale: it.slot === 'acc' ? 1.35 : it.slot === 'body' ? 1.0 : 1.12, facing: 1, outfit: Wardrobe.lookOf(ids), tint: w.owned[it.id] ? null : 'rgba(10,28,44,0.55)' }); } catch (e) { /* */ }
+      try { Cat.draw(x, 56, it.slot === 'body' ? 80 : 128, { pose: 'idle', t: 1.3, scale: it.slot === 'body' ? 1.2 : 1.75, facing: 1, outfit: Wardrobe.lookOf(ids), noLantern: it.slot !== 'body', lantern: false, tint: w.owned[it.id] ? null : 'rgba(10,28,44,0.55)' }); } catch (e) { /* */ } // V4-R
     });
+    pc.querySelectorAll('canvas[data-coat-cv]').forEach(cv => { const x = this._ctx(cv, 112, 84); try { Cat.draw(x, 60, 80, { pose: 'idle', t: 1.3, scale: 1.2, facing: 1, coat: cv.dataset.coatCv, outfit: Wardrobe.look('preview'), lantern: false }); } catch (e) { /* */ } }); // V4-R
     pc.querySelectorAll('canvas[data-dive-cv]').forEach(cv => {
       const o = diveOutfit(cv.dataset.diveCv), x = this._ctx(cv, 112, 84);
-      try { Cat.draw(x, 52, 44, { pose: 'swim', t: 1.2, scale: 0.86, facing: 1, paddle: 0.4, phase: 2, gear: o.look, outfit: Wardrobe.look('dive'), lite: true, tint: diveOutfitOwned(gs, o) ? null : 'rgba(10,28,44,0.55)' }); } catch (e) { /* */ }
+      try { Cat.draw(x, 56, 44, { pose: 'swim', t: 1.2, scale: 0.86, facing: 1, paddle: 0.4, phase: 2, gear: o.look, outfit: Wardrobe.look('dive'), lite: true, tint: diveOutfitOwned(gs, o) ? null : 'rgba(10,28,44,0.55)' }); } catch (e) { /* */ }
     });
     // mark everything in this tab as seen
     if (this.tab !== 'dive') { for (const it of WARDROBE_ITEMS) if (it.slot === this.tab && w.owned[it.id]) w.seen[it.id] = 1; Wardrobe._badge(); }
@@ -585,8 +327,8 @@ const WardrobeUI = {
       x.fillStyle = g; x.fillRect(0, 0, W, H);
       x.fillStyle = 'rgba(168,224,227,0.10)'; x.beginPath(); x.ellipse(W / 2, H - 16, 66, 10, 0, 0, Math.PI * 2); x.fill();
       const ph = (t % 9);
-      const pose = ph < 6.5 ? 'sit' : ph < 7.6 ? 'hop' : 'sit';
-      try { Cat.draw(x, W / 2 - 2, H - 16, { pose, mood: pose === 'hop' ? 'happy' : 'neutral', t, scale: 1.78, facing: 1, outfit: Wardrobe.look('preview') }); } catch (e) { /* */ }
+      const pose = ph < 6.5 ? 'idle' : ph < 7.6 ? 'hop' : 'idle';
+      try { Cat.draw(x, W / 2 + 4, H - 14, { pose, mood: pose === 'hop' ? 'happy' : 'neutral', t, scale: 2.2, facing: 1, outfit: Wardrobe.look('preview') }); } catch (e) { /* */ } // V4-R
       requestAnimationFrame(draw);
     };
     draw();
@@ -627,7 +369,7 @@ const WardrobeUI = {
       }).join('')}</div>`;
       shelves.querySelectorAll('canvas[data-wear]').forEach(cv => {
         const it = Wardrobe.item(cv.dataset.wear), x = WardrobeUI._ctx(cv, 84, 64);
-        try { Cat.draw(x, 42, it.slot === 'acc' ? 84 : 70, { pose: 'sit', t: 1.3, scale: it.slot === 'acc' ? 1.1 : 0.86, facing: 1, outfit: Wardrobe.lookOf([it.id]) }); } catch (e) { /* */ }
+        try { Cat.draw(x, 42, it.slot === 'body' ? 62 : 98, { pose: 'idle', t: 1.3, scale: it.slot === 'body' ? 0.95 : 1.35, facing: 1, outfit: Wardrobe.lookOf([it.id]), noLantern: it.slot !== 'body', lantern: false }); } catch (e) { /* */ } // V4-R
       });
       shelves.scrollTop = top;
     } catch (e) { console.warn('V4-D shop', e); }

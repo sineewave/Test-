@@ -173,43 +173,17 @@ const IceFish = {
     ctx.restore();
   },
 
-  /** Knit hat + scarf on the cat (drawn over Cat.draw, same local space). */
+  /** Frosty breath by the cat's muzzle. V4-R: the knit hat + yellow scarf + navy cloak are drawn by the cat itself
+   *  (Wardrobe.look('fishing') returns the ice look), so only the breath puffs are added here. */
   drawWarmClothes(ctx, scene, G) {
-    const st = scene.state; if (st === 'reveal') return;
-    const t = scene.t, cs = G.catSpot, sc = Math.max(0.62, Math.min(1.15, G.dockW / 150));
-    const y = G.deckY - 6, lk = Math.max(0.45, scene.env.light);
-    const tired = (scene.gs.stamina ?? 100) < (scene.gs.maxStamina || 100) * 0.3;
-    const hop = st === 'land' || (scene._catHappyUntil > t && st !== 'fight' && !(scene._catSadUntil > t));
-    let lean = 0, lift = 0;
-    if (hop) { const u = (t % 0.62) / 0.62; lift = (u < 0.72 ? Math.sin(u / 0.72 * Math.PI) : 0) * 15; }
-    else if (!(st === 'idle' && tired)) { const T = st === 'fight' && scene.fight ? Math.min(1, scene.fight.T) : st === 'bite' ? 0.2 : st === 'charge' ? 0.15 : 0; lean = -T * 0.14 - ((st === 'fight' || st === 'bite') ? 0.03 : 0); }
-    const red = _envCss(_envMul('#e0483c', 0.45 + 0.55 * lk)), redD = _envCss(_envMul('#a8302a', 0.45 + 0.55 * lk)), cream = _envCss(_envMul('#fff4e0', 0.45 + 0.55 * lk));
-    ctx.save(); ctx.translate(cs.x, y - lift * sc); ctx.scale(sc, sc); ctx.rotate(lean);
-    // scarf: a wrap round the neck + a tail fluttering in the wind
-    ctx.fillStyle = red; ctx.strokeStyle = redD; ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.ellipse(3, -26.5, 14.5, 4.6, 0.04, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    const fl = Math.sin(t * 3.1) * 2;
-    ctx.beginPath(); ctx.moveTo(-6, -27); ctx.quadraticCurveTo(-14, -20 + fl, -15 + fl, -11); ctx.lineTo(-9 + fl, -10); ctx.quadraticCurveTo(-8, -18, -1, -24); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = cream; ctx.lineWidth = 1.6;
-    ctx.beginPath(); for (const sx of [-6, 0, 6, 12]) { ctx.moveTo(sx, -30); ctx.lineTo(sx + 1, -23); } ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-12 + fl * 0.6, -16); ctx.lineTo(-7 + fl * 0.4, -16.5); ctx.stroke();
-    // beanie: dome over the head, ears poke out, cream brim, pompom
-    const hy = -39 - Math.sin(t * 2.1) * 0.3, hx = 2;
-    ctx.save(); ctx.translate(hx, hy); ctx.rotate(lean * 0.6);
-    ctx.fillStyle = red; ctx.strokeStyle = redD; ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.moveTo(-15.5, -8); ctx.bezierCurveTo(-15, -22, 17, -22, 17.5, -8); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = redD; ctx.lineWidth = 0.9; ctx.beginPath(); for (const rx of [-8, -1, 6, 12]) { ctx.moveTo(rx, -9); ctx.quadraticCurveTo(rx + 1, -15, rx + 0.5, -19); } ctx.stroke();
-    ctx.fillStyle = cream; ctx.strokeStyle = 'rgba(150,120,100,0.6)'; ctx.lineWidth = 1;
-    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(-17, -10.5, 36, 6, 3); else ctx.rect(-17, -10.5, 36, 6); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.arc(1, -21.5, 4.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.restore();
-    ctx.restore();
-    // frosty breath every few seconds
-    const bp = (t % 3.2) / 3.2;
-    if (bp < 0.35 && st !== 'land') {
-      const k = bp / 0.35;
+    const st = scene.state; if (st === 'reveal' || st === 'land') return;
+    const t = scene.t, cs = G.catSpot, ck = (typeof Cat !== 'undefined' && Cat.GAME_K) || 1;
+    const sc = Math.max(0.62, Math.min(1.15, G.dockW / 150)) * ck * ((typeof Cat !== 'undefined' && Cat.U) || 0.55);
+    const y = G.deckY - 6, bp = (t % 3.2) / 3.2;
+    if (bp < 0.35) {
+      const k = bp / 0.35, hop = scene._catHappyUntil > t && st !== 'fight' ? 12 : 0;
       ctx.save(); ctx.globalAlpha = 0.5 * (1 - k); ctx.fillStyle = '#f4fbff';
-      ctx.beginPath(); ctx.arc(cs.x + (24 + k * 14) * sc, y - (36 + k * 6) * sc - lift * sc, (2.5 + k * 5) * sc, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      ctx.beginPath(); ctx.arc(cs.x + (30 + k * 18) * sc, y - (72 + hop + k * 8) * sc, (3.5 + k * 7) * sc, 0, Math.PI * 2); ctx.fill(); ctx.restore();
     }
   },
 
