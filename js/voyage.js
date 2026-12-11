@@ -205,9 +205,9 @@ const VoyageUI = {
     }).join('');
     const paints = BOAT_PAINTS.map(P => {
       const own = b.paints.includes(P.id), on = b.paint === P.id;
-      const locked = !own && P.needRoute && !((b.routes[P.needRoute] || {}).runs > 0);
+      const lock = own ? null : Boat.lockOf(P, gs), locked = !!lock; // V4-I: routes or 巨物 to unlock
       const bg = P.grad ? `linear-gradient(90deg,${P.grad.join(',')})` : P.band;
-      const lab = on ? '使用中' : own ? '换上' : locked ? `先去${Voyage.get(P.needRoute).name}` : `${this._fmt(P.cost)}`;
+      const lab = on ? '使用中' : own ? '换上' : locked ? lock : `${this._fmt(P.cost)}`;
       return `<button class="v4a-paint${on ? ' on' : ''}${locked ? ' lk' : ''}" data-p="${P.id}" aria-pressed="${on}" aria-label="船漆：${P.name}（${lab}）">
         <span class="v4a-sw"><i style="background:${bg}"></i><i style="background:${P.boot}"></i><i style="background:${P.bottom}"></i></span>
         <b>${P.name}</b><small>${!own && !locked ? icon('coin', 12) : ''}${lab}</small></button>`;
@@ -222,7 +222,21 @@ const VoyageUI = {
       <div class="v4a-ups">${cards}</div>
       <div class="v4a-sec">${icon('palette', 16)}船漆 <small>只是好看，随时可以换</small></div>
       <div class="v4a-paints">${paints}</div>
+      ${this._flagsHtml(gs, b)}
     </div>`;
+  },
+  /** V4-I: mast flags (same cards as the paints). */
+  _flagsHtml(gs, b) {
+    if (typeof BOAT_FLAGS === 'undefined') return '';
+    const cards = BOAT_FLAGS.map(F => {
+      const own = b.flags.includes(F.id), on = b.flag === F.id, lock = own ? null : Boat.lockOf(F, gs);
+      const lab = on ? '使用中' : own ? '升上' : lock || this._fmt(F.cost);
+      const bg = F.id === 'aurora' ? `linear-gradient(90deg,${F.col},${F.col2})` : F.col;
+      return `<button class="v4a-paint v4a-flag${on ? ' on' : ''}${lock ? ' lk' : ''}" data-f="${F.id}" aria-pressed="${on}" aria-label="旗帜：${F.name}（${lab}）">
+        <span class="v4a-sw"><i style="background:${bg}"></i><i style="background:${F.col2 || F.col}"></i></span>
+        <b>${F.name}</b><small>${!own && !lock ? icon('coin', 12) : ''}${lab}</small></button>`;
+    }).join('');
+    return `<div class="v4a-sec">${icon('star', 16)}桅杆旗帜 <small>挂在桅杆顶上，随风飘</small></div><div class="v4a-paints">${cards}</div>`;
   },
   _wireDock() {
     const el = this.el, gs = Game.state;
@@ -234,7 +248,18 @@ const VoyageUI = {
         body: `Lv${lv}「${U.lv[lv].name}」→ <b>Lv${lv + 1}「${U.lv[lv + 1].name}」</b><br>${Boat.statRows(k, lv).filter(r => r[1] !== r[2]).map(r => `${r[0]} ${r[1]} → <b>${r[2]}</b>`).join('<br>')}`,
         onOk: () => { this._flash = k; if (Boat.buy(k)) this.render(); } });
     }));
-    el.querySelectorAll('.v4a-paint').forEach(btn => {
+    el.querySelectorAll('.v4a-flag').forEach(btn => { // V4-I
+      btn.addEventListener('click', () => {
+        const F = BOAT_FLAGS.find(p => p.id === btn.dataset.f), b = Boat.ensure(gs);
+        if (b.flags.includes(F.id)) { Boat.setFlag(F.id); this.render(); return; }
+        if (btn.classList.contains('lk')) { Boat.buyFlag(F.id); return; }
+        if ((gs.coins || 0) < F.cost) { Game.notify(`金币不够：「${F.name}」要 ${this._fmt(F.cost)} 金币`, 'warning'); return; }
+        UIManager.p5Confirm({ title: `升起「${F.name}」`, icon: 'boat', ok: `花 ${this._fmt(F.cost)} 金币`, body: '只是好看。买下以后随时可以换。', onOk: () => { if (Boat.buyFlag(F.id)) this.render(); } });
+      });
+      btn.addEventListener('pointerenter', () => { this._pv = { flag: btn.dataset.f }; });
+      btn.addEventListener('pointerleave', () => { this._pv = null; });
+    });
+    el.querySelectorAll('.v4a-paint:not(.v4a-flag)').forEach(btn => {
       btn.addEventListener('click', () => {
         const P = BOAT_PAINTS.find(p => p.id === btn.dataset.p), b = Boat.ensure(gs);
         if (b.paints.includes(P.id)) { Boat.setPaint(P.id); this.render(); return; }

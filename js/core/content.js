@@ -713,7 +713,7 @@ const VOYAGE_ROUTES = [ // V4-A
     fuel: 30, stamina: 6, minutes: 15, fuelSec: 70, pay: 1, nm: 18,
     flavor: '晴天鸟山多，涌浪温和', req: {}, pool: null },
   { id: 'atoll', name: '珊瑚环礁', sub: '碧绿泻湖外的礁盘 · 礁鱼和鬼头刀', theme: 'atoll', icon: 'coral',
-    fuel: 240, stamina: 8, minutes: 30, fuelSec: 80, pay: 1.25, nm: 60,
+    fuel: 240, stamina: 8, minutes: 30, fuelSec: 80, pay: 1.35, nm: 60, // V4-I: pay 1.25 → 1.35
     flavor: '热带的太阳，偶尔一阵过云雨', req: { tank: 1, runs: 3 },
     pool: {
       45: { w: 9, sp: [0, 1], lure: { feather: 1.2, jig: 1, plug: 0.4 }, sign: 'birds' },   // 炮弹鱼
@@ -730,7 +730,7 @@ const VOYAGE_ROUTES = [ // V4-A
       60: null, // 鲸鲨: dive-only (catchable: false) — kept out on purpose
     } },
   { id: 'trench', name: '火山海沟', sub: '海底热泉翻滚 · 深海猎手出没', theme: 'trench', icon: 'storm',
-    fuel: 700, stamina: 10, minutes: 45, fuelSec: 90, pay: 1.45, nm: 140,
+    fuel: 700, stamina: 10, minutes: 45, fuelSec: 90, pay: 1.6, nm: 140, // V4-I: pay 1.45 → 1.6
     flavor: '火山灰飘在海面上，热泉把海水烧得发暖', req: { tank: 2, sonar: 1, codex: 25 },
     pool: {
       57: { w: 10, sp: [0, 1], lure: { jig: 1.3, feather: 0.8, plug: 0.3 }, night: 1.6 },   // 灯笼鱼
@@ -741,21 +741,21 @@ const VOYAGE_ROUTES = [ // V4-A
       55: { w: 2.2, sp: [1, 2], lure: { plug: 1.3, jig: 0.8, feather: 0.2 }, night: 1.8 },   // 剑鱼
       30: { w: 1.6, sp: [2], lure: { plug: 1.5, feather: 0.5, jig: 0.2 }, sign: 'birds' },   // 旗鱼
       11: { w: 1.6, sp: [0, 1], lure: { jig: 1.1, plug: 0.8, feather: 0.3 }, sign: 'debris' },// 鲨鱼
-      59: { w: 0.22, sp: [0], lure: { jig: 1.4, plug: 0.4, feather: 0.1 }, relax: ['weather', 'season'], night: 2 }, // 腔棘鱼 (night only)
+      59: { w: 0.6, sp: [0], lure: { jig: 1.4, plug: 0.4, feather: 0.1 }, relax: ['weather', 'season'], night: 2 }, // 腔棘鱼 (night only)
     } },
   { id: 'aurora', name: '极光海域', sub: '冰山之间的冷海 · 极光下的巨物', theme: 'aurora', icon: 'winter',
-    fuel: 1200, stamina: 12, minutes: 60, fuelSec: 100, pay: 1.9, nm: 260,
+    fuel: 1200, stamina: 12, minutes: 60, fuelSec: 100, pay: 2.1, nm: 260, // V4-I: pay 1.9 → 2.1 (and fewer 3-coin cod in the pool)
     flavor: '雪花和浮冰，入夜后头顶是绿色的极光', req: { tank: 3, cold: 2, light: 1, codex: 35 },
     pool: {
-      25: { w: 10, sp: [0, 1], lure: { jig: 1.3, feather: 1, plug: 0.3 }, sign: 'birds' },   // 鳕鱼
+      25: { w: 6, sp: [0, 1], lure: { jig: 1.3, feather: 1, plug: 0.3 }, sign: 'birds' },    // 鳕鱼 (V4-I 10 → 6)
       29: { w: 8, sp: [0, 1], lure: { jig: 1.2, feather: 0.9, plug: 0.5 }, sign: 'birds' },  // 鲑鱼
       35: { w: 5, sp: [0, 1], lure: { feather: 1.2, jig: 0.9, plug: 0.4 }, relax: ['season'] }, // 虹鳟
       26: { w: 5, sp: [0], lure: { jig: 1.4, feather: 0.4, plug: 0.2 } },                    // 比目鱼
-      50: { w: 5, sp: [0, 1], lure: { feather: 1.2, jig: 0.8, plug: 0.2 }, sign: 'birds', relax: ['season'] }, // 秋刀鱼
+      50: { w: 3, sp: [0, 1], lure: { feather: 1.2, jig: 0.8, plug: 0.2 }, sign: 'birds', relax: ['season'] }, // 秋刀鱼 (V4-I 5 → 3)
       21: { w: 3.4, sp: [0, 1], lure: { jig: 1.3, feather: 0.8, plug: 0.6 }, sign: 'birds' },// 金枪鱼
       11: { w: 2, sp: [0, 1], lure: { jig: 1.1, plug: 0.8, feather: 0.3 }, sign: 'debris' }, // 鲨鱼
-      53: { w: 0.9, sp: [0, 1], lure: { plug: 1.4, jig: 0.6, feather: 0.1 }, sign: 'birds', relax: ['season'] }, // 蓝鳍金枪鱼
-      58: { w: 0.24, sp: [0, 1], lure: { jig: 1.2, plug: 0.8, feather: 0.2 }, relax: ['weather', 'season'], night: 2 }, // 皇带鱼 (night only)
+      53: { w: 0.12, sp: [0, 1], lure: { plug: 1.4, jig: 0.6, feather: 0.1 }, sign: 'birds', relax: ['season'] }, // 蓝鳍金枪鱼 (V4-I: 0.9 → 0.12, always a 巨物)
+      58: { w: 0.3, sp: [0, 1], lure: { jig: 1.2, plug: 0.8, feather: 0.2 }, relax: ['weather', 'season'], night: 2 }, // 皇带鱼 (night only)
     } },
 ];
 for (const r of VOYAGE_ROUTES) if (r.pool) for (const k of Object.keys(r.pool)) if (!r.pool[k]) delete r.pool[k];
@@ -780,15 +780,15 @@ Object.assign(FISH_TYPES, { // V4-C
   // ── 火山海沟 ──
   69: { id:69, name:'银斧鱼', rarity:'common', desc:'像一把小银斧，肚子底下亮着一排灯', catchRate:0.3, size:{w:42,h:40}, tankable:false, basePrice:8, body:'#c8d4e4', fin:'#a8b8cc', eye:'#d8e8ff', glow:'rgba(200,212,228,0.4)', speed:1.2, shape:'disc', catchable:true },
   70: { id:70, name:'蝰鱼', rarity:'uncommon', desc:'尖牙长到闭不上嘴的深海小怪兽', catchRate:0.06, size:{w:92,h:22}, tankable:false, basePrice:34, body:'#1c2a3a', fin:'#2a3a50', eye:'#bfe8ff', glow:'rgba(40,120,180,0.5)', speed:1.3, shape:'eel', catchable:true },
-  71: { id:71, name:'桶眼鱼', rarity:'rare', desc:'透明的头盔里，一对绿眼睛朝天看', catchRate:0.014, size:{w:66,h:34}, tankable:false, basePrice:96, body:'#3a2e2a', fin:'#5a4a44', eye:'#6aff9a', glow:'rgba(106,255,154,0.6)', speed:0.6, shape:'oval', catchable:true },
-  72: { id:72, name:'宽咽鱼', rarity:'rare', desc:'鹈鹕鳗：一张口袋似的大嘴，尾巴尖亮着粉光', catchRate:0.014, size:{w:124,h:40}, tankable:false, basePrice:92, body:'#141018', fin:'#241c28', eye:'#a0a8c0', glow:'rgba(255,90,170,0.6)', speed:0.8, shape:'eel', catchable:true },
-  73: { id:73, name:'热泉绵鳚', rarity:'uncommon', desc:'住在热泉管虫丛里的粉白色小鳚', catchRate:0.05, size:{w:84,h:20}, tankable:false, basePrice:32, body:'#e6cfc8', fin:'#e0c0b8', eye:'#3a2a30', glow:'rgba(230,207,200,0.5)', speed:0.9, shape:'eel', catchable:true },
+  71: { id:71, name:'桶眼鱼', rarity:'rare', desc:'透明的头盔里，一对绿眼睛朝天看', catchRate:0.014, size:{w:66,h:34}, tankable:false, basePrice:108, body:'#3a2e2a', fin:'#5a4a44', eye:'#6aff9a', glow:'rgba(106,255,154,0.6)', speed:0.6, shape:'oval', catchable:true },
+  72: { id:72, name:'宽咽鱼', rarity:'rare', desc:'鹈鹕鳗：一张口袋似的大嘴，尾巴尖亮着粉光', catchRate:0.014, size:{w:124,h:40}, tankable:false, basePrice:104, body:'#141018', fin:'#241c28', eye:'#a0a8c0', glow:'rgba(255,90,170,0.6)', speed:0.8, shape:'eel', catchable:true },
+  73: { id:73, name:'热泉绵鳚', rarity:'uncommon', desc:'住在热泉管虫丛里的粉白色小鳚', catchRate:0.05, size:{w:84,h:20}, tankable:false, basePrice:36, body:'#e6cfc8', fin:'#e0c0b8', eye:'#3a2a30', glow:'rgba(230,207,200,0.5)', speed:0.9, shape:'eel', catchable:true },
   74: { id:74, name:'皱鳃鲨', rarity:'rare', desc:'六对褶边鳃裂的活化石鲨鱼，像一条海蛇', catchRate:0.012, size:{w:165,h:30}, tankable:false, basePrice:135, body:'#5c4c46', fin:'#4c3e3a', eye:'#c8d8a0', glow:'rgba(92,76,70,0.62)', speed:1.0, shape:'eel', catchable:true },
   // ── 极光海域 ──
-  75: { id:75, name:'北极红点鲑', rarity:'uncommon', desc:'最北的鲑鱼，肚子像燃着的火', catchRate:0.06, size:{w:102,h:36}, tankable:false, basePrice:34, body:'#4e6a64', fin:'#e0602a', eye:'#e0d8b0', glow:'rgba(224,96,42,0.5)', speed:1.5, shape:'torpedo', catchable:true },
-  76: { id:76, name:'圆鳍鱼', rarity:'uncommon', desc:'圆滚滚的疙瘩球，肚子上有个吸盘', catchRate:0.05, size:{w:62,h:54}, tankable:true, basePrice:36, body:'#6e8c52', fin:'#86a060', eye:'#2a3a20', glow:'rgba(110,140,82,0.5)', speed:0.5, shape:'round', catchable:true },
-  77: { id:77, name:'大西洋狼鱼', rarity:'rare', desc:'满嘴獠牙的冰海啃壳专家', catchRate:0.014, size:{w:132,h:34}, tankable:false, basePrice:98, body:'#6a737c', fin:'#5a626a', eye:'#c8b880', glow:'rgba(106,115,124,0.62)', speed:0.8, shape:'eel', catchable:true },
-  78: { id:78, name:'南极冰鱼', rarity:'rare', desc:'血是透明的！身体像一块冰', catchRate:0.014, size:{w:112,h:28}, tankable:false, basePrice:100, body:'#d4dce4', fin:'#2a2e36', eye:'#202830', glow:'rgba(212,220,228,0.62)', speed:0.8, shape:'arowana', catchable:true },
+  75: { id:75, name:'北极红点鲑', rarity:'uncommon', desc:'最北的鲑鱼，肚子像燃着的火', catchRate:0.06, size:{w:102,h:36}, tankable:false, basePrice:40, body:'#4e6a64', fin:'#e0602a', eye:'#e0d8b0', glow:'rgba(224,96,42,0.5)', speed:1.5, shape:'torpedo', catchable:true },
+  76: { id:76, name:'圆鳍鱼', rarity:'uncommon', desc:'圆滚滚的疙瘩球，肚子上有个吸盘', catchRate:0.05, size:{w:62,h:54}, tankable:true, basePrice:40, body:'#6e8c52', fin:'#86a060', eye:'#2a3a20', glow:'rgba(110,140,82,0.5)', speed:0.5, shape:'round', catchable:true },
+  77: { id:77, name:'大西洋狼鱼', rarity:'rare', desc:'满嘴獠牙的冰海啃壳专家', catchRate:0.014, size:{w:132,h:34}, tankable:false, basePrice:118, body:'#6a737c', fin:'#5a626a', eye:'#c8b880', glow:'rgba(106,115,124,0.62)', speed:0.8, shape:'eel', catchable:true },
+  78: { id:78, name:'南极冰鱼', rarity:'rare', desc:'血是透明的！身体像一块冰', catchRate:0.014, size:{w:112,h:28}, tankable:false, basePrice:120, body:'#d4dce4', fin:'#2a2e36', eye:'#202830', glow:'rgba(212,220,228,0.62)', speed:0.8, shape:'arowana', catchable:true },
   // ── 传说 ──
   79: { id:79, name:'格陵兰睡鲨', rarity:'legendary', desc:'能活四百年的冰海老寿星', catchRate:0.01, size:{w:235,h:64}, tankable:false, basePrice:620, body:'#4a5058', fin:'#40464e', eye:'#5a7a7a', glow:'rgba(74,80,88,0.75)', speed:0.5, shape:'torpedo', catchable:true },
   80: { id:80, name:'鲸歌鱼', rarity:'legendary', desc:'传说中会唱歌的巨鱼，鳍上流着极光', catchRate:0.01, size:{w:250,h:92}, tankable:false, basePrice:900, body:'#24366e', fin:'#5fe0b0', eye:'#e8f4ff', glow:'rgba(95,224,176,0.8)', speed:0.6, shape:'torpedo', catchable:true },
@@ -825,9 +825,9 @@ function v4cReachable(id, gs) {
   Object.assign(P('aurora'), {
     75: { w: 6, sp: [0, 1], lure: { feather: 1.2, jig: 1, plug: 0.5 }, sign: 'birds' },          // 北极红点鲑
     76: { w: 4, sp: [0], lure: { jig: 1.3, feather: 0.8, plug: 0.1 }, relax: ['season'] },       // 圆鳍鱼
-    77: { w: 2.2, sp: [0], lure: { jig: 1.5, plug: 0.4, feather: 0.2 }, sign: 'debris' },        // 大西洋狼鱼
-    78: { w: 2.2, sp: [0, 1], lure: { jig: 1.3, feather: 0.8, plug: 0.2 } },                     // 南极冰鱼
-    79: { w: 1.1, sp: [0], lure: { jig: 1.4, plug: 0.4, feather: 0.1 }, relax: ['season'], night: 2.5 }, // 格陵兰睡鲨 (evening / night)
+    77: { w: 2.8, sp: [0], lure: { jig: 1.5, plug: 0.4, feather: 0.2 }, sign: 'debris' },        // 大西洋狼鱼
+    78: { w: 2.8, sp: [0, 1], lure: { jig: 1.3, feather: 0.8, plug: 0.2 } },                     // 南极冰鱼
+    79: { w: 1.3, sp: [0], lure: { jig: 1.4, plug: 0.4, feather: 0.1 }, relax: ['season'], night: 2.5 }, // 格陵兰睡鲨 (evening / night)
   });
 })();
 

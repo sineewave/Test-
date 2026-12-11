@@ -250,7 +250,7 @@ const ExpoView = {
   },
   _buildHTML(gs) {
     const r = this.report(), e = r.e, td = Expo.today(gs);
-    const lv = n => `<span class="vx-dots">${[1, 2, 3].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`;
+    const lv = n => `<span class="vx-dots">${Array.from({ length: EXPO.UP_MAX || 3 }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`; // V4-I: Lv1–5
     const row = (ic, name, level, desc, cost, act) => `<div class="vx-up">
       <span class="vx-cic" style="--c:#8fd3cf">${icon(ic, 18)}</span>
       <span class="vx-ut"><b>${name} ${level}</b><small>${desc}</small></span>
@@ -262,8 +262,13 @@ const ExpoView = {
         <div><small>纪念品</small><b>${Math.floor(td.shop)}</b></div><div><small>咖啡</small><b>${Math.floor(td.cafe)}</b></div>
       </div>
       ${row('tank', '主题展厅', `${e.halls.length}/${EXPO.MAX_HALLS}`, '每个展厅一个主题，客流按展区分数累加', hc, 'hall')}
-      ${row('shop', '纪念品店', lv(e.up.shop), `每位游客多花 ${EXPO.SHOP_SPEND[Math.min(3, e.up.shop + 1)]} 金币（现在 ${EXPO.SHOP_SPEND[e.up.shop]}）`, Expo.upCost('shop', gs), 'shop')}
-      ${row('food', '海景咖啡馆', lv(e.up.cafe), `每位游客多花 ${EXPO.CAFE_SPEND[Math.min(3, e.up.cafe + 1)]} 金币（现在 ${EXPO.CAFE_SPEND[e.up.cafe]}）`, Expo.upCost('cafe', gs), 'cafe')}
+      ${row('shop', '纪念品店', lv(e.up.shop), `每位游客多花 ${EXPO.SHOP_SPEND[Math.min(EXPO.UP_MAX, e.up.shop + 1)]} 金币（现在 ${EXPO.SHOP_SPEND[e.up.shop]}）`, Expo.upCost('shop', gs), 'shop')}
+      ${row('food', '海景咖啡馆', lv(e.up.cafe), `每位游客多花 ${EXPO.CAFE_SPEND[Math.min(EXPO.UP_MAX, e.up.cafe + 1)]} 金币（现在 ${EXPO.CAFE_SPEND[e.up.cafe]}）`, Expo.upCost('cafe', gs), 'cafe')}
+      ${(() => { // V4-I 大厅装修
+        const R = Expo.nextReno(gs), cur = Expo.reno(gs);
+        if (!R) return row('palette', '大厅装修', `「${cur.name}」`, cur.desc, null, 'reno');
+        return row('palette', '大厅装修', `→「${R.name}」`, R.ready ? `${R.desc}（口碑 +${R.rep}）` : `${R.desc} · 建满 ${EXPO.MAX_HALLS} 个展厅后可以装修`, R.ready ? R.cost : null, 'reno').replace('<span class="vx-max">已满级</span>', R.ready ? '' : `<span class="vx-max">${icon('coin', 12)}${R.cost}</span>`);
+      })()}
       <div class="vx-note">每个展区的「布景」在「展区」页升级：多 2 个鱼位、1 个装饰位，布景分也更高。<br>票价：实惠口碑涨得快，高档每人多赚但口碑会被拉低。累计接待 ${e.total.visitors} 位游客，收入 ${e.total.coins} 金币。</div>`;
   },
   _bindPanel(body) {
@@ -275,6 +280,7 @@ const ExpoView = {
         if (a === 'open') { if (Expo.openAquarium(gs)) { this._celebrate(); this.sel = 0; } }
         else if (a === 'hall') { if (Expo.buyHall(gs)) { this.sel = gs.expo.halls.length - 1; this._layout(); this._focus(this.sel); } }
         else if (a === 'shop' || a === 'cafe') Expo.buyUp(a, gs);
+        else if (a === 'reno') { if (Expo.buyReno(gs)) this._celebrate(); } // V4-I
         else if (a === 'set') { Expo.buySet(this.sel, gs); this._bg.clear(); }
         else if (a === 'auto') { Expo.autoArrange(gs, { keepThemes: true }); this._bg.clear(); Game.notify('一键布展完成：按主题挑了最合适的鱼和装饰', 'success'); }
         else if (a === 'edit') { this.edit(this.sel); return; }
@@ -475,31 +481,71 @@ const ExpoView = {
     if (this._confetti > 0) { this._confetti -= dt; this._drawConfetti(g, W, H); }
   },
   _drawHall(g, W, H) {
-    const fy = this.floorY;
+    const fy = this.floorY, P = typeof EXPO_RENOS !== 'undefined' ? Expo.reno(Game.state) : null; // V4-I 大厅装修 palette
+    const pal = P || { wall: ['#20364a', '#2d4c5e'], trim: '#183040', stripe: 'rgba(255,255,255,0.035)', floor: ['#8a6a4a', '#6a4c34'], seam: 'rgba(40,24,12,0.25)' };
+    // V4-I: wall / floor gradients cached per size + palette (they were rebuilt every frame)
+    const gk = `${W}|${H}|${fy}|${pal.id || ''}`;
+    if (!this._hallG || this._hallG.k !== gk) {
+      const wall = g.createLinearGradient(0, 0, 0, fy); wall.addColorStop(0, pal.wall[0]); wall.addColorStop(1, pal.wall[1]);
+      const fl = g.createLinearGradient(0, fy, 0, H); fl.addColorStop(0, pal.floor[0]); fl.addColorStop(1, pal.floor[1]);
+      this._hallG = { k: gk, wall, fl };
+    }
     // wall: warm plaster with a soft wainscot
-    const wall = g.createLinearGradient(0, 0, 0, fy);
-    wall.addColorStop(0, '#20364a'); wall.addColorStop(1, '#2d4c5e');
-    g.fillStyle = wall; g.fillRect(0, 0, W, fy);
-    g.fillStyle = 'rgba(255,255,255,0.035)';
+    g.fillStyle = this._hallG.wall; g.fillRect(0, 0, W, fy);
+    g.fillStyle = pal.stripe;
     const off = -(this.cam.x * 0.5) % 46;
     for (let x = off; x < W; x += 46) g.fillRect(x, 0, 2, fy);
-    g.fillStyle = '#183040'; g.fillRect(0, fy - 6, W, 6);
+    if (P && P.id !== 'plain') this._drawReno(g, W, H, fy, P);
+    g.fillStyle = pal.trim; g.fillRect(0, fy - 6, W, 6);
     // floor: wooden boards with perspective
-    const fl = g.createLinearGradient(0, fy, 0, H);
-    fl.addColorStop(0, '#8a6a4a'); fl.addColorStop(1, '#6a4c34');
-    g.fillStyle = fl; g.fillRect(0, fy, W, H - fy);
-    g.strokeStyle = 'rgba(40,24,12,0.25)'; g.lineWidth = 1;
-    for (let k = 1; k < 4; k++) { const y = fy + (H - fy) * (k / 4) ** 1.3; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+    g.fillStyle = this._hallG.fl; g.fillRect(0, fy, W, H - fy);
+    g.strokeStyle = pal.seam; g.lineWidth = 1;
+    g.beginPath(); // V4-I: one path for all the seams
+    for (let k = 1; k < 4; k++) { const y = fy + (H - fy) * (k / 4) ** 1.3; g.moveTo(0, y); g.lineTo(W, y); }
     const o2 = -(this.cam.x) % 70;
-    for (let x = o2; x < W + 70; x += 70) { g.beginPath(); g.moveTo(x, fy); g.lineTo(x + (x - W / 2) * 0.35, H); g.stroke(); }
+    for (let x = o2; x < W + 70; x += 70) { g.moveTo(x, fy); g.lineTo(x + (x - W / 2) * 0.35, H); }
+    g.stroke();
     // window light pooling on the floor
     if (Expo.isOpen(Game.state)) for (const w of this.windows) {
       if (w.i === 'buy') continue;
       const cx = w.x + w.w / 2 - this.cam.x; if (cx < -w.w || cx > W + w.w) continue;
       const T = w.i >= 0 ? EXPO_THEMES[Game.state.expo.halls[w.i]?.theme] : null;
-      const gr = g.createRadialGradient(cx, fy + 6, 4, cx, fy + 6, w.w * 0.7);
-      gr.addColorStop(0, T ? T.color + '44' : 'rgba(255,220,150,0.25)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = gr; g.fillRect(cx - w.w, fy, w.w * 2, (H - fy) * 0.8);
+      const col = T ? T.color + '44' : 'rgba(255,220,150,0.25)', pk = `${col}|${w.w}|${fy}`; // V4-I: cached at x = 0, drawn translated
+      let gr = (this._pool || (this._pool = new Map())).get(pk);
+      if (!gr) { gr = g.createRadialGradient(0, fy + 6, 4, 0, fy + 6, w.w * 0.7); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); if (this._pool.size > 24) this._pool.clear(); this._pool.set(pk, gr); }
+      g.save(); g.translate(cx, 0); g.fillStyle = gr; g.fillRect(-w.w, fy, w.w * 2, (H - fy) * 0.8); g.restore();
+    }
+  },
+  /** V4-I 大厅装修: wainscot + wall lamps (暖木长廊), coral arches (珊瑚拱廊), a glass dome with fish going by (海底穹顶). */
+  _drawReno(g, W, H, fy, P) {
+    const cx = this.cam.x, t = this.t;
+    if (P.dome) { // ribs of the glass dome, the sea beyond, a school drifting over
+      g.fillStyle = 'rgba(120,200,255,0.07)';
+      for (let i = 0; i < 3; i++) { const y = fy * (0.12 + i * 0.1); g.fillRect(0, y, W, 2); }
+      g.strokeStyle = 'rgba(190,235,255,0.22)'; g.lineWidth = 3;
+      const o = -(cx * 0.3) % 160;
+      g.beginPath(); for (let x = o - 160; x < W + 160; x += 160) { g.moveTo(x, fy); g.quadraticCurveTo(x + 80, -fy * 0.2, x + 160, fy); } g.stroke();
+      g.fillStyle = 'rgba(200,240,255,0.5)';
+      for (let i = 0; i < 9; i++) {
+        const x = ((i * 137 + t * (22 + (i % 3) * 6) - cx * 0.2) % (W + 200) + W + 200) % (W + 200) - 100, y = fy * (0.1 + (i % 4) * 0.05) + Math.sin(t * 1.3 + i) * 4;
+        g.beginPath(); g.ellipse(x, y, 7, 2.6, 0, 0, Math.PI * 2); g.moveTo(x - 6, y); g.lineTo(x - 11, y - 3); g.lineTo(x - 11, y + 3); g.fill();
+      }
+    }
+    if (P.arches) { // coral arches between the windows
+      const o = -(cx * 0.5) % 120;
+      g.strokeStyle = P.arches; g.globalAlpha = 0.28; g.lineWidth = 7;
+      g.beginPath(); for (let x = o - 120; x < W + 120; x += 120) { g.moveTo(x, fy - 6); g.lineTo(x, fy * 0.42); g.arc(x + 60, fy * 0.42, 60, Math.PI, 0); } g.stroke();
+      g.globalAlpha = 1;
+      g.fillStyle = P.arches;
+      for (let x = o - 120; x < W + 120; x += 120) { g.beginPath(); g.arc(x, fy * 0.42 - 4, 5, 0, Math.PI * 2); g.fill(); }
+    }
+    if (P.wainscot) { g.fillStyle = P.wainscot; g.globalAlpha = 0.55; g.fillRect(0, fy * 0.78, W, fy * 0.22 - 6); g.globalAlpha = 1; g.fillStyle = 'rgba(255,230,190,0.18)'; g.fillRect(0, fy * 0.78, W, 2); }
+    if (P.lamps) { // little wall lamps with a warm halo (no gradients: two translucent discs)
+      const o = -(cx * 0.5) % 120 + 60;
+      for (let x = o - 120; x < W + 120; x += 120) {
+        g.fillStyle = P.lamps; g.globalAlpha = 0.12; g.beginPath(); g.arc(x, fy * 0.3, 22, 0, Math.PI * 2); g.fill();
+        g.globalAlpha = 0.9; g.beginPath(); g.arc(x, fy * 0.3, 4, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
+      }
     }
   },
   /** Static window interior (water, theme props, decor) → cached offscreen canvas. */
@@ -580,7 +626,9 @@ const ExpoView = {
     // frame (by 布景 level)
     const frameCol = ['#5a6a74', '#8a6440', '#b8924a', '#e2bb5a'][set] || '#5a6a74';
     g.save();
-    if (sel) { g.shadowColor = 'rgba(255,230,150,0.9)'; g.shadowBlur = 16; }
+    const hiQ = typeof Quality === 'undefined' || Quality.level === '高';
+    if (sel && hiQ) { g.shadowColor = 'rgba(255,230,150,0.9)'; g.shadowBlur = 16; }
+    else if (sel) { g.fillStyle = 'rgba(255,230,150,0.22)'; g.beginPath(); g.roundRect(x - 13, y - 13, W + 26, H + 26, R + 11); g.fill(); } // V4-I: no shadow blur at 中 / 低
     g.fillStyle = frameCol; g.beginPath(); g.roundRect(x - 7, y - 7, W + 14, H + 14, R + 5); g.fill();
     g.restore();
     g.save(); g.beginPath(); g.roundRect(x, y, W, H, R); g.clip();
@@ -601,8 +649,14 @@ const ExpoView = {
       // fish
       this._drawFishIn(g, w, fish, dt);
       // glass shine
-      const sh = g.createLinearGradient(x, y, x + W, y + H);
-      sh.addColorStop(0, 'rgba(255,255,255,0.16)'); sh.addColorStop(0.35, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(255,255,255,0.05)');
+      const sk = `${x}|${y}|${W}|${H}`; // V4-I: one gradient per window, not per frame
+      let sh = (this._shine || (this._shine = new Map())).get(sk);
+      if (!sh) {
+        sh = g.createLinearGradient(x, y, x + W, y + H);
+        sh.addColorStop(0, 'rgba(255,255,255,0.16)'); sh.addColorStop(0.35, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(255,255,255,0.05)');
+        if (this._shine.size > 24) this._shine.clear();
+        this._shine.set(sk, sh);
+      }
       g.fillStyle = sh; g.fillRect(x, y, W, H);
       if (open && w.i >= 0 && !fish.length) { g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(x, y, W, H); this._text(g, theme ? '还没有鱼' : '空展厅', x + W / 2, y + H / 2, 13, 'rgba(255,255,255,0.8)'); }
     }

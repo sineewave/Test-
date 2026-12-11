@@ -399,7 +399,10 @@ class TrollEnv {
     if (this._vents && this._vents.length) { // V4-A: columns of bubbles off the hydrothermal vents
       if (this._ventBub.length < 60 && Math.random() < dt * 14) { const v = this._vents[Math.floor(Math.random() * this._vents.length)]; this._ventBub.push({ x: v.x + (Math.random() - 0.5) * 6, y: v.y, r: 1 + Math.random() * 2.2, vy: 30 + Math.random() * 30, life: 1 }); }
       ctx.fillStyle = 'rgba(255,200,160,0.5)';
-      for (const b of this._ventBub) { b.y -= b.vy * dt; b.x += Math.sin(t * 3 + b.y * 0.05) * 0.3; if (b.y < waterY + 30) b.life -= dt * 2; ctx.globalAlpha = Math.max(0, b.life) * 0.6; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill(); }
+      ctx.globalAlpha = 0.6; ctx.beginPath(); // V4-I: the full-alpha ones in one path, only the fading ones one by one
+      for (const b of this._ventBub) { b.y -= b.vy * dt; b.x += Math.sin(t * 3 + b.y * 0.05) * 0.3; if (b.y < waterY + 30) b.life -= dt * 2; if (b.life >= 1) { ctx.moveTo(b.x + b.r, b.y); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); } }
+      ctx.fill();
+      for (const b of this._ventBub) if (b.life < 1) { ctx.globalAlpha = Math.max(0, b.life) * 0.6; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill(); }
       this._ventBub = this._ventBub.filter(b => b.life > 0);
       ctx.globalAlpha = 1;
     }
@@ -452,14 +455,20 @@ class TrollEnv {
     if (this.flakes && this.flakes.length) { // V4-A: snow (极光海域) / ash and embers (火山海沟)
       const ash = this.T && this.T.front === 'ash';
       ctx.save();
+      // V4-I: one path per colour × above / below the water (was one fill per flake: ~70 fills a frame)
+      const P = this._flakeP || (this._flakeP = [[], [], [], []]); for (const q of P) q.length = 0;
       for (const f of this.flakes) {
         f.y += (f.ember ? -f.v * 0.8 : f.v) * dt; f.x += (Math.sin(t * 0.8 + f.ph) * 10 + (this._scrollV || 0) * 0.3) * dt;
         if (f.y > H + 4) { f.y = -4; f.x = Math.random() * W; }
         if (f.y < -6) { f.y = H; f.x = Math.random() * W; }
         if (f.x > W + 6) f.x = -6;
-        ctx.fillStyle = f.ember ? 'rgba(255,150,70,0.85)' : ash ? 'rgba(150,140,136,0.6)' : 'rgba(250,252,255,0.85)';
-        ctx.globalAlpha = f.y > waterY ? 0.25 : 1;
-        ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
+        P[(f.ember ? 2 : 0) + (f.y > waterY ? 1 : 0)].push(f);
+      }
+      for (let i = 0; i < 4; i++) {
+        if (!P[i].length) continue;
+        ctx.fillStyle = i >= 2 ? 'rgba(255,150,70,0.85)' : ash ? 'rgba(150,140,136,0.6)' : 'rgba(250,252,255,0.85)';
+        ctx.globalAlpha = i % 2 ? 0.25 : 1;
+        ctx.beginPath(); for (const f of P[i]) { ctx.moveTo(f.x + f.r, f.y); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); } ctx.fill();
       }
       ctx.restore();
     }

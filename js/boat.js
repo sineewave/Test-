@@ -2,7 +2,7 @@
 // AquaWorld — 小鲸号升级（V4-A）：声呐、冷藏舱、大油箱、夜航灯组、船漆；后期的主要金币去处
 /* ==========================================================================
    BOAT (V4-A)
-   gs.boat = { lv: { sonar, cold, tank, light }, paint, paints: [ids], route, unlocked: [route ids],
+   gs.boat = { lv: { sonar, cold, tank, light }, paint, paints: [ids], flag, flags: [ids] (V4-I), route, unlocked: [route ids],
                routes: { [routeId]: { runs, catches, best } }, spent, tips: {} }
    Saved through the SaveSystem.save / migrate wrap pattern (js/boss.js); a v3 save without gs.boat
    loads with defaults (everything at Lv 0, 外公蓝, route 远洋渔场).
@@ -61,6 +61,22 @@ const BOAT_PAINTS = [
   { id: 'sakura', name: '樱花粉', cost: 3500, hull: '#fff4f8', band: '#ef8fb0', boot: '#8a5fbf', bottom: '#6a3a5e', roof: '#ef8fb0', cabin: '#fff0f5' },
   { id: 'midnight', name: '午夜黑金', cost: 8000, hull: '#39424f', band: '#1d2430', boot: '#d9b25a', bottom: '#11151c', roof: '#d9b25a', cabin: '#4a5462', gold: true },
   { id: 'aurora', name: '极光', cost: 12000, hull: '#f3f8ff', band: '#5fd0b0', boot: '#b48aff', bottom: '#20365a', roof: '#6fb2ff', cabin: '#eef4ff', grad: ['#5fe0b0', '#6fb2ff', '#b48aff'], needRoute: 'aurora' },
+  // V4-I: the late-game 船坞 cosmetic line (coins with nowhere else to go; nothing here changes how the boat fishes)
+  { id: 'whale', name: '鲸鱼灰', cost: 5000, hull: '#eef1f4', band: '#6c7c8c', boot: '#f2a6b0', bottom: '#3a4654', roof: '#6c7c8c', cabin: '#f2f4f6' },
+  { id: 'sunset', name: '晚霞', cost: 9000, hull: '#fff6ee', band: '#ff9a5a', boot: '#7a5ad8', bottom: '#4a2e5e', roof: '#ff8a6b', cabin: '#fff1e6', grad: ['#ffcf5a', '#ff8a6b', '#c86ad8'] },
+  { id: 'lagoon', name: '泻湖碧', cost: 10000, hull: '#f4fffc', band: '#3fb8c8', boot: '#ffd45a', bottom: '#1f5a66', roof: '#3fb8c8', cabin: '#ecfbf8', grad: ['#7fe0d4', '#3fb8c8', '#ffd45a'], needRoute: 'atoll' },
+  { id: 'lava', name: '熔岩', cost: 15000, hull: '#3a3236', band: '#ff6a2a', boot: '#ffcf5a', bottom: '#1a1214', roof: '#ff6a2a', cabin: '#4a4044', grad: ['#ffcf5a', '#ff6a2a', '#a8282a'], needRoute: 'trench' },
+  { id: 'legend', name: '传说金', cost: 40000, hull: '#fff8e6', band: '#d9a640', boot: '#2f6fa8', bottom: '#5a4420', roof: '#d9a640', cabin: '#fff4dc', gold: true, needBoss: 3 },
+];
+/** V4-I: flags for 小鲸号's mast (drawn by BoatArt._flag). needRoute / needBoss as for paints. */
+const BOAT_FLAGS = [
+  { id: 'pennant', name: '三角旗', cost: 0, col: '#ff8a6b' },
+  { id: 'koi', name: '鲤鱼旗', cost: 3000, col: '#e8584a', col2: '#fff4ec' },
+  { id: 'star', name: '星星旗', cost: 4000, col: '#2f5f9a', col2: '#ffd45a' },
+  { id: 'fish', name: '小鱼旗', cost: 6000, col: '#4aa8e0', col2: '#ffffff' },
+  { id: 'paw', name: '猫爪旗', cost: 8000, col: '#fff6f0', col2: '#f29ab0' },
+  { id: 'aurora', name: '极光旗', cost: 12000, col: '#5fe0b0', col2: '#b48aff', needRoute: 'aurora' },
+  { id: 'crown', name: '巨物王冠旗', cost: 20000, col: '#2a3a5a', col2: '#ffd45a', needBoss: 5 },
 ];
 
 const Boat = {
@@ -73,6 +89,10 @@ const Boat = {
     if (!b.paints.includes('classic')) b.paints.unshift('classic');
     b.paints = b.paints.filter((p, i, a) => BOAT_PAINTS.some(q => q.id === p) && a.indexOf(p) === i);
     if (!b.paints.includes(b.paint)) b.paint = 'classic';
+    if (!Array.isArray(b.flags)) b.flags = []; // V4-I
+    if (!b.flags.includes('pennant')) b.flags.unshift('pennant');
+    b.flags = b.flags.filter((p, i, a) => BOAT_FLAGS.some(q => q.id === p) && a.indexOf(p) === i);
+    if (!b.flags.includes(b.flag)) b.flag = 'pennant';
     if (!Array.isArray(b.unlocked)) b.unlocked = [];
     if (!b.unlocked.includes('offshore')) b.unlocked.unshift('offshore');
     const ids = typeof VOYAGE_ROUTES !== 'undefined' ? VOYAGE_ROUTES.map(r => r.id) : ['offshore'];
@@ -94,6 +114,14 @@ const Boat = {
   maxTotal() { return BOAT_UP_KEYS.reduce((s, k) => s + BOAT_UPGRADES[k].max, 0); },
   /** Every effect at the boat's current levels (all neutral on a new boat). */
   eff(gs = this.gs) {
+    // V4-I: memoised on the levels (read several times a frame while trolling; ensure() re-sanitises the save each call)
+    const b0 = gs && gs.boat, l0 = b0 && b0.lv, key = l0 ? `${l0.sonar}|${l0.cold}|${l0.tank}|${l0.light}` : null;
+    if (key && this._effMemo && this._effMemo.b === b0 && this._effMemo.k === key) return this._effMemo.v;
+    const v = this._eff(gs);
+    if (key) this._effMemo = { b: b0, k: key, v: Object.freeze(v) };
+    return v;
+  },
+  _eff(gs) {
     const L = k => BOAT_UPGRADES[k].lv[this.lv(k, gs)];
     const s = L('sonar'), c = L('cold'), t = L('tank'), l = L('light');
     return { sonar: this.lv('sonar', gs), bite: s.bite, rare: s.rare, signs: s.signs, wary: s.wary, shadow: s.shadow,
@@ -101,6 +129,16 @@ const Boat = {
   },
   nextCost(key, gs = this.gs) { const U = BOAT_UPGRADES[key], n = this.lv(key, gs); return n >= U.max ? null : U.cost[n]; },
   paint(gs = this.gs) { const b = this.ensure(gs); return BOAT_PAINTS.find(p => p.id === (b && b.paint)) || BOAT_PAINTS[0]; },
+  flag(gs = this.gs) { const b = this.ensure(gs); return BOAT_FLAGS.find(p => p.id === (b && b.flag)) || BOAT_FLAGS[0]; }, // V4-I
+  /** V4-I: 巨物 landed so far (gs.bosses, js/boss.js). */
+  bossWins(gs = this.gs) { return Object.values((gs && gs.bosses) || {}).reduce((s, x) => s + ((x && x.n) || 0), 0); },
+  /** V4-I: why a paint / flag can't be bought yet (null = it can): a route to sail first, or 巨物 to land. */
+  lockOf(P, gs = this.gs) {
+    const b = this.ensure(gs); if (!P || !b) return null;
+    if (P.needRoute && !((b.routes[P.needRoute] || {}).runs > 0)) return `先去${(typeof Voyage !== 'undefined' && Voyage.get(P.needRoute) || {}).name || '远航'}`;
+    if (P.needBoss && this.bossWins(gs) < P.needBoss) return `钓到 ${P.needBoss} 条巨物（${this.bossWins(gs)}/${P.needBoss}）`;
+    return null;
+  },
   repaired(gs = this.gs) {
     try { if (typeof Chapter3 !== 'undefined' && Chapter3.done && Chapter3.done()) return true; } catch (e) { /* */ }
     return !!(gs && Array.isArray(gs.unlockedZones) && gs.unlockedZones.includes('offshore'));
@@ -129,7 +167,7 @@ const Boat = {
     const gs = this.gs, P = BOAT_PAINTS.find(p => p.id === id); if (!gs || !P) return false;
     const b = this.ensure(gs);
     if (b.paints.includes(id)) return this.setPaint(id);
-    if (P.needRoute && !((b.routes[P.needRoute] || {}).runs > 0)) { Game.notify(`「${P.name}」船漆：先跑一趟${(typeof Voyage !== 'undefined' && Voyage.get(P.needRoute) || {}).name || '远航'}`, 'warning'); return false; }
+    const lock = this.lockOf(P, gs); if (lock) { Game.notify(`「${P.name}」船漆：${lock}`, 'warning'); return false; } // V4-I
     if ((gs.coins || 0) < P.cost) { Game.notify(`金币不够：「${P.name}」船漆要 ${P.cost.toLocaleString()} 金币`, 'warning'); return false; }
     this._spend(P.cost); b.paints.push(id); b.paint = id;
     AudioManager.sfxCoin?.();
@@ -137,6 +175,24 @@ const Boat = {
     GameBus.emit('boat:paint', id);
     this._after();
     return true;
+  },
+  /** V4-I: mast flags, bought like paints. */
+  buyFlag(id) {
+    const gs = this.gs, P = BOAT_FLAGS.find(p => p.id === id); if (!gs || !P) return false;
+    const b = this.ensure(gs);
+    if (b.flags.includes(id)) return this.setFlag(id);
+    const lock = this.lockOf(P, gs); if (lock) { Game.notify(`「${P.name}」：${lock}`, 'warning'); return false; }
+    if ((gs.coins || 0) < P.cost) { Game.notify(`金币不够：「${P.name}」要 ${P.cost.toLocaleString()} 金币`, 'warning'); return false; }
+    this._spend(P.cost); b.flags.push(id); b.flag = id;
+    AudioManager.sfxCoin?.();
+    Game.notify(`小鲸号的桅杆上升起了「${P.name}」`, 'success');
+    GameBus.emit('boat:flag', id);
+    this._after();
+    return true;
+  },
+  setFlag(id) {
+    const b = this.ensure(this.gs); if (!b || !b.flags.includes(id)) return false;
+    b.flag = id; AudioManager.sfxButton?.(); this._after(); return true;
   },
   setPaint(id) {
     const b = this.ensure(this.gs); if (!b || !b.paints.includes(id)) return false;
@@ -219,9 +275,8 @@ const BoatArt = {
     // radar bar spinning on the mast (彩色声呐 and up)
     if (lv.sonar >= 2) { const a = Math.cos(t * 2.4); ctx.strokeStyle = C('#2f3a44'); ctx.lineWidth = 2.4 * k; ctx.beginPath(); ctx.moveTo(mx - 10 * k * a, my - 26 * k); ctx.lineTo(mx + 10 * k * a, my - 26 * k); ctx.stroke(); }
     else if (lv.sonar >= 1) { ctx.strokeStyle = C('#5a6670'); ctx.lineWidth = 1.2 * k; ctx.beginPath(); ctx.moveTo(mx + 9 * k, my - 18 * k); ctx.lineTo(mx + 9 * k, my - 30 * k); ctx.stroke(); }
-    // pennant
-    const fl = Math.sin(t * 8) * 2 * k, fx = mx, fy = my - 34 * k;
-    ctx.fillStyle = C('#ff8a6b'); ctx.beginPath(); ctx.moveTo(fx, fy); ctx.quadraticCurveTo(fx + 8 * k, fy + 1 + fl, fx + (16 + (o.v || 0) * 4) * k, fy + 3 * k + fl); ctx.lineTo(fx, fy + 8 * k); ctx.closePath(); ctx.fill();
+    // pennant (V4-I: or the flag the player hoisted)
+    this._flag(ctx, o.flag || BOAT_FLAGS[0], mx, my - 34 * k, k, t, o.v || 0, C);
     // 冷藏舱: an insulated fish box just aft of the cabin (taller from Lv3), frost puffs at Lv4
     if (lv.cold >= 1) {
       const bw = (lv.cold >= 3 ? 22 : 16) * k, bh = (lv.cold >= 3 ? 13 : 9) * k, bx = cx1 + 3 * k, by = top - 4 * k - bh;
@@ -237,7 +292,7 @@ const BoatArt = {
     const lampOn = night || (o.lampsAlways);
     const lamp = (x, y, r, col) => {
       ctx.fillStyle = lampOn ? col : C('#d8dee2'); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-      if (lampOn) { const g = ctx.createRadialGradient(x, y, 0, x, y, r * 6); g.addColorStop(0, col.replace('rgb', 'rgba').replace(')', ',0.5)')); g.addColorStop(1, 'rgba(255,230,170,0)'); ctx.fillStyle = g; ctx.fillRect(x - r * 6, y - r * 6, r * 12, r * 12); }
+      if (lampOn) ctx.drawImage(this._glow(col, r), x - r * 6, y - r * 6, r * 12, r * 12); // V4-I: a cached sprite (was a radial gradient per lamp per frame)
     };
     if (lv.light >= 1) { lamp(x0 + Lb * 0.05, top - 10 * k, 1.8 * k, 'rgb(255,110,110)'); lamp(cx1 - 2 * k, top - 10 * k - ch, 1.8 * k, 'rgb(120,255,150)'); }
     if (lv.light >= 2) {
@@ -260,6 +315,55 @@ const BoatArt = {
     ctx.restore();
     return { mx, my, cx0, cx1 };
   },
+  /** V4-I: lamp halo sprite (the same radial gradient as before, rendered once per colour / size). */
+  _glow(col, r) {
+    const m = this._glows || (this._glows = new Map()), q = Math.max(1, Math.round(r * 4)), key = col + '|' + q;
+    let c = m.get(key);
+    if (!c) {
+      const R = q / 4 * 6, S = 3, px = Math.max(8, Math.ceil(R * 2 * S)); // 3× the halo's size: crisp at any DPR
+      c = document.createElement('canvas'); c.width = c.height = px;
+      const x = c.getContext('2d'), h = px / 2, g = x.createRadialGradient(h, h, 0, h, h, h);
+      g.addColorStop(0, col.replace('rgb', 'rgba').replace(')', ',0.5)')); g.addColorStop(1, 'rgba(255,230,170,0)');
+      x.fillStyle = g; x.fillRect(0, 0, px, px);
+      if (m.size > 64) m.clear();
+      m.set(key, c);
+    }
+    return c;
+  },
+  /** V4-I: the mast flag. (fx, fy) = top of the staff; C = the scene's light tint. */
+  _flag(ctx, F, fx, fy, k, t, v, C) {
+    const fl = Math.sin(t * 8) * 2 * k, len = (16 + v * 4) * k, wv = (u, a = 1) => Math.sin(t * 8 - u * 3) * 1.6 * k * u * a;
+    ctx.save();
+    if (F.id === 'pennant' || !F.col2) {
+      ctx.fillStyle = C(F.col); ctx.beginPath(); ctx.moveTo(fx, fy); ctx.quadraticCurveTo(fx + 8 * k, fy + 1 + fl, fx + len, fy + 3 * k + fl); ctx.lineTo(fx, fy + 8 * k); ctx.closePath(); ctx.fill();
+    } else if (F.id === 'koi' || F.id === 'fish') { // a streamer shaped like a fish, mouth at the staff
+      const L = len * 1.25, h = 4.2 * k, n = 6;
+      ctx.fillStyle = C(F.col); ctx.beginPath(); ctx.moveTo(fx, fy + 1 * k);
+      for (let i = 1; i <= n; i++) { const u = i / n; ctx.lineTo(fx + L * u, fy + 1 * k + wv(u) + (1 - u) * 0 - h * 0.1 * u); }
+      ctx.lineTo(fx + L + 4 * k, fy - 1 * k + wv(1)); ctx.lineTo(fx + L + 1 * k, fy + h + wv(1)); ctx.lineTo(fx + L + 4 * k, fy + 2 * h + 1 * k + wv(1));
+      for (let i = n; i >= 1; i--) { const u = i / n; ctx.lineTo(fx + L * u, fy + 2 * h + 1 * k + wv(u) - h * 0.25 * u); }
+      ctx.lineTo(fx, fy + 2 * h + 1 * k); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = C(F.col2);
+      if (F.id === 'koi') for (let i = 0; i < 3; i++) { const u = 0.3 + i * 0.22; ctx.beginPath(); ctx.arc(fx + L * u, fy + h + wv(u), 1.6 * k, 0, Math.PI * 2); ctx.fill(); }
+      else { ctx.fillRect(fx + L * 0.25, fy + h * 0.8 + wv(0.3), L * 0.5, 1.2 * k); }
+      ctx.fillStyle = '#1a1a1a'; ctx.beginPath(); ctx.arc(fx + 3 * k, fy + h * 0.8, 1 * k, 0, Math.PI * 2); ctx.fill();
+    } else { // a square flag with an emblem
+      const w = len * 0.95, h = 10 * k, x = fx, y = fy;
+      ctx.beginPath(); ctx.moveTo(x, y);
+      for (let i = 1; i <= 5; i++) ctx.lineTo(x + w * i / 5, y + wv(i / 5));
+      for (let i = 5; i >= 0; i--) ctx.lineTo(x + w * i / 5, y + h + wv(i / 5));
+      ctx.closePath();
+      if (F.id === 'aurora') { const g = ctx.createLinearGradient(x, y, x + w, y + h); g.addColorStop(0, C(F.col)); g.addColorStop(1, C(F.col2)); ctx.fillStyle = g; } else ctx.fillStyle = C(F.col);
+      ctx.fill();
+      const ex = x + w * 0.5, ey = y + h * 0.5 + wv(0.5);
+      ctx.fillStyle = C(F.col2);
+      if (F.id === 'star') { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = (i % 2 ? 1.5 : 3.6) * k; ctx.lineTo(ex + Math.cos(a) * r, ey + Math.sin(a) * r); } ctx.closePath(); ctx.fill(); }
+      else if (F.id === 'paw') { ctx.beginPath(); ctx.ellipse(ex, ey + 1.2 * k, 2.4 * k, 2 * k, 0, 0, Math.PI * 2); ctx.fill(); for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.arc(ex + (i - 1.5) * 1.8 * k, ey - 1.8 * k - (i === 1 || i === 2 ? 0.8 * k : 0), 0.95 * k, 0, Math.PI * 2); ctx.fill(); } }
+      else if (F.id === 'crown') { ctx.beginPath(); ctx.moveTo(ex - 3.5 * k, ey + 2.4 * k); ctx.lineTo(ex - 3.5 * k, ey - 2 * k); ctx.lineTo(ex - 1.7 * k, ey); ctx.lineTo(ex, ey - 2.8 * k); ctx.lineTo(ex + 1.7 * k, ey); ctx.lineTo(ex + 3.5 * k, ey - 2 * k); ctx.lineTo(ex + 3.5 * k, ey + 2.4 * k); ctx.closePath(); ctx.fill(); }
+      else if (F.id === 'aurora') { ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1 * k; ctx.beginPath(); ctx.moveTo(x + 2 * k, ey + 2 * k); ctx.quadraticCurveTo(ex, ey - 4 * k, x + w - 2 * k, ey); ctx.stroke(); }
+    }
+    ctx.restore();
+  },
   _rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r); ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h); ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r); ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath(); },
   /** A small portrait for the shop: sky, sea, the boat bobbing. `ov` overrides lv / paint (previews). */
   preview(canvas, t, ov = {}) {
@@ -276,8 +380,9 @@ const BoatArt = {
     ctx.fillStyle = sea; ctx.fillRect(0, wy, W, H - wy);
     const k = Math.max(0.6, Math.min(1.25, H / 150)), Lb = Math.min(W * 0.72, 300 * k), x0 = (W - Lb) / 2 - 6, top = wy - 15 * k + Math.sin(t * 1.4) * 1.6 * k;
     const gs = Boat.gs, lv = ov.lv || (gs ? Boat.ensure(gs).lv : {}), paint = ov.paint ? BOAT_PAINTS.find(p => p.id === ov.paint) : Boat.paint(gs);
+    const flag = ov.flag ? BOAT_FLAGS.find(p => p.id === ov.flag) : Boat.flag(gs); // V4-I
     if (night && lv.light >= 2) { const g = ctx.createRadialGradient(x0 + Lb * 0.7, wy, 4, x0 + Lb * 0.7, wy + 30, Lb * 0.5); g.addColorStop(0, 'rgba(255,236,170,0.4)'); g.addColorStop(1, 'rgba(255,236,170,0)'); ctx.fillStyle = g; ctx.fillRect(0, wy, W, H - wy); }
-    this.draw(ctx, { x0, top, Lb, k, lk: night ? 0.6 : 1, night, t, v: 0.6, waterY: wy, paint, lv });
+    this.draw(ctx, { x0, top, Lb, k, lk: night ? 0.6 : 1, night, t, v: 0.6, waterY: wy, paint, lv, flag });
     // waterline sparkle
     ctx.strokeStyle = night ? 'rgba(200,220,255,0.5)' : 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1.4; ctx.beginPath();
     for (let x = 0; x <= W; x += 8) { const y = wy + Math.sin(x * 0.05 + t * 1.6) * 1.6; x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }

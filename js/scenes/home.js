@@ -22,6 +22,15 @@ const HOME_FLOOR_CAT_Y = 26; // the cat walks on the floor band in front of the 
 /* ---------- colour helpers ---------- */
 function _hHex(h) { h = h.replace('#', ''); return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]; }
 function _hMix(a, b, u) { const A = Array.isArray(a) ? a : _hHex(a), B = Array.isArray(b) ? b : _hHex(b); return [A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u, A[2] + (B[2] - A[2]) * u]; }
+/** V4-I: a white→transparent radial sprite tinted `rgb` (string "r,g,b"), alpha 1 at the centre, 0 at the edge. */
+const _hGlowCache = new Map();
+function _hGlowSprite(rgb) {
+  let c = _hGlowCache.get(rgb); if (c) return c;
+  const N = 128; c = document.createElement('canvas'); c.width = c.height = N;
+  const x = c.getContext('2d'), g = x.createRadialGradient(N / 2, N / 2, 0, N / 2, N / 2, N / 2);
+  g.addColorStop(0, `rgba(${rgb},1)`); g.addColorStop(1, `rgba(${rgb},0)`); x.fillStyle = g; x.fillRect(0, 0, N, N);
+  _hGlowCache.set(rgb, c); return c;
+}
 function _hCss(c, a = 1) { return `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${a})`; }
 /** Interpolate a keyframe table [[minute, {k: '#hex'|number}], …] at minute m. */
 function _hKey(table, m) {
@@ -726,7 +735,8 @@ class HomeScene {
     // lamps
     if (L.lamp > 0.02) {
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      const glow = (x, y, r, a, col = '255,196,120') => { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`); ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2); };
+      // V4-I: one cached sprite per colour (same linear falloff; alpha via globalAlpha) instead of ~25 radial gradients a frame
+      const glow = (x, y, r, a, col = '255,196,120') => { ctx.globalAlpha = Math.min(1, a); ctx.drawImage(_hGlowSprite(col), x - r, y - r, r * 2, r * 2); ctx.globalAlpha = 1; };
       const k = L.lamp;
       glow(763, -92, 170, 0.34 * k);
       glow(412, -300, 230, 0.26 * k);

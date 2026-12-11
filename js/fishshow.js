@@ -23,11 +23,13 @@ const FISHSHOW = {
   openMin: 600, autoMin: 1110, // 10:00 manual start · 18:30 automatic
   rivalStep: 5,
   prizes: [
-    { key: 'gold',   label: '金奖', coins: 3000, pearls: 5, decor: 'deco_show_gold',   rep: 12 },
-    { key: 'silver', label: '银奖', coins: 1500, pearls: 2, decor: 'deco_show_silver', rep: 7 },
-    { key: 'bronze', label: '铜奖', coins: 800,  pearls: 1, decor: 'deco_show_bronze', rep: 4 },
+    // V4-I: the year's big event falls on game day ~76, when a day brings in ~13 k — the old 3000 / 1500 / 800 were
+    // a fifth of a day; now gold ≈ half a day's takings (plus the trophy, pearls and 口碑)
+    { key: 'gold',   label: '金奖', coins: 8000, pearls: 5, decor: 'deco_show_gold',   rep: 12 },
+    { key: 'silver', label: '银奖', coins: 4500, pearls: 2, decor: 'deco_show_silver', rep: 7 },
+    { key: 'bronze', label: '铜奖', coins: 2500, pearls: 1, decor: 'deco_show_bronze', rep: 4 },
   ],
-  consolation: { coins: 300, rep: 1 },
+  consolation: { coins: 600, rep: 1 },
 };
 const FISHSHOW_RIVALS = [
   { id: 'octopus', name: '章鱼店长', club: '章鱼商场', base: 60, types: [5, 6, 44], sp: 'M' },

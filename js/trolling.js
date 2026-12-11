@@ -26,6 +26,15 @@
 const TROLL_ZONE = 'offshore';
 const TROLL_COST = { stamina: 6, coins: 30, minutes: 15, fuelSec: 70 };
 const TROLL_BITE = { base: 0.0095, sign: 6, window: 2.6, waitWindow: 3.4, shake: 0.035, hold: 26 };
+/** V4-I: how often a trip turns into a 巨物战 (js/boss.js). A maxed 小鲸号 made ~2–4 boss fights a trip on the far
+ *  routes (sim_economy --bench); the target is about one in 3–5 trips, legendaries rarer still.
+ *   shadow   chance per trip (by sonar level) that ONE 巨物 shadow cruises by (彩色声呐+); a lure over it keeps
+ *            its fixed strike share (pickSpecies) and the giant that takes it is always trophy size
+ *   trophy   chance a trophy-class big game bite (BOSS_LIST trophy) is 巨物 size; + near under birds / drift
+ *   giant    always-boss giants (legendaries, 蓝鳍金枪鱼): the sonar's rare boost and the night lights only help up to
+ *            these caps, and the boat's 'wary' bonus does not apply — the shadow is how the sonar finds giants
+ *   perTrip  巨物 a trip (giants and trophy rolls stop once one has come for a lure; a sonar shadow still can) */
+const TROLL_GIANT = { shadow: [0, 0, 0.14, 0.2], trophy: 0.02, near: 0.025, giant: { rare: 1, night: 1.5 }, perTrip: 1 };
 const TROLL_LURES = [
   { id: 'feather', name: '羽毛拟饵', short: '羽毛', col: '#ff7fa0', col2: '#ffe3a3', dist: 0.3, depth: 0.16 },
   { id: 'jig', name: '铁板', short: '铁板', col: '#dfe7ee', col2: '#4a7ad8', dist: 0.56, depth: 0.44 },
@@ -137,7 +146,9 @@ class Trolling {
     gs.coins -= C.coins;
     sc._spendStamina(C.stamina);
     if (typeof Clock !== 'undefined' && Clock.advance) Clock.advance(C.minutes);
-    this.runRoute = R ? R.id : 'offshore'; this._fuelSec = C.fuelSec || TROLL_COST.fuelSec; this.hold = []; this.shadow = null; this.nextShadow = 14 + Math.random() * 14; // V4-A
+    this.runRoute = R ? R.id : 'offshore'; this._fuelSec = C.fuelSec || TROLL_COST.fuelSec; this.hold = []; this.shadow = null; // V4-A
+    // V4-I: at most one 巨物 shadow a trip, and only on some trips
+    this.nextShadow = Math.random() < (TROLL_GIANT.shadow[this.eff().sonar] || 0) ? 14 + Math.random() * Math.max(10, this._fuelSec * 0.6) : Infinity;
     this.running = true; this.fuel = 1; this.nextSign = 4 + Math.random() * 4; this.signs = [];
     this.run = { strikes: 0, missed: 0, lost: 0, catches: [], haul: 0, route: this.runRoute };
     for (const r of this.rods) { r.st = 'reset'; r.t = 0; r.fish = null; r.cool = 1.5 + r.i * 1.2 + Math.random(); r.bend = 0; }
@@ -217,16 +228,22 @@ class Trolling {
     const ctx0 = typeof fishSpawnContext === 'function' ? fishSpawnContext(home ? TROLL_ZONE : null) : {};
     const ctxFor = id => { const rl = POOL[id] && POOL[id].relax; if (!rl) return ctx0; const c = { ...ctx0 }; if (rl.includes('weather')) delete c.weather; if (rl.includes('season')) delete c.season; if (rl.includes('time')) delete c.timeOfDay; return c; };
     const near = this.signAt(this.lurePos(rod, G).x, G), lx = this.lurePos(rod, G).x;
-    const ids = Object.keys(POOL).map(Number).filter(id => FISH_TYPES[id] && FISH_TYPES[id].catchable && (typeof fishAvailable !== 'function' || fishAvailable(id, ctxFor(id))));
+    let ids = Object.keys(POOL).map(Number).filter(id => FISH_TYPES[id] && FISH_TYPES[id].catchable && (typeof fishAvailable !== 'function' || fishAvailable(id, ctxFor(id))));
     if (!ids.length) return null;
     const rare = id => ['rare', 'legendary'].includes(FISH_TYPES[id].rarity);
     const sh = this.shadow && this.shadow.def && Math.abs(this.shadow.x - lx) < G.W * 0.3 ? this.shadow : null; // a 巨物 shadow under this lure
     const nightFish = id => (POOL[id] && POOL[id].night) || (typeof EVG_NIGHT_FISH !== 'undefined' && EVG_NIGHT_FISH[id]);
+    const giant = id => typeof BOSS_LIST !== 'undefined' && BOSS_LIST[id] && !BOSS_LIST[id].trophy; // V4-I: always a 巨物
+    if (this.run && (this.run.giants || 0) >= TROLL_GIANT.perTrip) { // V4-I: this trip already had its 巨物 (a shadow's giant still can)
+      ids = ids.filter(id => !giant(id) || (sh && sh.def.id === id));
+      if (!ids.length) return null;
+    }
+    const GC = TROLL_GIANT.giant;
     const w = id => {
-      const T = POOL[id];
+      const T = POOL[id], g = giant(id);
       return T.w * (T.lure[rod.lure.id] ?? 0.15) * (T.sp.includes(this.speed) ? 1.5 : 0.4)
-        * (near ? (T.sign && (T.sign === near.kind) ? 4 : 1.3) : 1) * (rare(id) ? gear.rareBoost * wt.rareMult * E.rare : wt.commonMult)
-        * (night && E.night && nightFish(id) ? E.nightMult * (T.night || 1) : 1) // V4-A 夜航灯组
+        * (near ? (T.sign && (T.sign === near.kind) ? 4 : 1.3) : 1) * (rare(id) ? gear.rareBoost * wt.rareMult * (g ? Math.min(E.rare, GC.rare) : E.rare) : wt.commonMult)
+        * (night && E.night && nightFish(id) ? (g ? Math.min(E.nightMult, GC.night) : E.nightMult) * (T.night || 1) : 1) // V4-A 夜航灯组 (V4-I: capped for giants)
         * (sh && sh.def.id === id ? 14 : 1)
         * (typeof GameEvents !== 'undefined' ? GameEvents.biteBonus(TROLL_ZONE, id) : 1); // V3-G 鱼汛 / night bonus
     };
@@ -235,7 +252,7 @@ class Trolling {
     let id = sh && ids.includes(sh.def.id) && Math.random() < 0.25 ? sh.def.id : roll(ids);
     // big fish are wary: they often turn away at the last second (less so under birds / weed)
     const boosted = typeof GameEvents !== 'undefined' && GameEvents.biteBonus(TROLL_ZONE, id) >= 2;
-    if (rare(id) && !boosted && !(sh && sh.def.id === id) && Math.random() > 0.45 + (near ? 0.25 : 0) + E.wary) {
+    if (rare(id) && !boosted && !(sh && sh.def.id === id) && Math.random() > 0.45 + (near ? 0.25 : 0) + (giant(id) ? 0 : E.wary)) {
       const small = ids.filter(x => !rare(x));
       if (!small.length) return null; // a short strike: something hit, nothing stuck
       id = roll(small);
@@ -249,6 +266,11 @@ class Trolling {
     const f = sc._makeFish(def, rod.lure.dist);
     f.birthScale = Math.min(0.95, 0.42 + Math.random() * 0.42 + (near ? 0.08 : 0)); // ≥ 0.79 = a trophy → 巨物 fight (js/boss.js)
     if (this.shadow && this.shadow.def && this.shadow.def.id === def.id && !this.shadow.taken) { f.birthScale = 0.86 + Math.random() * 0.09; this.shadow.taken = true; f._shadow = true; } // V4-A: the sonar's 巨物
+    else if (typeof BOSS_LIST !== 'undefined' && BOSS_LIST[def.id] && BOSS_LIST[def.id].trophy) { // V4-I: trophy size is a rare roll, not one big fish in four
+      const spent = this.run && (this.run.giants || 0) >= TROLL_GIANT.perTrip;
+      f.birthScale = !spent && Math.random() < TROLL_GIANT.trophy + (near ? TROLL_GIANT.near : 0) ? 0.8 + Math.random() * 0.13 : Math.min(f.birthScale, 0.62 + Math.random() * 0.16);
+    }
+    if (this.run && typeof BossFight !== 'undefined' && BossFight.isBoss(def, f)) this.run.giants = (this.run.giants || 0) + 1; // V4-I
     f._prof = fishFightProfile(def);
     f.x = lp.x + (120 + Math.random() * 150) * G.vs; f.y = Math.min(G.floorY - 30, lp.y + 40 + Math.random() * 70);
     f.baseY = f.y; f.facing = f.targetFacing = -1; f.flipT = 1; f._st = 'chase'; f._rot = 0;
@@ -432,7 +454,7 @@ class Trolling {
     if (!E.shadow || !this.running || this.fuel <= 0 || this.v < 0.2) return;
     this.nextShadow -= dt;
     if (this.nextShadow > 0) return;
-    this.nextShadow = 28 + Math.random() * 22 - E.sonar * 4;
+    this.nextShadow = Infinity; // V4-I: one shadow a trip (startRun rolls whether this trip gets one)
     const pool = this.pool(), ctx = typeof fishSpawnContext === 'function' ? fishSpawnContext(pool === TROLL_FISH ? TROLL_ZONE : null) : {};
     const cand = Object.keys(pool).map(Number).filter(id => typeof BOSS_LIST !== 'undefined' && BOSS_LIST[id] && FISH_TYPES[id] && FISH_TYPES[id].catchable && (typeof fishAvailable !== 'function' || fishAvailable(id, (pool[id] && pool[id].relax) ? { ...ctx, weather: pool[id].relax.includes('weather') ? undefined : ctx.weather, season: pool[id].relax.includes('season') ? undefined : ctx.season } : ctx)));
     if (!cand.length) return;
@@ -728,7 +750,7 @@ class Trolling {
   _drawBoat(ctx, G) {
     if (typeof BoatArt !== 'undefined' && typeof Boat !== 'undefined') { // V4-A: paint + upgrades
       const B = Boat.ensure(this.gs);
-      BoatArt.draw(ctx, { x0: G.bowX, top: G.deckY, Lb: G.boatLen, k: G.k, lk: this.env.light, night: this.env.tod === 'night', evening: this.env.tod === 'evening', t: this.sc.t, v: this.v, waterY: this.env.L.waterY, paint: Boat.paint(this.gs), lv: B ? B.lv : {} });
+      BoatArt.draw(ctx, { x0: G.bowX, top: G.deckY, Lb: G.boatLen, k: G.k, lk: this.env.light, night: this.env.tod === 'night', evening: this.env.tod === 'evening', t: this.sc.t, v: this.v, waterY: this.env.L.waterY, paint: Boat.paint(this.gs), flag: Boat.flag?.(this.gs), lv: B ? B.lv : {} }); // V4-I flag
       return;
     }
     const k = G.k, x0 = G.bowX, x1 = G.sternX, Lb = G.boatLen, top = G.deckY, wl = top + 15 * k, keel = top + 33 * k, lk = this.env.light;
