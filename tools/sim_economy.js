@@ -13,7 +13,9 @@
 // the farthest open voyage route (fuel, the co-op's 收购加价), and --bench rows for every route with the boat at
 // the route's required levels (req) and maxed out (max).
 //
-// Usage: node tools/sim_economy.js [days=30] [seeds=4] [--json out.json] [--quiet] [--root dir] [--bench]
+// Usage: node tools/sim_economy.js [days=30] [seeds=4] [--json out.json] [--quiet] [--root dir] [--bench [--routes]]
+// V4-I: --bench also lists where the 巨物 fights came from per route (species · 影 sonar shadow · 大 trophy size);
+//       --routes skips the dock zones (voyage rows only, ~4× faster).
 // Prints a per-day table averaged over the seeds, the plan targets, and a few exploit checks.
 'use strict';
 const path = require('path');
@@ -35,7 +37,7 @@ const SEEDS = Number(numArgs[1] || 4);
 /* ======================================================================
    Everything below `simulate` runs inside the page.
    ====================================================================== */
-function simulate({ days, seed, bench, ch6By }) {
+function simulate({ days, seed, bench, ch6By, routesOnly }) {
   /* ---------- determinism & quiet ---------- */
   let _s = seed >>> 0 || 1;
   Math.random = () => { _s = (_s + 0x6D2B79F5) | 0; let t = Math.imul(_s ^ (_s >>> 15), 1 | _s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -118,7 +120,12 @@ function simulate({ days, seed, bench, ch6By }) {
       if (lapse > 0) { lapse -= dt; hold = lapseHold; } else if (R() < dt * 0.2) { lapse = U(0.4, 1.3); lapseHold = R() < 0.6; }
       res = F.update(dt, hold);
     }
-    if (boss) { stats.boss.fights++; if (res === 'land') stats.boss.won++; }
+    if (boss) {
+      stats.boss.fights++; if (res === 'land') stats.boss.won++;
+      // V4-I: where the 巨物 came from (sonar shadow / trophy-size big game / an always-boss giant), by species
+      const by = stats.boss.by || (stats.boss.by = {}), k = (fish && fish.def ? fish.def.name : '?') + (fish && fish._shadow ? '·影' : BOSS_LIST[fish && fish.type] && BOSS_LIST[fish.type].trophy ? '·大' : '');
+      by[k] = (by[k] || 0) + 1;
+    }
     return { res: res || 'shake', t: F.t, boss };
   }
   const evToday = () => (typeof GameEvents !== 'undefined' ? GameEvents.today() : {});
@@ -300,8 +307,10 @@ function simulate({ days, seed, bench, ch6By }) {
       const hc = Expo.nextHallCost(gs); if (hc != null) opts.push({ cost: hc, go: () => Expo.buyHall(gs), name: '新展厅' });
       e.halls.forEach((h, i) => { const c = Expo.setCost(h); if (c != null && h.fish.length >= 3) opts.push({ cost: c, go: () => Expo.buySet(i, gs), name: '布景' }); });
       for (const kind of ['shop', 'cafe']) { const c = Expo.upCost(kind, gs); if (c != null) opts.push({ cost: c, go: () => Expo.buyUp(kind, gs), name: kind === 'shop' ? '纪念品店' : '咖啡馆' }); }
+      const rn = Expo.nextReno && Expo.nextReno(gs); if (rn && rn.ready) opts.push({ cost: rn.cost, go: () => Expo.buyReno(gs), name: '装修' + rn.name }); // V4-I
       opts.sort((a, b) => a.cost - b.cost);
       const o = opts[0]; if (!o || gs.coins - o.cost < reserve + 1500) break;
+      if (o.cost >= 20000 && gs.coins < o.cost * 1.3 + 3000) break; // V4-I: the late big-ticket items only when comfortably flush
       as('expo', () => o.go()); day.bought.push(o.name);
     }
     Expo.autoArrange(gs, { keepThemes: true });
@@ -571,6 +580,15 @@ function simulate({ days, seed, bench, ch6By }) {
       if (!ok) break;
       day.bought.push(`${BOAT_UPGRADES[best.k].name}${Boat.lv(best.k, gs)}`);
     }
+    // V4-I: once the boat is maxed, now and then a paint or a flag when very flush (one a day, cheapest first)
+    if (Boat.total(gs) >= Boat.maxTotal() && typeof BOAT_FLAGS !== 'undefined') {
+      const b = Boat.ensure(gs), opts = [];
+      for (const P of BOAT_PAINTS) if (!b.paints.includes(P.id) && !Boat.lockOf(P, gs)) opts.push({ c: P.cost, go: () => Boat.buyPaint(P.id), name: '船漆' + P.name });
+      for (const F of BOAT_FLAGS) if (!b.flags.includes(F.id) && !Boat.lockOf(F, gs)) opts.push({ c: F.cost, go: () => Boat.buyFlag(F.id), name: F.name });
+      opts.sort((x, y) => x.c - y.c);
+      const o = opts[0];
+      if (o && gs.coins >= o.c * 2 + 8000) { let ok = false; as('boat', () => { ok = o.go(); }); if (ok) day.bought.push(o.name); }
+    }
     Voyage.checkUnlocks(gs, true);
   }
   /** One run: fuel + stamina, ~70 s of cruising; each strike a human grabs ~88 % of the time, then the fight model. */
@@ -700,7 +718,7 @@ function simulate({ days, seed, bench, ch6By }) {
     const out = {};
     gs.unlockedZones = FISHING_ZONES.map(z => z.id);
     if (!gs.story.done) { gs.story.done = true; }
-    for (const [pk, items] of Object.entries(PRESETS)) {
+    for (const [pk, items] of Object.entries(routesOnly ? {} : PRESETS)) { // --routes: only the V4-A voyage rows
       gs.inventory = {}; for (const it of items) { const [id, n] = it.split('*'); gs.inventory[id] = Number(n || 1); }
       const zones = FISHING_ZONES.map(z => z.id);
       for (const z of zones) {
@@ -742,7 +760,7 @@ function simulate({ days, seed, bench, ch6By }) {
       const b = Boat.ensure(gs); b.unlocked = VOYAGE_ROUTES.map(r => r.id);
       for (const mode of ['req', 'max']) for (const r of VOYAGE_ROUTES) {
         b.lv = mode === 'max' ? { sonar: 3, cold: 4, tank: 3, light: 3 } : { sonar: 0, cold: 0, tank: 0, light: 0, ...Object.fromEntries(BOAT_UP_KEYS.filter(k => r.req[k]).map(k => [k, r.req[k]])) };
-        b.route = r.id;
+        b.route = r.id; stats.boss.by = {};
         const acc = { n: 0, coins: 0, stamina: 0, mins: 0, rare: 0, legend: 0, boss: 0, bossWon: 0, runs: 0 };
         for (let i = 0; i < 40; i++) {
           gs.clock.day = 1 + Math.floor(R() * 112); gs.clock.minute = 420 + Math.floor(R() * 840);
@@ -756,6 +774,7 @@ function simulate({ days, seed, bench, ch6By }) {
           acc.rare += (stats.troll.rare || 0) - r0; acc.legend += (stats.troll.legend || 0) - l0;
           acc.stamina += 400 - gs.stamina; acc.mins += gs.clock.minute - m0; acc.boss += stats.boss.fights - bf; acc.bossWon += stats.boss.won - bw;
         }
+        acc.by = stats.boss.by; stats.boss.by = {}; // V4-I: 巨物 by species / source
         out[`boat-${mode}:@${r.id}`] = acc;
       }
       gs.basket = []; gs.stacks = {};
@@ -924,9 +943,14 @@ async function bench() {
     const errs = []; page.on('pageerror', e => errs.push(e.message));
     await page.goto('file://' + path.join(ROOT, 'index.html'));
     await page.waitForTimeout(400);
-    const r = await page.evaluate(simulate, { days: 0, seed: 777 + s * 7919, bench: true });
+    const r = await page.evaluate(simulate, { days: 0, seed: 777 + s * 7919, bench: true, routesOnly: argv.includes('--routes') });
     if (errs.length && !QUIET) console.error(`seed ${s}: ${errs.length} page errors, first: ${errs[0]}`);
-    for (const [k, a] of Object.entries(r.bench)) { const t = tot[k] || (tot[k] = {}); for (const [q, v] of Object.entries(a)) t[q] = (t[q] || 0) + v; }
+    for (const [k, a] of Object.entries(r.bench)) {
+      const t = tot[k] || (tot[k] = {});
+      for (const [q, v] of Object.entries(a)) {
+        if (v && typeof v === 'object') { const o = t[q] || (t[q] = {}); for (const [n, c] of Object.entries(v)) o[n] = (o[n] || 0) + c; } else t[q] = (t[q] || 0) + v;
+      }
+    }
     await page.close();
   }
   await browser.close();
@@ -938,7 +962,8 @@ async function bench() {
     const per = a.runs ? `${(a.coins / a.runs).toFixed(0)}/run` : (a.coins / Math.max(1, a.n)).toFixed(1);
     const row = { gear: pk, zone: zd, perCatch: a.n ? a.coins / a.n : 0, perStamina: a.coins / Math.max(1, a.stamina), perHour: a.coins / Math.max(1, a.mins) * 60, rare: a.n ? a.rare / a.n : 0, legend: a.n ? a.legend / a.n : 0, boss: `${a.bossWon}/${a.boss}`, runs: a.runs, catchesPerRun: a.runs ? a.n / a.runs : null };
     out[k] = row;
-    console.log(`${pk.padEnd(5)} ${zd.padEnd(10)} ${String(per).padStart(11)} ${row.perStamina.toFixed(1).padStart(13)} ${row.perHour.toFixed(0).padStart(13)} ${(row.rare * 100).toFixed(1).padStart(7)} ${(row.legend * 100).toFixed(2).padStart(7)}  ${row.boss}${a.runs ? `   (${row.catchesPerRun.toFixed(1)} fish/run)` : ''}`);
+    console.log(`${pk.padEnd(5)} ${zd.padEnd(10)} ${String(per).padStart(11)} ${row.perStamina.toFixed(1).padStart(13)} ${row.perHour.toFixed(0).padStart(13)} ${(row.rare * 100).toFixed(1).padStart(7)} ${(row.legend * 100).toFixed(2).padStart(7)}  ${row.boss}${a.runs ? `   (${row.catchesPerRun.toFixed(1)} fish/run, ${(a.boss / a.runs).toFixed(2)} 巨物/run)` : ''}`);
+    if (a.by && Object.keys(a.by).length) console.log('        巨物:', Object.entries(a.by).sort((x, y) => y[1] - x[1]).map(([n, c]) => `${n} ${(c / a.runs).toFixed(2)}`).join(' · '), '(per run; 影 = sonar shadow, 大 = trophy size)');
   }
   if (JSON_OUT) require('fs').writeFileSync(JSON_OUT, JSON.stringify(out, null, 1));
 }

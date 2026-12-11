@@ -9,7 +9,7 @@
    State (saved): gs.expo = {
      v, open, openDay, name, rep 0–100 (口碑), repHist:[last 7 days], price 'cheap'|'std'|'premium',
      halls:[{ id, theme|null, fish:[fishId], decor:[decorId], set 0–3 (布景 level) }],
-     up:{ shop 0–3, cafe 0–3 },
+     up:{ shop 0–5, cafe 0–5 } (V4-I: Lv4–5), reno 0–3 (V4-I 大厅装修, EXPO_RENOS),
      today:{ day, visitors, vAcc, tickets, shop, cafe, credited, comments:[] },
      total:{ visitors, coins, days }, best:{ grade, score }, notes:{}, show:{…} (js/fishshow.js)
    }
@@ -20,7 +20,8 @@
      物种契合 30 · 种类多样 20 · 珍稀程度 20 · 布景搭配 15 · 健康快乐 15, × crowd factor for 1–2 fish.
    主厅 score = 100·(1 − e^(−Aquarium.score/350)) (the old star rating feeds it).
    Visitors / day = EXPO.VISIT_K × (1.5·主厅 + Σ halls) × (0.4 + 1.2·rep/100) × day factor × price factor.
-   Income per visitor = ticket (10 / 14 / 20) + gift shop [0,1.5,2.5,3.5] + café [0,2,3,4.5].
+   Income per visitor = ticket (10 / 14 / 20) + gift shop [0,1.5,2.5,3.5,4.5,5.5] + café [0,2,3,4.5,5.5,6.5].
+   V4-I late-game goals: gift shop / café Lv4–5 and three 大厅装修 (口碑 +2 / +4 / +6, a new look for the corridor).
    口碑 moves 25 % per day toward the target = weighted hall average + price / care / trophy adjustments.
    Before opening, the home tank's own ticket income is capped (EXPO.PRIVATE_CAP / day): late-game
    income comes from the public aquarium, which has to be built up with large coin sinks.
@@ -31,8 +32,10 @@ const EXPO = {
   START_HALLS: 2, MAX_HALLS: 4,
   HALL_COST: [0, 0, 10000, 24000],            // buying the 3rd / 4th exhibit hall
   SET_COST: [1500, 4500, 10000],              // 布景 level 1–3 for one hall
-  SHOP_COST: [3000, 8000, 16000], SHOP_SPEND: [0, 1.5, 2.5, 3.5],
-  CAFE_COST: [3500, 9000, 20000], CAFE_SPEND: [0, 2, 3, 4.5],
+  // V4-I: Lv4–5 of the gift shop / café are late-game goals (they pay back slowly, over months of visitors)
+  UP_MAX: 5,
+  SHOP_COST: [3000, 8000, 16000, 36000, 72000], SHOP_SPEND: [0, 1.5, 2.5, 3.5, 4.5, 5.5],
+  CAFE_COST: [3500, 9000, 20000, 42000, 80000], CAFE_SPEND: [0, 2, 3, 4.5, 5.5, 6.5],
   PRICES: {
     cheap:   { name: '实惠', ticket: 10, rep: 6,  visit: 1.1 },
     std:     { name: '标准', ticket: 14, rep: 0,  visit: 1 },
@@ -56,6 +59,18 @@ const EXPO_THEMES = {
   ocean: { id: 'ocean', name: '远洋巨影', icon: 'wave',   color: '#6fa8e8', sets: ['harbor', 'wreck'], ids: ['deco_anchor', 'deco_buoy'],
     desc: '外海洄游的大鱼和远洋来客', water: ['#1f5d9a', '#0c2b52'], props: 'rays' },
 };
+/** V4-I 大厅装修: the corridor's look, bought in order once all four halls stand — a late-game coin goal.
+ *  rep = 口碑 target bonus. Colours are read by ExpoView._drawHall (js/visitors.js). */
+const EXPO_RENOS = [
+  { id: 'plain', name: '老店原样', cost: 0, rep: 0, desc: '外公留下的蓝墙和木地板',
+    wall: ['#20364a', '#2d4c5e'], trim: '#183040', stripe: 'rgba(255,255,255,0.035)', floor: ['#8a6a4a', '#6a4c34'], seam: 'rgba(40,24,12,0.25)' },
+  { id: 'wood', name: '暖木长廊', cost: 20000, rep: 2, desc: '原木护墙板、暖黄壁灯，游客愿意多待一会儿',
+    wall: ['#4a3a2c', '#5e4836'], trim: '#3a2c20', stripe: 'rgba(255,220,160,0.06)', floor: ['#b08a5e', '#8a6a44'], seam: 'rgba(60,36,16,0.25)', lamps: '#ffd890', wainscot: '#7a5a3c' },
+  { id: 'coral', name: '珊瑚拱廊', cost: 45000, rep: 4, desc: '珊瑚色拱门和贝壳地砖，像走进一座海底宫殿',
+    wall: ['#3a2a44', '#5a3a52'], trim: '#2e1f36', stripe: 'rgba(255,180,200,0.05)', floor: ['#e8d2bc', '#c4a88e'], seam: 'rgba(120,80,60,0.22)', arches: '#ff9c86', lamps: '#ffc6b0' },
+  { id: 'dome', name: '海底穹顶', cost: 90000, rep: 6, desc: '玻璃穹顶外就是大海：鱼群从游客头顶游过',
+    wall: ['#0c2a4a', '#164466'], trim: '#0a2038', stripe: 'rgba(160,230,255,0.06)', floor: ['#dfe8ee', '#a8bccb'], seam: 'rgba(40,70,100,0.22)', dome: true, lamps: '#bfefff' },
+];
 const EXPO_GRADES = [[85, 'S'], [70, 'A'], [55, 'B'], [40, 'C'], [0, 'D']];
 const EXPO_TOURISTS = ['兔子游客', '三花猫奶奶', '小浣熊', '狸猫大叔', '水獭小妹', '黑猫学长', '橘猫一家', '熊猫宝宝', '企鹅小队', '柴犬爸爸', '仓鼠姐妹', '狐狸画家'];
 
@@ -85,8 +100,9 @@ const Expo = {
     });
     if (e.open) while (e.halls.length < EXPO.START_HALLS) e.halls.push(this._newHall(e.halls.length));
     if (!e.up || typeof e.up !== 'object') e.up = {};
-    e.up.shop = Math.max(0, Math.min(3, Math.round(Number(e.up.shop) || 0)));
-    e.up.cafe = Math.max(0, Math.min(3, Math.round(Number(e.up.cafe) || 0)));
+    e.up.shop = Math.max(0, Math.min(EXPO.UP_MAX, Math.round(Number(e.up.shop) || 0)));
+    e.up.cafe = Math.max(0, Math.min(EXPO.UP_MAX, Math.round(Number(e.up.cafe) || 0)));
+    e.reno = Math.max(0, Math.min(EXPO_RENOS.length - 1, Math.round(Number(e.reno) || 0))); // V4-I 大厅装修
     if (!e.today || typeof e.today !== 'object') e.today = this._freshToday(gs);
     if (!Array.isArray(e.today.comments)) e.today.comments = [];
     if (!e.total || typeof e.total !== 'object') e.total = { visitors: 0, coins: 0, days: 0 };
@@ -274,6 +290,7 @@ const Expo = {
     let t = filled.length ? (main * 1.5 + filled.reduce((a, x) => a + x.s.total, 0)) / (1.5 + filled.length) : main * 0.8;
     t -= 6 * Math.max(0, e.halls.length - filled.length); // empty halls disappoint
     t += EXPO.PRICES[e.price].rep;
+    t += (EXPO_RENOS[e.reno || 0] || EXPO_RENOS[0]).rep; // V4-I 大厅装修
     const clean = gs.tank?.clean ?? 80, hunger = (typeof Aquarium !== 'undefined') ? Aquarium.avgHunger(gs) : 20;
     if (clean < 45) t -= 10; if (hunger > 65) t -= 10;
     if (gs.story?.ch5?.rep) t += 4;
@@ -415,7 +432,24 @@ const Expo = {
     GameBus.emit('expo:upgrade', 'set');
     return true;
   },
-  upCost(kind, gs = this.gs()) { const lv = gs?.expo?.up?.[kind] || 0; const C = kind === 'shop' ? EXPO.SHOP_COST : EXPO.CAFE_COST; return lv < 3 ? C[lv] : null; },
+  upCost(kind, gs = this.gs()) { const lv = gs?.expo?.up?.[kind] || 0; const C = kind === 'shop' ? EXPO.SHOP_COST : EXPO.CAFE_COST; return lv < EXPO.UP_MAX ? C[lv] : null; },
+  /* V4-I 大厅装修 */
+  reno(gs = this.gs()) { return EXPO_RENOS[(gs?.expo?.reno) || 0] || EXPO_RENOS[0]; },
+  /** The next renovation and its cost, or null (all done / the four halls aren't built yet). */
+  nextReno(gs = this.gs()) {
+    const e = gs?.expo; if (!e || !e.open) return null;
+    const n = (e.reno || 0) + 1; if (n >= EXPO_RENOS.length) return null;
+    return { ...EXPO_RENOS[n], lv: n, ready: e.halls.length >= EXPO.MAX_HALLS };
+  },
+  buyReno(gs = this.gs()) {
+    const e = this.ensure(gs), R = this.nextReno(gs); if (!e?.open || !R) return false;
+    if (!R.ready) { Game.notify?.(`先把 ${EXPO.MAX_HALLS} 个主题展厅都建好，再请装修队来`, 'warning'); return false; }
+    if (!this.spend(gs, R.cost, `大厅装修「${R.name}」`)) return false;
+    e.reno = R.lv; this._rate = null;
+    Game.notify?.(`大厅装修完工：「${R.name}」！口碑 +${R.rep}`, 'achievement');
+    GameBus.emit('expo:upgrade', 'reno');
+    return true;
+  },
   buyUp(kind, gs = this.gs()) {
     const e = this.ensure(gs), cost = this.upCost(kind, gs); if (!e?.open || cost == null) return false;
     if (!this.spend(gs, cost, kind === 'shop' ? '纪念品店' : '海景咖啡馆')) return false;

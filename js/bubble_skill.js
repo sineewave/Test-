@@ -9,7 +9,8 @@
      Each bubble costs oxygen (bigger = more). It rises; a small / medium fish it overlaps is wrapped and
      floats up, then pops into the dive bag (same bag as the net). Too-big fish bounce it.
    - Bubbled fish are unstressed: f.bubbled → +20% sell price, mood 100 when put in the tank and a lasting
-     mood bonus. Fragile rare reef fish (the camera-only small ones the net can't take) fit in a bubble.
+     mood bonus. Fragile rare reef fish (the camera-only small ones the net can't take) fit in a bubble; they land
+     young and wild-sized like any catch, one a dive (V4-I — the dive shows them full-grown for the camera).
    - Levels: Lv1 single bubble · Lv2 (BUB.lv2At catches) bigger + cheaper · Lv3 泡泡螺旋 (BUB.lv3At catches
      + 鲸婆婆's follow-up): hold the charge past full until the ring turns gold → a spiral curtain herds and
      wraps a whole little group.
@@ -28,6 +29,7 @@ const BUB = {
   },
   spiralHold: 0.55, spiralO2: 9, spiralT: 1.8, spiralR: 96,
   sell: 1.2, mood: 8, photosNeed: 5,
+  bigPerDive: 1,        // V4-I: fragile camera creatures a dive can take home (the rest are for the camera)
 };
 const BUB_STAGES = ['none', 'photos', 'show', 'done', 'spiral', 'master'];
 
@@ -485,6 +487,13 @@ if (typeof DiveScene !== 'undefined') {
             BubbleSfx.bounce();
             return false;
           }
+          const bigN = this._bubBig && this._bubBig.dive === this.stats.dives ? this._bubBig.n : 0; // V4-I: per dive (charge)
+          if (big && bigN + this.bub.list.filter(q => q.o && q.o.big).length >= BUB.bigPerDive) {
+            if (b.bounced > 0) return false;
+            b.bounced = 0.6; b.vx += (b.x < o.x ? -1 : 1) * 90; b.vy = 30;
+            this._floater('今天已经请了一条娇贵的鱼回家，这条就拍张照吧', b.x, b.y - b.r - 14, '#bfefff', 14, 1.6);
+            return false;
+          }
           if (!this._bubRoom()) { if (!this.bub.full) { this.bub.full = true; this._floater('网兜满了！浮上去倒进鱼篮', b.x, b.y - b.r - 16, '#ffe3a3', 15, 1.8); DiveSfx.netFull?.(); } return false; }
           arr.splice(arr.indexOf(o), 1);
           o.f.captured = true;
@@ -518,6 +527,10 @@ if (typeof DiveScene !== 'undefined') {
       this.bub.fx.push({ k: 'ring', x: b.x, y: b.y, r: b.r, t: 0, life: 0.45 });
       if (!landed || !b.o) { DiveSfx.pop?.(); return; }
       const f = b.o.o.f; f.bubbled = true; f.captured = true;
+      // V4-I: the dive spawns its camera creatures full-grown (age 7200, birthScale 1) for the photo; one taken home in a
+      // bubble is a wild catch like any other — young, wild-sized. As adults they sold for 600–1000 each (a dive with
+      // the big net ≈ 150 coins / stamina, ~8× trolling); now ~100–130, the +20% bubble bonus on top.
+      if (b.o.big) { f.age = 0; f.level = 1; f.birthScale = 0.58 + Math.random() * 0.28; if (!this._bubBig || this._bubBig.dive !== this.stats.dives) this._bubBig = { dive: this.stats.dives, n: 0 }; this._bubBig.n++; }
       this.bag.push(f); this.stats.netted++; this.stats.bubbled = (this.stats.bubbled || 0) + 1;
       const col = DIVE_RARITY_COL[f.def.rarity] || '#fff';
       this._floater(`🫧 ${f.def.name} · 完好无损`, b.x, b.y - b.r - 12, col === '#b7c5cc' ? '#dff6ff' : col, 16, 1.7, true);
