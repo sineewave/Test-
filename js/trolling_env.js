@@ -36,8 +36,15 @@ class TrollEnv {
 
   ensure(tod, weather, W, H, dpr, theme = 'offshore') {
     if (weather === 'night') tod = 'night';
-    const key = `${tod}|${weather}|${W}|${H}|${dpr}|${typeof Quality !== 'undefined' ? Quality.level : ''}|${theme}`;
+    const base = `${tod}|${weather}|${W}|${H}|${dpr}|${typeof Quality !== 'undefined' ? Quality.level : ''}|${theme}`;
+    const ak = typeof Atmos !== 'undefined' ? Atmos.bucket() : '', key = base + '|' + ak; // V5-V: shared time-of-day palette
     if (key === this.key) return this.L;
+    if (this._base === base && this.L) { // V5-V: palette step → re-bake the light, keep swell rows / motes / clouds going
+      this.key = key; this._atmKey = ak; this._skyPrev = this.sky; this._fade = 0; this._palette(); this._buildSky(); this._buildSea(); this._buildUnder(); this._bakeRays(this._bakedRays);
+      const rnd = _envRng(4243); for (const row of this.rows || []) row.strip = this._swellStrip(row, rnd); this._cloudSprites = [0, 1, 2].map(i => this._makeCloud(i, rnd));
+      return this.L;
+    }
+    this._base = base; this._atmKey = ak;
     this.key = key; this.tod = tod; this.weather = weather; this.dpr = dpr;
     this.theme = theme; this.T = TROLL_THEMES[theme] || null; // V4-A
     this.L = TrollEnv.layout(W, H);
@@ -46,8 +53,8 @@ class TrollEnv {
   }
 
   _palette() {
-    const s = FISH_SKY_TOD[this.tod] || FISH_SKY_TOD.noon, w = FISH_SKY_WEATHER[this.weather] || FISH_SKY_WEATHER.sunny;
-    const grey = _envMul(w.grey, this.tod === 'night' ? 0.28 : 1);
+    const s = this._atmKey && typeof Atmos !== 'undefined' ? Atmos.skyTod() : (FISH_SKY_TOD[this.tod] || FISH_SKY_TOD.noon), w = FISH_SKY_WEATHER[this.weather] || FISH_SKY_WEATHER.sunny; // V5-V
+    const grey = _envMul(w.grey, s.moon || this.tod === 'night' ? 0.28 : Math.max(0.28, Math.min(1, s.light < 0.7 ? 0.28 + (s.light - 0.36) * 2.1 : 1)));
     this.skyTop = _envMix(s.top, grey, w.amt); this.skyMid = _envMix(s.mid, grey, w.amt); this.skyHor = _envMix(s.hor, grey, w.amt * 0.9);
     this.light = s.light * w.light;
     const lk = 0.3 + 0.7 * this.light;
@@ -58,6 +65,7 @@ class TrollEnv {
     this.wMid = _envMul('#14599a', 0.4 + 0.6 * this.light);
     this.wDeep = _envMul('#04224d', 0.5 + 0.5 * this.light);
     this.cloudCol = _envMix(this.tod === 'night' ? '#3a4a66' : this.tod === 'evening' ? '#ffd2b8' : '#ffffff', '#5a6470', w.dark);
+    if (s.rim) this.cloudCol = _envMix(_envMix(_envMix('#ffffff', s.rim, s.warm * 0.55), '#3a4a66', Math.max(0, Math.min(1, (0.8 - s.light) / 0.42))), '#5a6470', w.dark); // V5-V
     this.sun = s;
     const T = this.T; // V4-A route palette
     if (T) {
@@ -226,19 +234,29 @@ class TrollEnv {
     this._rayA = (this.tod === 'evening' ? 0.09 : 0.14) * wk.light;
     // below 高 the light shafts are baked into the underwater layer (additive full-height quads every
     // frame were the priciest part of the scene on phones)
-    if (this.rays.length && typeof Quality !== 'undefined' && Quality.level !== '高') {
+    if (this.rays.length && typeof Quality !== 'undefined' && Quality.level !== '高') { this._bakedRays = this.rays; this._bakeRays(this.rays); this.rays = []; }
+    else this._bakedRays = null;
+    this._dynRest(rnd, q);
+  }
+  /** Below 高 the light shafts live in the underwater layer (V5-V: split out so a palette step can re-bake them). */
+  _bakeRays(rays) {
+    if (!rays || !rays.length) return;
+    const { W, H, waterY } = this.L;
+    {
       const x = this.under.getContext('2d'), top = this.underTop, len = (H - waterY) * 0.75;
       x.save(); x.globalCompositeOperation = 'lighter';
       const g = x.createLinearGradient(0, waterY - top, 0, waterY - top + len); g.addColorStop(0, 'rgba(216,236,255,1)'); g.addColorStop(1, 'rgba(216,236,255,0)');
       x.fillStyle = g;
-      for (const r of this.rays) {
+      for (const r of rays) {
         const rx = r.x * W, y0 = waterY - top;
         x.globalAlpha = this._rayA * 0.85;
         x.beginPath(); x.moveTo(rx - r.w / 2, y0); x.lineTo(rx + r.w / 2, y0); x.lineTo(rx + r.w * 1.2 + 60, y0 + len); x.lineTo(rx - r.w * 0.6 + 60, y0 + len); x.fill();
       }
       x.restore();
-      this.rays = [];
     }
+  }
+  _dynRest(rnd, q) {
+    const { W, H, waterY, horizonY } = this.L, wk = FISH_SKY_WEATHER[this.weather] || FISH_SKY_WEATHER.sunny;
     this.motes = [];
     for (let i = 0, n = q(28); i < n; i++) this.motes.push({ x: rnd() * W, y: waterY + 12 + rnd() * (H - waterY - 20), r: 0.7 + rnd() * 1.4, p: 0.35 + rnd() * 0.65 });
     // swell rows: farther rows are thinner, slower and denser (parallax)
@@ -300,7 +318,10 @@ class TrollEnv {
   /* ---------- per frame ---------- */
   drawSky(ctx, t, dt) {
     const { W, horizonY } = this.L, d = this.dpr;
-    ctx.drawImage(this.sky, 0, 0, this.sky.width / d, this.sky.height / d);
+    if (this._skyPrev && this._fade < 1) { // V5-V: cross-fade a palette step
+      this._fade = Math.min(1, this._fade + dt / 1.5); ctx.drawImage(this._skyPrev, 0, 0, this._skyPrev.width / d, this._skyPrev.height / d); ctx.globalAlpha = this._fade;
+    } else this._skyPrev = null;
+    ctx.drawImage(this.sky, 0, 0, this.sky.width / d, this.sky.height / d); ctx.globalAlpha = 1;
     for (const c of this.clouds) {
       c.x += (c.v + this._scrollV * 0.04) * dt;
       const sp = this._cloudSprites[c.k], w = sp.width / d * c.s, h = sp.height / d * c.s;
@@ -360,7 +381,7 @@ class TrollEnv {
     }
     // sun / moon glitter path on the water
     if (this.sunVis > 0.2) {
-      ctx.fillStyle = _envCss(this.tod === 'night' ? '#dfe8ff' : '#fff3d0', 0.7 * this.sunVis);
+      ctx.fillStyle = _envCss(this.tod === 'night' || this.sun.moon ? '#dfe8ff' : this.sun.rim ? _envMix('#fff3d0', this.sun.rim, this.sun.warm || 0) : '#fff3d0', 0.7 * this.sunVis); // V5-V: golden glitter at sunset
       for (let i = 0; i < 22; i++) {
         const f = ((i * 0.618) % 1), y = horizonY + 3 + (waterY - horizonY - 14) * f;
         const a = Math.sin(t * 3.1 + i * 2.3); if (a < 0.25) continue;

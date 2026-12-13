@@ -36,5 +36,6 @@ run chapters910   node tools/playtests/chapters910/playtest.js
 run bubble        node tools/playtests/bubble/playtest.js
 run polish        node tools/playtests/polish/playtest.js
 run cat           node tools/playtests/cat/playtest.js
+run visual        node tools/playtests/visual/playtest.js
 echo; [ $fail = 0 ] && echo "ALL TESTS PASSED" || echo "SOME TESTS FAILED"
 exit $fail

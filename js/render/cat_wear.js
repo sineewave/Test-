@@ -150,6 +150,116 @@ const CatWear = (() => {
       void mix; void rgba;
     },
   };
+  /* ---------- V5-V: true profile hats for the walking side view (A.side) ----------
+     Head space of the profile head (js/render/cat.js headSidePts): +x = the way the cat faces, skull top ≈ (0, -20.5),
+     forehead (18, -11), nose (25, 3), back of the head (-23, 6); far ear base (4.5, -17.5), near ear (-5.5, -18.5).
+     Brims are seen edge-on (thin lenses), crowns sit back on the skull, visors / bows point forward. */
+  const sideHat = {
+    straw(g, A) {
+      const { cr, oval, fill, line, trace } = K(), LW = A.LW;
+      g.save(); g.translate(-1, -13.5); g.rotate(-0.07);
+      const brim = cr([[-31, 0.5], [-24, -2.6], [0, -3.6], [26, -2.6], [33, 0], [26, 2.6], [0, 3.4], [-24, 2.6]], true, 6);
+      fill(g, brim, '#e9c67c'); g.save(); trace(g, brim); g.clip(); g.fillStyle = 'rgba(120,80,30,0.3)'; g.fillRect(-34, 0.6, 70, 4); for (let x = -28; x < 32; x += 4) line(g, [[x, -4], [x + 1.5, 4]], LW * 0.22, 'rgba(160,110,40,0.35)'); g.restore();
+      A.I(g, brim, LW, { closed: true, seed: 61 });
+      const crown = cr([[-15, -1.5], [-15.5, -9], [-11, -15], [-2, -16.5], [8, -15], [13, -9], [13.5, -1.5]], false, 6).concat([[13.5, -1], [-15, -1]]);
+      fill(g, crown, '#f0d28f');
+      g.save(); trace(g, crown); g.clip(); for (let i = -18; i < 16; i += 3.2) line(g, [[i, -18], [i + 3, 0]], LW * 0.25, 'rgba(160,110,40,0.4)'); fill(g, [[-17, -6], [15, -6], [15, -2], [-17, -2]], '#c9503f'); g.fillStyle = 'rgba(120,80,30,0.22)'; g.beginPath(); g.ellipse(10, -8, 5, 9, 0, 0, TAU); g.fill(); g.restore();
+      A.I(g, crown, LW, { closed: true, seed: 62 });
+      // ribbon tails fluttering off the back
+      const fl = Math.sin((A.t || 0) * 3) * 1.2;
+      for (const [dx, dy] of [[-7, 8 + fl], [-9.5, 4 - fl]]) { const tl = cr([[-14.5, -4], [-14.5 + dx * 0.5, -4 + dy * 0.6], [-14.5 + dx, -4 + dy], [-12.5 + dx, -3 + dy], [-13, -2.5]], true, 4); fill(g, tl, '#c9503f'); A.I(g, tl, LW * 0.55, { closed: true, jit: 0.05 }); }
+      g.restore();
+      earsThrough(g, A, 'rgba(60,40,30,0.55)', 0.85, 0.72);
+      fill(g, oval(10, -21, 2.5, 1.5, 0.3, 12), '#ff8a6b');
+    },
+    bucket(g, A) {
+      const { cr, oval, fill, line, trace } = K(), LW = A.LW;
+      const crown = cr([[-15, -9], [-14.5, -20], [-9, -27], [1, -28.5], [10, -26.5], [14, -20], [14.5, -10]], false, 6).concat([[14.5, -8.5], [-15, -8.5]]);
+      fill(g, crown, '#8fa36a');
+      g.save(); trace(g, crown); g.clip(); g.fillStyle = 'rgba(70,90,40,0.35)'; g.beginPath(); g.ellipse(11, -17, 7, 13, 0.15, 0, TAU); g.fill(); fill(g, [[-18, -15], [18, -15], [18, -11.5], [-18, -11.5]], '#c8b07a');
+      g.setLineDash([1.4, 1.6]); line(g, cr([[-12, -22], [0, -25.5], [11, -22]], false, 5), LW * 0.3, 'rgba(255,255,230,0.6)'); g.setLineDash([]); g.restore();
+      A.I(g, crown, LW, { closed: true, seed: 63 });
+      earsThrough(g, A, 'rgba(40,50,25,0.6)', 0.85, 0.72);
+      // soft brim seen side-on: droops at the back and over the brow
+      const brim = cr([[-25, -1], [-21, -8.5], [-4, -11.5], [16, -11], [25, -4.5], [21, -3.5], [8, -7.5], [-10, -7.5], [-21, -2]], true, 6);
+      fill(g, brim, '#7c8f58'); g.save(); trace(g, brim); g.clip(); g.setLineDash([1.4, 1.6]); line(g, cr([[-22, -4], [-3, -9.5], [22, -5.5]], false, 6), LW * 0.3, 'rgba(255,255,230,0.55)'); g.setLineDash([]); g.restore();
+      A.I(g, brim, LW, { closed: true, seed: 64 });
+      fill(g, oval(-6, -20, 2.6, 1.4, -0.3, 12), '#ff8a6b');
+    },
+    captain(g, A) {
+      const { cr, oval, fill, trace, line } = K(), LW = A.LW;
+      g.save(); g.translate(0, -23.5); g.rotate(-0.06);
+      const band = cr([[-11, -4], [11, -4], [11.5, 5], [-11.5, 5]], true, 3); fill(g, band, '#26365c'); A.I(g, band, LW * 0.9, { closed: true, jit: 0.05 });
+      line(g, [[-11, 3.4], [11, 3.4]], LW * 0.5, '#ffd45a');
+      // the white top: a wide flat crown seen edge-on, overhanging the back more than the front
+      const top = cr([[-17, -3], [-13, -7.5], [2, -9], [14, -7], [16, -3.5], [10, -2.6], [-6, -2.4]], true, 6); fill(g, top, '#fbfbf7');
+      g.save(); trace(g, top); g.clip(); g.fillStyle = 'rgba(140,150,170,0.35)'; g.fillRect(-18, -4.4, 36, 3); g.restore(); A.I(g, top, LW, { closed: true, seed: 65 });
+      // visor pointing forward
+      const peak = cr([[8, 3.4], [17, 5.4], [23, 7.2], [21, 8.6], [12, 7], [7, 5]], true, 4); fill(g, peak, '#1a1f2a'); A.I(g, peak, LW * 0.7, { closed: true, jit: 0 });
+      g.strokeStyle = '#ffd45a'; g.lineWidth = LW * 0.5; g.lineCap = 'round'; g.beginPath(); g.moveTo(-1, -2); g.lineTo(-1, 3); g.moveTo(-3.2, -0.6); g.lineTo(1.2, -0.6); g.moveTo(-3.6, 1.6); g.quadraticCurveTo(-1, 3.8, 1.6, 1.6); g.stroke();
+      g.restore();
+    },
+    sakura(g, A) {
+      // hairpin blossoms clustered behind the near ear, foreshortened a little as they curve round the skull
+      const { oval, fill } = K();
+      g.save(); g.translate(-4, -13); g.scale(0.88, 1);
+      fill(g, oval(-9, 2, 3.6, 1.4, -0.5, 12), '#7fb069'); fill(g, oval(7, 3.5, 3, 1.2, 0.6, 12), '#7fb069');
+      flower(g, -4, 0, 4.6, '#ffc6d6', '#ffe08a', A); flower(g, 3.5, 2.5, 3.6, '#ffe1ea', '#ffe08a', A); flower(g, -1, 6, 2.8, '#ffd0de', '#ffe08a', A);
+      g.restore();
+    },
+    beret(g, A) {
+      const { cr, fill, trace, line } = K(), LW = A.LW;
+      g.save(); g.translate(-3, -23); g.rotate(0.16); // slouches toward the back of the head
+      const b = cr([[-19, 1], [-17, -4.5], [-6, -7.5], [8, -7], [16, -3.5], [17, 0.5], [9, 3], [-6, 3.6], [-16, 3.4]], true, 6); fill(g, b, '#9b2f45');
+      g.save(); trace(g, b); g.clip(); g.fillStyle = 'rgba(255,255,255,0.18)'; g.beginPath(); g.ellipse(-2, -4.5, 9, 2.2, 0, 0, TAU); g.fill(); g.fillStyle = 'rgba(60,10,20,0.32)'; g.beginPath(); g.ellipse(0, 3, 18, 2.6, 0, 0, TAU); g.fill(); g.restore();
+      A.I(g, b, LW, { closed: true, seed: 66 });
+      line(g, [[0, -7], [1.4, -10.5]], LW * 1.2, A.V.ink); line(g, [[0, -7], [1.4, -10.5]], LW * 0.6, '#9b2f45');
+      g.fillStyle = '#ff9a3c'; star(g, 10, 0.5, 4, 0.25); g.fill(); g.strokeStyle = A.V.ink; g.lineWidth = LW * 0.4; g.stroke();
+      g.restore();
+    },
+    knit(g, A) {
+      const { cr, oval, fill, trace, line } = K(), LW = A.LW, k0 = '#5b8fd8', k1 = '#f4f7fb';
+      // follows the skull: low over the brow, deep at the back of the head
+      const body = cr([[19, -8], [16, -19], [6, -28], [-7, -29.5], [-18, -24], [-24.5, -13], [-26, -2]], false, 7).concat([[-25, -1], [19, -6]]);
+      fill(g, body, k0);
+      g.save(); trace(g, body); g.clip();
+      for (let i = -26; i < 22; i += 4) line(g, cr([[i, -32], [i + 2, -16], [i + 3, 0]], false, 5), LW * 0.3, 'rgba(30,50,90,0.35)');
+      fill(g, cr([[-28, -18], [0, -24.5], [22, -18], [22, -13.5], [0, -20], [-28, -13.5]], true, 4), k1);
+      for (let i = -20; i < 18; i += 6.5) fill(g, oval(i, -19 + Math.abs(i) * 0.05 - (i > -4 && i < 6 ? 2 : 0), 1.2, 1.2, 0, 8), k0);
+      g.restore(); A.I(g, body, LW, { closed: true, seed: 67 });
+      earsThrough(g, A, 'rgba(20,30,60,0.55)', 0.95, 0.75);
+      const cuff = cr([[20, -11], [0, -12.5], [-26.5, -6], [-27, 1], [0, -5], [20.5, -4]], true, 5);
+      fill(g, cuff, k1); g.save(); trace(g, cuff); g.clip(); for (let i = -29; i < 23; i += 2.6) line(g, [[i, -16], [i, 3]], LW * 0.26, 'rgba(60,80,120,0.3)'); g.restore(); A.I(g, cuff, LW, { closed: true });
+      const pb = 1 + Math.sin((A.t || 0) * 3) * 0.04, pp = oval(-9, -31, 6.2 * pb, 5.8 * pb, 0, 22);
+      fill(g, pp, k1); A.I(g, pp, LW, { closed: true, jit: 0.45, seed: 9 });
+    },
+    crown(g, A) {
+      const { fill, oval } = K(), LW = A.LW;
+      g.save(); g.translate(-1, -21); g.rotate(-0.1); g.scale(0.8, 1); // the circlet turned side-on: narrower, back points lower
+      const c = [[-10, 0.8], [-11.5, -9], [-6, -4.8], [-0.5, -12], [5, -5.6], [10.5, -11.5], [10, 0]];
+      const gr = g.createLinearGradient(0, -12, 0, 0); gr.addColorStop(0, '#ffe98a'); gr.addColorStop(1, '#e0a62a');
+      fill(g, c, gr); A.I(g, c, LW * 0.95, { closed: true, jit: 0.05 });
+      fill(g, oval(3, -2.6, 1.9, 1.9, 0, 10), '#ff6f8f'); fill(g, oval(-5, -2.2, 1.2, 1.4, 0, 10), '#6fd0ff');
+      for (const [x, y] of [[-11.5, -9], [-0.5, -12], [10.5, -11.5]]) fill(g, oval(x, y - 1, 1.4, 1.4, 0, 10), '#fff3b0');
+      g.restore();
+    },
+    souhat(g, A) {
+      const { cr, fill, line, trace } = K(), LW = A.LW;
+      // sou'wester in profile: a short turned-up front brim and the long rain brim sloping down the back of the neck
+      const brim = cr([[26, -17], [14, -18.5], [-6, -17], [-22, -12], [-33, -2], [-38, 7], [-33, 8], [-25, 0], [-12, -8.5], [6, -12], [22, -12.5], [27, -14.5]], true, 8);
+      fill(g, brim, '#d99e22'); g.save(); trace(g, brim); g.clip(); g.setLineDash([1.5, 1.8]); line(g, cr([[22, -15], [0, -14.5], [-20, -9], [-33, 3]], false, 8), LW * 0.32, 'rgba(90,60,10,0.7)'); g.setLineDash([]); g.fillStyle = 'rgba(120,80,10,0.3)'; g.beginPath(); g.ellipse(-20, -2, 16, 4, 0.7, 0, TAU); g.fill(); g.restore();
+      A.I(g, brim, LW, { closed: true, seed: 68 });
+      const crown = cr([[-18, -13], [-17, -24], [-8, -31], [7, -31], [16, -24], [17, -14]], false, 6).concat([[17, -13.5], [-18, -12.5]]);
+      fill(g, crown, '#efb533'); g.save(); trace(g, crown); g.clip(); g.fillStyle = 'rgba(198,138,29,0.7)'; g.beginPath(); g.ellipse(-14, -18, 10, 16, -0.2, 0, TAU); g.fill(); g.globalAlpha = 0.6; A.B(g, -4, -27, 4, -30, 12, -26, 1.4, '#ffffff', { taper: 1 }); g.globalAlpha = 1; for (let i = -14; i <= 14; i += 7) line(g, [[i, -31], [i * 1.1, -13]], LW * 0.3, 'rgba(120,80,10,0.35)'); g.restore();
+      A.I(g, crown, LW, { closed: true, seed: 69 });
+      earsThrough(g, A, 'rgba(80,50,10,0.6)', 0.9, 0.75);
+      A.B(g, -2, -11, 6, 4, 8, 16, LW * 0.6, '#7a5a20', { taper: 0 }); // chin strap down the cheek
+      Cat.kit.charm(g, 26, -14, LW, 1.1, Math.sin((A.t || 0) * 2.3) * 0.2); // the little fish charm on the front brim
+    },
+    // matsuri / bandana already wrap round the head in their own profile shapes (A.side branches above)
+  };
+  sideHat.matsuri = hat.matsuri; sideHat.bandana = hat.bandana;
+  for (const id of Object.keys(hat)) { const front = hat[id]; hat[id] = (g, A) => (A.side && sideHat[id] ? sideHat[id](g, A) : front(g, A)); }
   /** Hats whose back part goes behind the ears / head (drawn before the ears). */
   const hatBack = {};
 
@@ -295,5 +405,5 @@ const CatWear = (() => {
     },
     _default(g, A) { const end = base(g, A, A.G.main || '#888888', A.G.dark || '#555555', '#ffffff'); end(); },
   };
-  return { hat, hatBack, face, neck, neckReplacesCollar, garment, earsThrough };
+  return { hat, sideHat, hatBack, face, neck, neckReplacesCollar, garment, earsThrough }; // V5-V: sideHat
 })();

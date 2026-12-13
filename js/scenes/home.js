@@ -261,14 +261,13 @@ class HomeScene {
     for (const f of this.floaters) f.t += dt;
     this.floaters = this.floaters.filter(f => f.t < 1.4);
     if (this._flash > 0) this._flash -= dt;
-    if (Clock.baseWeather() === 'storm' && Math.random() < dt * 0.12) this._flash = 0.35;
+    if (Clock.baseWeather() === 'storm' && Math.random() < dt * 0.12) { this._flash = 0.35; if (this._isLive()) AudioManager.sfxThunder?.(0.8 + Math.random() * 1.8); } // V5-V: the rumble follows the flash
   }
 
   render(dt) {
-    this.update(dt);
+    this.update(dt); this._dt = dt; // V5-V
     const ctx = this.ctx, G = this._geo(), { W, H, s } = G;
-    const m = Clock.state().minute, L = _hKey(HOME_SKY, m);
-    const wx = Clock.baseWeather();
+    const m = Clock.state().minute, wx = Clock.baseWeather(), L = this._atmosL(m, wx); // V5-V: shared time-of-day palette (js/render/atmos.js)
     this._L = L; this._wx = wx;
     ctx.save();
     ctx.fillStyle = '#2a1d16'; ctx.fillRect(0, 0, W, H);
@@ -287,7 +286,7 @@ class HomeScene {
     this._drawTreadmill(ctx);
     this._drawSunbeam(ctx, L, wx);
     this._drawCat(ctx, L);
-    this._drawLight(ctx, L, left, right, top, bottom);
+    this._drawLight(ctx, L, left, right, top, bottom); // V5-V: light map (ambient × lamps × 团子's lantern) + bounce glows
     if (typeof Cat !== 'undefined' && Cat.glow && Cat.lastLantern && Cat.lastLantern.lit) Cat.glow(ctx, Cat.lastLantern, this.t, this.cat.state === 'sleep' ? 0.6 : 1.35); // V4-R: the lantern lights the room after the night shade
     this._drawLabels(ctx);
     this._drawFloaters(ctx);
@@ -301,6 +300,14 @@ class HomeScene {
     }
     this._drawHUD(ctx, G);
     ctx.restore();
+  }
+  /** V5-V: the room's light record from the shared palette (keys kept from the old HOME_SKY table). */
+  _atmosL(m, wx) {
+    const P0 = Atmos.palette(m, 'sunny'), Pw = Atmos.palette(m, wx), key = P0.key + '|' + Pw.key + '|' + (typeof getCurrentSeason === 'function' ? getCurrentSeason() : '');
+    if (this._atmK === key) return this._atmL;
+    let amb = Pw.amb; const st = Atmos.seasonTint(); if (st) amb = amb.map((v, i) => v * (1 - 0.7 * (1 - st[i] / 255))); // autumn: warmer room light, winter: a touch cooler
+    this._atmK = key;
+    return (this._atmL = { top: P0.sky.top, bot: _hMix(P0.sky.mid, P0.sky.hor, 0.65), sea: P0.sea, amb, sun: P0.sun, lamp: Pw.lamp, rim: P0.rim, warm: P0.warm, night: P0.night, phase: P0.phase });
   }
   _chev(ctx, x, y, d) { ctx.save(); ctx.strokeStyle = 'rgba(234,246,247,0.6)'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x - d * 2, y - 10); ctx.lineTo(x + d * 6, y); ctx.lineTo(x - d * 2, y + 10); ctx.stroke(); ctx.restore(); }
 
@@ -414,6 +421,7 @@ class HomeScene {
       ctx.stroke();
       if (this._flash > 0) { ctx.fillStyle = `rgba(240,245,255,${this._flash * 1.6})`; ctx.fillRect(x0, yT, x1 - x0, yB - yT); }
     }
+    this._drawWindowSeason(ctx, x0, x1, yT, yB, night, wx); // V5-V: petals / fireflies / leaves / snow + frost
     // glass sheen
     const gl = ctx.createLinearGradient(x0, yT, x1, yB); gl.addColorStop(0, 'rgba(255,255,255,0.16)'); gl.addColorStop(0.45, 'rgba(255,255,255,0)'); gl.addColorStop(0.6, 'rgba(255,255,255,0.08)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = gl; ctx.fillRect(x0, yT, x1 - x0, yB - yT);
@@ -440,11 +448,44 @@ class HomeScene {
     // sill + succulent + fish figurine
     ctx.fillStyle = '#f7ecd9'; this._rr(ctx, x0 - 16, yB - 2, x1 - x0 + 32, 10, 3); ctx.fill();
     ctx.fillStyle = 'rgba(120,84,56,0.3)'; ctx.fillRect(x0 - 12, yB + 8, x1 - x0 + 24, 3);
+    if (getCurrentSeason() === 'winter') { ctx.fillStyle = '#f4f8fc'; this._rr(ctx, x0 - 14, yB - 6, x1 - x0 + 28, 6, 3); ctx.fill(); } // V5-V: snow drifted on the sill
     ctx.fillStyle = '#d98b6a'; this._rr(ctx, x0 + 12, yB - 16, 18, 14, 3); ctx.fill();
     ctx.fillStyle = '#7fbf86'; for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.ellipse(x0 + 21 + (i - 2) * 4, yB - 20 - (i % 2) * 3, 3, 7, (i - 2) * 0.35, 0, Math.PI * 2); ctx.fill(); }
     ctx.fillStyle = '#5fb3c4'; ctx.beginPath(); ctx.ellipse(x1 - 26, yB - 9, 10, 6, 0, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.moveTo(x1 - 17, yB - 9); ctx.lineTo(x1 - 10, yB - 15); ctx.lineTo(x1 - 10, yB - 3); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x1 - 31, yB - 10, 1.6, 0, Math.PI * 2); ctx.fill();
+  }
+
+  /** V5-V: season particles seen through the window (clipped by the caller) + frost creeping in from the edges. */
+  _drawWindowSeason(ctx, x0, x1, yT, yB, night, wx) {
+    const se = getCurrentSeason(), kinds = Atmos.seasonKinds('home', se);
+    const fx = this._winFx || (this._winFx = new SeasonFX(48));
+    const kind = kinds[0] || null;
+    fx.update(this._dt || 0.016, kind, { x: x0, y: yT, w: x1 - x0, h: yB - yT }, { wind: Atmos.wind(this.t, wx) * 0.6, heavy: wx === 'rainy' || wx === 'storm' || wx === 'cloudy' });
+    fx.draw(ctx, kind === 'firefly' ? 1 : night ? 0.75 : 1);
+    if (se === 'winter') {
+      const c = this._frost || (this._frost = this._makeFrost(x1 - x0, yB - yT));
+      ctx.drawImage(c, x0, yT, x1 - x0, yB - yT);
+    }
+  }
+  /** Frost on the glass: a white rim fading inwards, with fern-like crystals at 高. Baked once. */
+  _makeFrost(w, h) {
+    const k = 2, c = document.createElement('canvas'); c.width = Math.ceil(w * k); c.height = Math.ceil(h * k);
+    const x = c.getContext('2d'); x.scale(k, k);
+    const edge = (x0, y0, x1, y1) => { const g = x.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, 'rgba(240,248,255,0.62)'); g.addColorStop(0.5, 'rgba(240,248,255,0.16)'); g.addColorStop(1, 'rgba(240,248,255,0)'); return g; };
+    x.fillStyle = edge(0, h, 0, h - 46); x.fillRect(0, h - 46, w, 46);
+    x.fillStyle = edge(0, 0, 26, 0); x.fillRect(0, 0, 26, h);
+    x.fillStyle = edge(w, 0, w - 26, 0); x.fillRect(w - 26, 0, 26, h);
+    x.fillStyle = edge(w / 2, h / 2 + 8, w / 2 + 6, h / 2 - 2); x.fillRect(w / 2 - 14, 0, 28, h); // the mullions catch frost too
+    {
+      let sd = 7; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+      x.strokeStyle = 'rgba(250,253,255,0.55)'; x.lineWidth = 0.7; x.lineCap = 'round'; x.beginPath();
+      const fern = (px, py, a, len, d) => { if (d > 3 || len < 3) return; const ex = px + Math.cos(a) * len, ey = py + Math.sin(a) * len; x.moveTo(px, py); x.lineTo(ex, ey); for (const s of [-0.7, 0.7]) fern(px + (ex - px) * 0.5, py + (ey - py) * 0.5, a + s, len * 0.5, d + 1); fern(ex, ey, a + (rnd() - 0.5) * 0.4, len * 0.6, d + 1); };
+      for (let i = 0; i < 14; i++) { const u = rnd(); fern(u * w, h + 2, -Math.PI / 2 + (rnd() - 0.5) * 1.2, 12 + rnd() * 16, 0); }
+      for (let i = 0; i < 6; i++) { fern(-2, h * (0.3 + rnd() * 0.7), (rnd() - 0.5) * 0.8, 8 + rnd() * 10, 1); fern(w + 2, h * (0.3 + rnd() * 0.7), Math.PI + (rnd() - 0.5) * 0.8, 8 + rnd() * 10, 1); }
+      x.stroke();
+    }
+    return c;
   }
 
   _drawWallDecor(ctx, m) {
@@ -701,7 +742,8 @@ class HomeScene {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     const g = ctx.createLinearGradient(600, -214, 600 + slant, 40);
-    g.addColorStop(0, `rgba(255,214,150,${0.14 * a})`); g.addColorStop(1, `rgba(255,214,150,0)`);
+    const bc = L.rim ? _hMix('#ffd696', L.rim, L.warm || 0).map(Math.round).join(',') : '255,214,150'; // V5-V: golden hour turns the beam amber
+    g.addColorStop(0, `rgba(${bc},${0.14 * a * (1 + (L.warm || 0) * 0.6)})`); g.addColorStop(1, `rgba(${bc},0)`);
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.moveTo(500, -214); ctx.lineTo(700, -214); ctx.lineTo(700 + slant, 40); ctx.lineTo(500 + slant, 40); ctx.closePath(); ctx.fill();
     // dust motes in the beam
@@ -726,34 +768,68 @@ class HomeScene {
   }
 
   _drawLight(ctx, L, left, right, top, bottom) {
-    // ambient tint (multiply) — warm dawn/evening, deep blue night
-    ctx.save();
-    ctx.globalCompositeOperation = 'multiply';
-    const amb = this._wx === 'storm' || this._wx === 'rainy' ? _hMix(L.amb, '#9aa5b8', 0.35) : L.amb;
-    ctx.fillStyle = _hCss(amb); ctx.fillRect(left, top, right - left, bottom - top);
+    // V5-V: one light map instead of a flat multiply. The map starts as the ambient colour (warm dawn / evening,
+    // deep blue night), the lamps and 团子's lantern are added into it, and it multiplies the room — so the warm
+    // pools really cut through the night shade. It is a quarter-resolution canvas (a handful of calls a frame).
+    const G = this._geo(), s = G.s, q = 0.25 * s, lw = Math.max(8, Math.ceil((right - left) * q)), lh = Math.max(8, Math.ceil((bottom - top) * q));
+    const lm = this._lm || (this._lm = document.createElement('canvas'));
+    if (lm.width !== lw || lm.height !== lh) { lm.width = lw; lm.height = lh; }
+    const x = lm.getContext('2d');
+    x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
+    x.fillStyle = _hCss(L.amb); x.fillRect(0, 0, lw, lh);
+    x.setTransform(q, 0, 0, q, -left * q, -top * q);
+    x.globalCompositeOperation = 'lighter';
+    const k = L.lamp, sprite = col => _hGlowSprite(col);
+    const pool = (px, py, r, a, col) => { if (a <= 0.004) return; x.globalAlpha = Math.min(1, a); x.drawImage(sprite(col), px - r, py - r, r * 2, r * 2); };
+    if (k > 0.02) {
+      pool(763, -92, 190, 0.3 * k, '255,190,120');      // nightstand lamp
+      pool(412, -290, 230, 0.22 * k, '255,200,130');    // pendant over the table
+      pool(1016, -110, 170, 0.22 * k, '120,200,220');   // the aquarium glow through the arch
+      pool(600, -470, 420, 0.05 * k, '255,210,150');    // string lights along the beam
+    }
+    const LL = typeof Cat !== 'undefined' && Cat.lastLantern, lit = !!(LL && LL.lit && k > 0.02);
+    let lx = 0, ly = 0, la = 0;
+    if (lit) {
+      const sleep = this.cat.state === 'sleep', fl = 0.9 + Math.sin(this.t * 13) * 0.04 + Math.sin(this.t * 7.3) * 0.04;
+      lx = LL.x; ly = LL.y; la = (sleep ? 0.55 : 0.95) * Math.min(1, k * 1.2) * fl;
+      pool(lx, ly, 330, la * 0.85, '255,186,104');       // wide warm pool
+      pool(lx, ly, 120, la * 0.7, '255,222,160');        // hot core
+      pool(lx, 6, 220, la * 0.5, '255,180,100');         // spill across the floor
+    }
+    this._lantern = lit ? { x: lx, y: ly, a: la } : null;
+    ctx.save(); ctx.globalCompositeOperation = 'multiply';
+    ctx.drawImage(lm, 0, 0, lw, lh, left, top, lw / q, lh / q);
     ctx.restore();
-    // lamps
-    if (L.lamp > 0.02) {
+    // bloom: soft additive halos on the light sources themselves
+    if (k > 0.02) {
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
       // V4-I: one cached sprite per colour (same linear falloff; alpha via globalAlpha) instead of ~25 radial gradients a frame
-      const glow = (x, y, r, a, col = '255,196,120') => { ctx.globalAlpha = Math.min(1, a); ctx.drawImage(_hGlowSprite(col), x - r, y - r, r * 2, r * 2); ctx.globalAlpha = 1; };
-      const k = L.lamp;
-      glow(763, -92, 170, 0.34 * k);
-      glow(412, -300, 230, 0.26 * k);
-      glow(412, -80, 120, 0.16 * k);
-      glow(1016, -100, 140, 0.18 * k, '95,190,210');
-      for (const [x, y] of this._stringLights || []) glow(x, y, 16, 0.4 * k, '255,214,140');
+      const glow = (gx, gy, r, a, col = '255,196,120') => { ctx.globalAlpha = Math.min(1, a); ctx.drawImage(_hGlowSprite(col), gx - r, gy - r, r * 2, r * 2); ctx.globalAlpha = 1; };
+      glow(763, -92, 120, 0.24 * k);
+      glow(412, -310, 150, 0.18 * k);
+      glow(1016, -100, 140, 0.14 * k, '95,190,210');
+      for (const [sx, sy] of this._stringLights || []) glow(sx, sy, 16, 0.4 * k, '255,214,140');
+      // V5-V: the lantern's warm light catches the edges of nearby furniture (bounce highlights)
+      if (lit && Atmos.fx.on) {
+        const spots = [[490, -150, 30], [600, -66, 70], [716, -100, 26], [763, -58, 26], [411, -74, 40], [460, -54, 18], [274, -96, 60], [96, -120, 40], [866, -24, 50], [1016, -40, 40], [166, -40, 22]];
+        for (const [fx0, fy0, fr] of spots) {
+          const d = Math.hypot(fx0 - lx, (fy0 - ly) * 1.3), a = la * Math.max(0, 1 - d / 300);
+          if (a > 0.03) glow(fx0, fy0, fr + 30, a * 0.32, '255,190,110');
+        }
+      }
       ctx.restore();
       // lit lamp shades
       ctx.fillStyle = `rgba(255,236,180,${0.85 * k})`;
       ctx.beginPath(); ctx.moveTo(748, -82); ctx.lineTo(778, -82); ctx.lineTo(771, -104); ctx.lineTo(755, -104); ctx.closePath(); ctx.fill();
     }
-    // soft vignette
-    ctx.save();
-    const cx = (left + right) / 2, g = ctx.createRadialGradient(640, -200, 200, 640, -200, 900);
-    g.addColorStop(0, 'rgba(20,10,5,0)'); g.addColorStop(1, 'rgba(20,10,5,0.35)');
-    ctx.fillStyle = g; ctx.fillRect(left, top, right - left, bottom - top);
-    ctx.restore(); void cx;
+    // soft vignette (cached: it only depends on the room bounds)
+    const vk = `${Math.round(left)}|${Math.round(top)}|${Math.round(right)}|${Math.round(bottom)}`;
+    if (this._vigK !== vk) {
+      this._vigK = vk;
+      const g = ctx.createRadialGradient(640, -200, 200, 640, -200, 900);
+      g.addColorStop(0, 'rgba(20,10,5,0)'); g.addColorStop(1, 'rgba(20,10,5,0.35)'); this._vig = g;
+    }
+    ctx.fillStyle = this._vig; ctx.fillRect(left, top, right - left, bottom - top);
   }
 
   _drawLabels(ctx) {
