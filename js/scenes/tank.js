@@ -569,6 +569,7 @@ class TankScene {
       const pt=eventPoint(e), {x,y}=Viewport.toLogical(c, pt.clientX, pt.clientY);
       const f=this._pickFish(x,y);
       if(!f) return;
+      if(typeof Bloodline!=='undefined'&&Bloodline.tankTap(this,f,x,y)) return; // V5-G: tameness tiers, name tag, pet XP, trick
       const dx=f.x-x;
       if((f.tameness||0)>=60){
         // tame fish: wag/surface curious bubbles, gain tiny tameness

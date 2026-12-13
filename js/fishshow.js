@@ -373,8 +373,8 @@ const FishShow = {
     const elig = this.eligible(gs).map(f => ({ f, s: this.judge(f) })).sort((a, b) => b.s.total - a.s.total);
     const rivals = this.rivals(c.year);
     const fishBtn = ({ f, s: sc }) => {
-      const on = en.entries.includes(f.id);
-      return `<button class="fs-ef ${on ? 'on' : ''}" data-fish="${f.id}" ${c.regOpen && !en.judged ? '' : 'disabled'}>${UIManager._fishThumbOf(f, 72, 58, 'width:40px;height:32px;object-fit:contain;')}<span><b>${_esc(fishDisplayName(f))}</b><small>第 ${f.generation || 1} 代 · 基因 ${sc.genes} · 体型 ${sc.size} · 健康 ${sc.health}</small></span><i class="fs-pts">${sc.total}</i></button>`;
+      const on = en.entries.includes(f.id); // V5-G: the line below also shows the level / awakening bonus (sc.blood)
+      return `<button class="fs-ef ${on ? 'on' : ''}" data-fish="${f.id}" ${c.regOpen && !en.judged ? '' : 'disabled'}>${UIManager._fishThumbOf(f, 72, 58, 'width:40px;height:32px;object-fit:contain;')}<span><b>${_esc(fishDisplayName(f))}</b><small>第 ${f.generation || 1} 代 · 基因 ${sc.genes} · 体型 ${sc.size} · 健康 ${sc.health}${sc.blood ? ` · ${sc.awBonus ? '觉醒' : '等级'} +${sc.blood}` : ''}</small></span><i class="fs-pts">${sc.total}</i></button>`;
     };
     let action = '';
     if (en.judged && en.result) action = `<div class="fs-done">${icon('trophy', 16)}今年的评审结束了：第 ${en.result.rank} 名（${en.result.total} 分）</div>`;

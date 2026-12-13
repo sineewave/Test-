@@ -678,10 +678,12 @@ class HomeScene {
     // fish from the real tank (colour from their species)
     const fishes = (this.gs.tankFish || []).slice(0, 5);
     fishes.forEach((f, i) => {
-      const ph = this.t * (0.25 + i * 0.05) + i * 1.7, fx = cx + Math.sin(ph) * 42, fy = -140 + i * 17 + Math.sin(ph * 2) * 4, dir = Math.cos(ph) > 0 ? 1 : -1;
+      const ph = this.t * (0.25 + i * 0.05) + i * 1.7;
+      let fx = cx + Math.sin(ph) * 42, fy = -140 + i * 17 + Math.sin(ph * 2) * 4, dir = Math.cos(ph) > 0 ? 1 : -1, s = 1;
+      if (typeof Bloodline !== 'undefined') ({ fx, fy, dir, s } = Bloodline.archFish(this, ctx, f, i, fx, fy, dir, cx)); // V5-G: tame fish come to the glass when 团子 is near
       ctx.fillStyle = f.def?.body || '#ffb86b';
-      ctx.beginPath(); ctx.ellipse(fx, fy, 8, 4.4, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(fx - dir * 7, fy); ctx.lineTo(fx - dir * 13, fy - 4.5); ctx.lineTo(fx - dir * 13, fy + 4.5); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(fx, fy, 8 * s, 4.4 * s, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(fx - dir * 7 * s, fy); ctx.lineTo(fx - dir * 13 * s, fy - 4.5 * s); ctx.lineTo(fx - dir * 13 * s, fy + 4.5 * s); ctx.fill();
     });
     ctx.fillStyle = 'rgba(230,250,255,0.55)';
     for (let i = 0; i < 6; i++) { const q = (this.t * 0.25 + i / 6) % 1; ctx.beginPath(); ctx.arc(x0 + 24 + i * 15, -60 - q * 108, 1.6, 0, Math.PI * 2); ctx.fill(); }

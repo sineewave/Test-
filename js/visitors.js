@@ -223,7 +223,8 @@ const ExpoView = {
     const x = r.halls[this.sel]; if (!x) return '';
     const h = x.h, s = x.s, T = EXPO_THEMES[h.theme];
     const fish = Expo.hallFish(h, gs);
-    const thumbs = fish.map(f => `<span class="vx-ft ${Expo.fit(h.theme, f) ? '' : 'bad'}" title="${_esc(fishDisplayName(f))}">${UIManager._fishThumbOf(f, 72, 58, 'width:34px;height:27px;object-fit:contain;')}</span>`).join('')
+    // V5-G: named fish show their name under the thumbnail
+    const thumbs = fish.map(f => `<span class="vx-ft ${Expo.fit(h.theme, f) ? '' : 'bad'}${(f.nick || '').trim() ? ' bl-named' : ''}" title="${_esc(fishDisplayName(f))}">${UIManager._fishThumbOf(f, 72, 58, 'width:34px;height:27px;object-fit:contain;')}${(f.nick || '').trim() ? `<i class="bl-vx-nm">${_esc(f.nick.trim())}</i>` : ''}</span>`).join('')
       + Array.from({ length: Math.max(0, Expo.slots(h) - fish.length) }, () => '<span class="vx-ft empty"></span>').join('');
     const sc = Expo.setCost(h);
     const tip = !T ? '先选一个主题，再挑适合的鱼放进来。' : !s.n ? '展区还空着，点「管理」挑几条鱼吧。' : this._tip(s, T);

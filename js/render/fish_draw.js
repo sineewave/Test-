@@ -195,7 +195,8 @@ const _f2Ready = () => typeof Fish2 !== 'undefined' && typeof Fish2Genes !== 'un
 /** Static Fish 2.0 draw into an already-scaled ctx at the origin (FISH_SHAPES wrapper: thumbs, portraits, bubbles). */
 function _drawFish2Static(ctx, def, fish) {
   const type = def.id ?? fish.type, base = FISH_TYPES[type] || def;
-  const like = { id: fish.id || 0, type, def: base, genes: fish.genes || null, colorVariant: fish.colorVariant || 'normal', _src: fish._src };
+  const like = { id: fish.id || 0, type, def: base, genes: fish.genes || null, colorVariant: fish.colorVariant || 'normal', _src: fish._src,
+    level: fish.level, aw: typeof Bloodline !== 'undefined' ? Bloodline.awStyle(fish) : '' }; // V5-G
   const tint = (!fish.genes && base && def.body && def.body !== base.body) ? def.body : '';
   const T = ctx.getTransform(), ppu = Math.hypot(T.a, T.b) || 1;
   const m = _f2Model(like, ppu, tint);

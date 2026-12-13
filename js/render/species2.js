@@ -254,7 +254,7 @@ const Fish2Genes = (() => {
   function genomeHash(g) { let h = _hash.get(g); if (h == null) { h = Genetics2.hashGenome(g); _hash.set(g, h); } return h; }
   function seedOf(fish) { return genomeHash(genomeOf(fish)); }
   // Cache signature: changes ⇔ the phenotype changes (genome, species, tint).
-  function signature(fish, tint) { return `${fish.type ?? fish.def?.id}|${genomeHash(genomeOf(fish))}|${tint || ''}`; }
+  function signature(fish, tint) { return `${fish.type ?? fish.def?.id}|${genomeHash(genomeOf(fish))}|${tint || ''}` + (!tint && typeof Bloodline !== 'undefined' ? Bloodline.sig(fish) : ''); } // V5-G: level / awakening
 
   function fishToPhenotype(fish, opts = {}) {
     const type = fish.type ?? fish.def?.id, def = FISH_TYPES[type] || fish.def || {};
@@ -341,6 +341,7 @@ const Fish2Genes = (() => {
     }
     if (sp.ghost) { p.special.ghost = true; p.base = { h: p.base.h, s: p.base.s * 0.35, l: 82 }; p.belly = { h: p.base.h, s: 10, l: 94 }; p.pattern.intensity = (p.pattern.intensity ?? 1) * 0.4; p.fin = { h: p.base.h, s: 25, l: 88 }; p.tailColor = null; p.finAlpha = 0.45; }
 
+    if (!opts.tint && typeof Bloodline !== 'undefined') Bloodline.applyLook(p, fish); // V5-G: level gloss + awakened look
     // optional flat tint (codex silhouettes etc.)
     if (opts.tint) { const tc = hx(opts.tint); p.base = tc; p.second = { h: tc.h, s: tc.s, l: tc.l - 8 }; p.belly = { h: tc.h, s: tc.s, l: tc.l + 8 }; p.fin = { h: tc.h, s: tc.s, l: tc.l - 4 }; p.tailColor = null; p.finEdge = null; p.pattern = { type: 'none' }; delete p.pattern2; p.marks = []; p.special = {}; p.eye.color = '#7a8898'; }
 

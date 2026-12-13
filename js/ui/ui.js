@@ -451,7 +451,7 @@ const UIManager = {
   /** Thumbnail of THIS fish's genome (strain colours, fins, size) — cached by phenotype signature. */
   _fishThumbOf(f, W=96, H=78, style='width:40px;height:32px;object-fit:contain;'){
     const type=f.type??f.def?.id, def=FISH_TYPES[type]; if(!def) return '';
-    const like={ id:f.id||0, type, def, genes:genomeOf(f), colorVariant:f.colorVariant||'normal' };
+    const like={ id:f.id||0, type, def, genes:genomeOf(f), colorVariant:f.colorVariant||'normal', level:f.level||1, aw:typeof Bloodline!=='undefined'?Bloodline.awStyle(f):'' }; // V5-G
     const key=`${Fish2Genes.signature(like)}|${W}x${H}`;
     const C=this._thumbOfCache||(this._thumbOfCache=new Map());
     let url=C.get(key);
