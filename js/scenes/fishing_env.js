@@ -73,8 +73,13 @@ class FishingEnv {
   ensure(zoneId, tod, weather, W, H, dpr) {
     if (zoneId === 'deep') tod = 'night';
     if (weather === 'night') tod = 'night';
-    const key = `${zoneId}|${tod}|${weather}|${W}|${H}|${dpr}`;
+    // V5-V: the sky follows the shared time-of-day palette (js/render/atmos.js). Its bucket only moves during
+    // dawn / golden hour / dusk; a bucket step re-bakes sky + water colours without re-seeding anything.
+    const ak = typeof Atmos !== 'undefined' && zoneId !== 'deep' ? Atmos.bucket() : '';
+    const base = `${zoneId}|${tod}|${weather}|${W}|${H}|${dpr}|${typeof getCurrentSeason === 'function' ? getCurrentSeason() : ''}`, key = base + '|' + ak;
     if (key === this.key) return this.L;
+    if (this._base === base && this.L) { this._atmKey = ak; this._relight(); this.key = key; return this.L; }
+    this._base = base; this._atmKey = ak;
     this.key = key; this.zone = FISH_ZONE_ENV[zoneId] ? zoneId : 'river'; this.tod = tod; this.weather = weather;
     this.L = FishingEnv.layout(W, H); this.dpr = dpr;
     this._palette();
@@ -84,10 +89,21 @@ class FishingEnv {
     return this.L;
   }
 
+  /** V5-V: re-bake only what depends on the light (palette bucket step); clouds, plants and fish keep going. */
+  _relight() {
+    this._skyPrev = this.sky; this._underPrev = this.under; this._underPrevTop = this.underTop; this._fade = 0; // cross-fade the old light out
+    this._palette(); this._buildSky(); this._buildUnder();
+    for (const p of this.plants) p.css = null;
+    for (const c of this.crabs || []) c.rgb = null;
+    if (this.farBig) this.farBig.col = null;
+    this._rayGrad = null; this._rayA = (this.tod === 'night' ? 0.05 : 0.16) * ((FISH_SKY_WEATHER[this.weather] || {}).light || 1) * (this._sky && this._sky.light < 0.6 ? 0.6 : 1);
+    const rnd = _envRng(FISH_ZONE_ENV[this.zone].seed + 9); this._cloudSprites = [0, 1, 2].map(i => this._makeCloud(i, rnd));
+  }
   _palette() {
-    const s = FISH_SKY_TOD[this.tod] || FISH_SKY_TOD.noon, w = FISH_SKY_WEATHER[this.weather] || FISH_SKY_WEATHER.sunny;
-    const nightK = this.tod === 'night' ? 0.28 : 1;
-    const grey = _envMul(w.grey, nightK);
+    const ak = this._atmKey && this.zone !== 'deep' && typeof Atmos !== 'undefined'; // V5-V
+    const s = this._sky = ak ? Atmos.skyTod() : (FISH_SKY_TOD[this.tod] || FISH_SKY_TOD.noon), w = FISH_SKY_WEATHER[this.weather] || FISH_SKY_WEATHER.sunny;
+    const nightK = s.moon || this.tod === 'night' ? 0.28 : s.light < 0.7 ? 0.28 + (s.light - 0.36) * 2.1 : 1; // V5-V: greys darken smoothly toward night
+    const grey = _envMul(w.grey, Math.max(0.28, Math.min(1, nightK)));
     this.skyTop = _envMix(s.top, grey, w.amt); this.skyMid = _envMix(s.mid, grey, w.amt); this.skyHor = _envMix(s.hor, grey, w.amt * 0.9);
     this.light = s.light * w.light;
     if (this.zone === 'deep') this.light = 0.3;
@@ -99,6 +115,7 @@ class FishingEnv {
     this.floorA = _envMul(z.floor[0], 0.35 + 0.55 * this.light); this.floorB = _envMul(z.floor[1], 0.35 + 0.55 * this.light);
     this.plantA = _envMul(z.plant[0], 0.45 + 0.55 * this.light); this.plantB = _envMul(z.plant[1], 0.45 + 0.55 * this.light);
     this.cloudCol = _envMix(this.tod === 'night' ? '#3a4a66' : this.tod === 'evening' ? '#ffd2b8' : '#ffffff', '#5a6470', w.dark);
+    if (ak) this.cloudCol = _envMix(_envMix(_envMix('#ffffff', s.rim, s.warm * 0.55), '#3a4a66', Math.max(0, Math.min(1, (0.8 - s.light) / 0.42))), '#5a6470', w.dark); // V5-V: sunlit / dusky clouds
   }
 
   _canvas(w, h) {
@@ -115,7 +132,7 @@ class FishingEnv {
     const g = x.createLinearGradient(0, 0, 0, waterY);
     g.addColorStop(0, _envCss(this.skyTop)); g.addColorStop(0.6, _envCss(this.skyMid)); g.addColorStop(1, _envCss(this.skyHor));
     x.fillStyle = g; x.fillRect(0, 0, W, h);
-    const s = FISH_SKY_TOD[this.tod], rnd = _envRng(FISH_ZONE_ENV[this.zone].seed);
+    const s = this._sky || FISH_SKY_TOD[this.tod], rnd = _envRng(FISH_ZONE_ENV[this.zone].seed); // V5-V
     const wk = FISH_SKY_WEATHER[this.weather] || FISH_SKY_WEATHER.sunny;
     // stars
     if (s.moon && this.weather !== 'storm' && this.weather !== 'rainy' && this.weather !== 'fog') {
@@ -147,8 +164,11 @@ class FishingEnv {
 
   /** Distant shore / horizon silhouettes per zone, tinted toward the horizon colour (aerial perspective). */
   _drawShore(x, W, Y, rnd) {
-    const far = k => _envCss(_envMix(this.skyHor, this.tod === 'night' ? '#02060e' : '#1d3a3a', k));
-    const tint = (col, k) => _envCss(_envMix(_envMul(col, 0.35 + 0.65 * this.light), this.skyHor, k));
+    // V5-V: seasons reach the far shore — autumn turns the greens to rust and gold, winter lays snow on it
+    const season = typeof getCurrentSeason === 'function' ? getCurrentSeason() : 'spring';
+    const sAdj = c => { const v = _envRgb(c), green = v[1] > v[0] && v[1] > v[2] * 0.9; return season === 'winter' ? _envMix(v, '#eef3f6', green ? 0.62 : 0.3) : season === 'autumn' && green ? _envMix(v, ['#c06a2c', '#d8a040', '#a8482a'][Math.floor(v[2]) % 3], 0.5) : v; };
+    const far = k => _envCss(_envMix(season === 'winter' ? _envMix(this.skyHor, '#ffffff', 0.25) : this.skyHor, this.tod === 'night' ? '#02060e' : '#1d3a3a', k));
+    const tint = (col, k) => _envCss(_envMix(_envMul(sAdj(col), 0.35 + 0.65 * this.light), this.skyHor, k));
     const hills = (baseY, amp, freq, col, seed) => {
       x.fillStyle = col; x.beginPath(); x.moveTo(0, Y + 2);
       for (let px = 0; px <= W + 10; px += 10) x.lineTo(px, baseY - amp * (0.5 + 0.5 * Math.sin(px * freq + seed) * Math.sin(px * freq * 0.37 + seed * 2)));
@@ -166,6 +186,12 @@ class FishingEnv {
       }
     };
     const z = this.zone;
+    this._lights = []; // V5-V: windows / lamps on the far shore that glow after dusk (positions; drawn live)
+    const hut = (hx, hy, w, h, col) => { // a tiny cabin silhouette with one window
+      x.fillStyle = col; x.fillRect(hx - w / 2, hy - h, w, h); x.beginPath(); x.moveTo(hx - w / 2 - 3, hy - h); x.lineTo(hx, hy - h - h * 0.7); x.lineTo(hx + w / 2 + 3, hy - h); x.fill();
+      x.fillStyle = _envCss(_envMul('#2a2018', 0.5 + 0.5 * this.light)); x.fillRect(hx - 2.5, hy - h * 0.7, 5, 4.5);
+      this._lights.push([hx, hy - h * 0.7 + 2.2, 1]);
+    };
     if (z === 'river') {
       hills(Y - 6, Math.min(70, Y * 0.42), 0.006, far(0.55), 1.2);
       hills(Y - 2, Math.min(40, Y * 0.25), 0.011, far(0.3), 3.1);
@@ -185,6 +211,7 @@ class FishingEnv {
         x.beginPath(); x.moveTo(rx, Y + 1); x.quadraticCurveTo(rx + 2, Y - rh * 0.6, rx + 4 - rnd() * 8, Y - rh); x.stroke();
         if (rnd() < 0.4) { x.fillStyle = tint('#7a5230', 0.15); x.beginPath(); x.ellipse(rx + 1, Y - rh * 0.8, 2.2, 5, 0.1, 0, Math.PI * 2); x.fill(); }
       }
+      hut(W * 0.52, Y - 4, 16, 11, far(0.42)); // V5-V: a cottage on the far bank
     } else if (z === 'coastal') {
       hills(Y - 4, Math.min(46, Y * 0.3), 0.007, far(0.6), 0.4);
       // beach strip on the right with palms
@@ -192,6 +219,7 @@ class FishingEnv {
       x.fillStyle = tint('#e8d8b5', 0.2); x.beginPath(); x.moveTo(bx, Y + 2); x.quadraticCurveTo(bx + 80, Y - 12, W, Y - 14); x.lineTo(W, Y + 2); x.fill();
       x.fillStyle = tint('#5f8a4a', 0.25); x.beginPath(); x.moveTo(bx + 90, Y - 10); x.quadraticCurveTo(bx + 160, Y - 30, W, Y - 32); x.lineTo(W, Y - 12); x.fill();
       for (let i = 0; i < 4; i++) palm(bx + 110 + i * (W - bx - 100) / 4 + rnd() * 20, Y - 10, 40 + rnd() * 28, tint('#2c4a30', 0.15), (rnd() - 0.4) * 22);
+      hut(bx + 60, Y - 9, 18, 12, tint('#8a6a4a', 0.3)); // V5-V: beach hut
     } else if (z === 'mangrove') {
       hills(Y - 10, Math.min(60, Y * 0.4), 0.009, far(0.5), 2.2);
       // canopy band with arched prop roots down to the water
@@ -206,11 +234,13 @@ class FishingEnv {
         const rx = W * 0.36 + rnd() * W * 0.66, top = Y - 26 - rnd() * 10, sp = 8 + rnd() * 14;
         x.beginPath(); x.moveTo(rx, top); x.quadraticCurveTo(rx + sp, top + 6, rx + sp * 1.4, Y + 2); x.stroke();
       }
+      hut(W * 0.3, Y - 12, 16, 10, tint('#4a3a28', 0.35)); x.fillStyle = tint('#4a3a28', 0.35); x.fillRect(W * 0.3 - 7, Y - 12, 2, 13); x.fillRect(W * 0.3 + 5, Y - 12, 2, 13); // V5-V: a stilt house
     } else if (z === 'ocean') {
       // open horizon: far island with a lighthouse
       const ix = W * 0.7;
       x.fillStyle = far(0.55); x.beginPath(); x.moveTo(ix - 60, Y + 1); x.quadraticCurveTo(ix, Y - 22, ix + 70, Y + 1); x.fill();
       x.fillRect(ix + 4, Y - 34, 4, 16); x.beginPath(); x.moveTo(ix + 2, Y - 34); x.lineTo(ix + 6, Y - 40); x.lineTo(ix + 10, Y - 34); x.fill();
+      this._lights.push([ix + 6, Y - 35, 2]); // V5-V: the lighthouse lamp
     } else if (z === 'tropical') {
       const isl = (cx, w, h, k) => {
         x.fillStyle = tint('#3f7a54', k); x.beginPath(); x.moveTo(cx - w, Y + 2); x.quadraticCurveTo(cx - w * 0.2, Y - h, cx, Y - h * 0.9); x.quadraticCurveTo(cx + w * 0.4, Y - h * 0.8, cx + w, Y + 2); x.fill();
@@ -218,6 +248,7 @@ class FishingEnv {
       };
       isl(W * 0.42, 90, Math.min(60, Y * 0.4), 0.55); isl(W * 0.86, 130, Math.min(46, Y * 0.3), 0.3);
       for (let i = 0; i < 3; i++) palm(W * 0.8 + i * 34, Y - 6, 30 + rnd() * 20, tint('#2c4a30', 0.25), (rnd() - 0.5) * 18);
+      hut(W * 0.42 + 26, Y - 4, 14, 9, tint('#6a5a40', 0.5)); // V5-V
     } else if (z === 'polar') {
       // glacier cliffs and floes
       x.fillStyle = tint('#e8f4fa', 0.35);
@@ -391,7 +422,8 @@ class FishingEnv {
     for (let i = 0; i < nc; i++) this.clouds.push({ x: rnd() * (W + 300) - 150, y: waterY * (0.08 + rnd() * 0.45), s: 0.6 + rnd() * 0.8, v: 6 + rnd() * 10, k: i % 3, a: 0.65 + rnd() * 0.35 });
     // rain
     this.rain = [];
-    const nrain = this.weather === 'storm' ? Quality.n(120) : this.weather === 'rainy' ? Quality.n(70) : 0;
+    const snowDay = this.weather === 'rainy' && typeof getCurrentSeason === 'function' && getCurrentSeason() === 'winter'; // V5-V: winter rain falls as snow (SeasonFX)
+    const nrain = this.weather === 'storm' ? Quality.n(120) : this.weather === 'rainy' && !snowDay ? Quality.n(70) : 0;
     for (let i = 0; i < nrain; i++) this.rain.push({ x: rnd() * W, y: rnd() * H, l: 8 + rnd() * 10, v: 420 + rnd() * 260 });
     this._fogSprite = this.weather === 'fog' ? this._makeFog() : null;
     // polar floes on the surface
@@ -446,7 +478,11 @@ class FishingEnv {
   drawBack(ctx, t, dt) {
     const { W, H, waterY, floorY } = this.L;
     const d = this.dpr; // phase 9C: draw the cached layers at exactly their pixel size (1:1, no resampling)
+    const fading = this._skyPrev && this._fade < 1; // V5-V: a palette step cross-fades over ~1.5 s
+    if (fading) { this._fade = Math.min(1, this._fade + dt / 1.5); ctx.drawImage(this._underPrev, 0, this._underPrevTop, this._underPrev.width / d, this._underPrev.height / d); ctx.globalAlpha = this._fade; }
     ctx.drawImage(this.under, 0, this.underTop, this.under.width / d, this.under.height / d);
+    ctx.globalAlpha = 1;
+    if (!fading && this._skyPrev) { this._skyPrev = this._underPrev = null; }
     // light rays (slow, 10 s+ cycles)
     if (this.rays.length) {
       if (!this._rayGrad) {
@@ -499,13 +535,14 @@ class FishingEnv {
     // sky above the wave line. V3-C: only the thin band the waves move through is clipped (a full-height
     // clip mask is expensive); everything above it is a plain 1:1 blit.
     const cutPx = Math.max(1, Math.floor((waterY - 8) * d)), cut = cutPx / d;
-    ctx.drawImage(this.sky, 0, 0, this.sky.width, cutPx, 0, 0, this.sky.width / d, cut);
+    const skies = fading ? [[this._skyPrev, 1], [this.sky, this._fade]] : [[this.sky, 1]];
+    for (const [sk, a] of skies) { ctx.globalAlpha = a; ctx.drawImage(sk, 0, 0, sk.width, cutPx, 0, 0, sk.width / d, cut); }
     ctx.save();
     ctx.beginPath(); ctx.moveTo(0, cut); ctx.lineTo(W, cut);
     for (let px = W; px >= -8; px -= 8) ctx.lineTo(px, this.waveY(px, t));
     ctx.closePath(); ctx.clip();
-    ctx.drawImage(this.sky, 0, cutPx, this.sky.width, this.sky.height - cutPx, 0, cut, this.sky.width / d, this.sky.height / d - cut);
-    ctx.restore();
+    for (const [sk, a] of skies) { ctx.globalAlpha = a; ctx.drawImage(sk, 0, cutPx, sk.width, sk.height - cutPx, 0, cut, sk.width / d, sk.height / d - cut); }
+    ctx.restore(); ctx.globalAlpha = 1;
     ctx.save();
     for (const c of this.clouds) {
       c.x += c.v * dt; if (c.x > W + 150) c.x = -200 - Math.random() * 100;
@@ -517,15 +554,34 @@ class FishingEnv {
       const on = 0.55 + 0.45 * Math.sin(t * 2.4);
       ctx.globalAlpha = on; ctx.drawImage(this._makeShipGlow(), W * 0.78 - 14, waterY - 26, 28, 28); ctx.globalAlpha = 1;
     }
+    this._drawPractical(ctx, t); // V5-V
     if (this.weather === 'storm') {
       this._nextBolt -= dt;
-      if (this._nextBolt <= 0) { this._flash = 1; this._boltX = W * (0.3 + Math.random() * 0.6); this._nextBolt = 6 + Math.random() * 8; }
+      if (this._nextBolt <= 0) {
+        this._flash = 1; this._boltX = W * (0.3 + Math.random() * 0.6); this._nextBolt = 6 + Math.random() * 8;
+        this.bolts = (this.bolts || 0) + 1; // V5-V: the rumble follows the flash, later the farther away it struck
+        try { if (typeof Game !== 'undefined' && Game.scene === 'fishing') AudioManager.sfxThunder?.(0.5 + Math.random() * 1.6); } catch (e) { /* audio is optional */ }
+      }
       if (this._flash > 0.6) {
         ctx.strokeStyle = 'rgba(255,255,240,0.9)'; ctx.lineWidth = 2; ctx.beginPath();
         let bx = this._boltX, by = 0; ctx.moveTo(bx, by);
         const rr = _envRng(Math.floor(this._boltX)); while (by < waterY - 10) { bx += (rr() - 0.5) * 30; by += 12 + rr() * 16; ctx.lineTo(bx, by); }
         ctx.stroke();
       }
+    }
+    ctx.restore();
+  }
+  /** V5-V: cabin windows / the lighthouse light up after dusk (the shared palette's lamp level). */
+  _drawPractical(ctx, t) {
+    const P = typeof Atmos !== 'undefined' && this.zone !== 'deep' ? Atmos.palette() : null;
+    if (!P || !this._lights || !this._lights.length || P.lamp < 0.2) return;
+    const k = Math.min(1, (P.lamp - 0.2) / 0.5), spr = Atmos.glow('255,206,120');
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (const [lx, ly, kind] of this._lights) {
+      if (kind === 2) { // lighthouse: a slow sweeping flash
+        const a = Math.max(0, Math.sin(t * 0.9)) ** 3; ctx.globalAlpha = k * (0.35 + 0.65 * a); ctx.drawImage(spr, lx - 26, ly - 26, 52, 52);
+        if (Atmos.fx.on && a > 0.05) { ctx.globalAlpha = k * a * 0.35; ctx.drawImage(spr, lx - 90, ly - 6, 180, 12); }
+      } else { ctx.globalAlpha = k * (0.85 + 0.15 * Math.sin(t * 3 + lx)); ctx.drawImage(spr, lx - 12, ly - 12, 24, 24); ctx.fillStyle = 'rgba(255,214,140,0.95)'; ctx.fillRect(lx - 2.5, ly - 2.2, 5, 4.5); }
     }
     ctx.restore();
   }
@@ -577,6 +633,8 @@ class FishingEnv {
       ctx.globalAlpha = (a - 0.2) * 1.2; ctx.beginPath(); ctx.moveTo(gx - gw, gy); ctx.lineTo(gx + gw, gy); ctx.stroke();
     }
     ctx.globalAlpha = 1;
+    if (typeof Atmos !== 'undefined' && this.zone !== 'deep') Atmos.rim(ctx, W, waterY, t, { sunX: this._sky && this._sky.sunX }); // V5-V: warm / moonlit rim on the water
+    this._drawWindReeds(ctx, t); // V5-V
     for (const f of this.floes) {
       const y = this.waveY(f.x, t), tilt = Math.sin(t * 0.9 + f.x) * 0.03;
       ctx.save(); ctx.translate(f.x, y); ctx.rotate(tilt);
@@ -584,6 +642,25 @@ class FishingEnv {
       ctx.fillStyle = _envCss(_envMul('#f2fbff', 0.5 + 0.5 * this.light)); ctx.beginPath(); ctx.moveTo(-f.w * 0.5, 1); ctx.lineTo(-f.w * 0.42, -f.w * 0.12); ctx.lineTo(f.w * 0.36, -f.w * 0.15); ctx.lineTo(f.w * 0.5, 1); ctx.fill();
       ctx.restore();
     }
+    ctx.restore();
+  }
+
+  /** V5-V: a clump of reeds / beach grass on the near bank, bending with the wind (gusty in storms). */
+  _drawWindReeds(ctx, t) {
+    const z = this.zone; if (!['river', 'mangrove', 'coastal', 'tropical'].includes(z) || this.ice) return;
+    const { W, waterY } = this.L, w = typeof Atmos !== 'undefined' ? Atmos.wind(t, this.weather) : 0.2;
+    const lk = 0.35 + 0.65 * this.light, reed = z === 'river' || z === 'mangrove';
+    const col = _envCss(_envMul(reed ? '#5e7a3a' : '#7f9a4a', lk)), tip = _envCss(_envMul('#6a4a2a', lk));
+    if (!this._reeds) { const rnd = _envRng(91); this._reeds = Array.from({ length: 11 }, (_, i) => ({ x: 0.9 + i * 0.011 + rnd() * 0.01, h: 18 + rnd() * 26, ph: rnd() * 6 })); }
+    ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 1.7; ctx.lineCap = 'round'; ctx.beginPath();
+    const tips = [];
+    for (const r of this._reeds) {
+      const bx = r.x * W, by = waterY + 2, bend = (w * 0.9 + Math.sin(t * (1.6 + w) + r.ph) * (0.08 + w * 0.25)) * r.h * 0.55;
+      ctx.moveTo(bx, by); ctx.quadraticCurveTo(bx + bend * 0.25, by - r.h * 0.55, bx + bend, by - r.h + Math.abs(bend) * 0.25);
+      if (reed && r.h > 30) tips.push([bx + bend * 0.92, by - r.h * 0.86 + Math.abs(bend) * 0.22, bend / r.h]);
+    }
+    ctx.stroke();
+    if (tips.length) { ctx.fillStyle = tip; ctx.beginPath(); for (const [x, y, a] of tips) { ctx.moveTo(x + 2, y); ctx.ellipse(x, y, 2, 5, a * 0.8, 0, Math.PI * 2); } ctx.fill(); }
     ctx.restore();
   }
 
@@ -601,6 +678,17 @@ class FishingEnv {
       ctx.drawImage(this._glow, m.x - s / 2, m.y - s / 2, s, s);
     }
     ctx.globalAlpha = 1;
+    // V5-V: season particles drifting down onto the water (petals / leaves / snow / fireflies by the shore)
+    if (typeof SeasonFX !== 'undefined' && this.zone !== 'deep') {
+      let kinds = Atmos.seasonKinds('fishing'); const z = this.zone;
+      if (z === 'polar') kinds = ['snow'];                                              // it always snows at the ice edge
+      else if (z === 'ocean') kinds = kinds.filter(k => k === 'snow' || k === 'shimmer'); // no petals / leaves / fireflies far out at sea
+      else if (z === 'tropical') kinds = kinds.filter(k => k !== 'snow');
+      const kind = kinds[0] || null, fx = this._sfx || (this._sfx = new SeasonFX(100));
+      const box = kind === 'firefly' ? { x: 0, y: waterY * 0.5, w: W, h: waterY * 0.5 } : kind === 'shimmer' ? { x: 0, y: waterY * 0.62, w: W, h: waterY * 0.38 } : { x: 0, y: 0, w: W, h: waterY + 4 };
+      fx.update(dt, kind, box, { wind: Atmos.wind(t, this.weather), heavy: this.weather !== 'sunny' && this.weather !== 'night' });
+      fx.draw(ctx);
+    }
     if (this.rain.length) {
       ctx.strokeStyle = 'rgba(200,220,240,0.35)'; ctx.lineWidth = 1; ctx.beginPath();
       for (const r of this.rain) {
@@ -615,12 +703,26 @@ class FishingEnv {
         const p = (t * 1.3 + i * 0.37) % 1, rx = (i * 211.7 + Math.floor(t * 1.3 + i * 0.37) * 97) % W;
         ctx.globalAlpha = 1 - p; ctx.beginPath(); ctx.ellipse(rx, this.waveY(rx, t), 2 + p * 12, 1 + p * 3, 0, 0, Math.PI * 2); ctx.stroke();
       }
-      ctx.globalAlpha = 1;
+      // V5-V: splash crowns — two droplets kicked up where each drop lands (one batched path)
+      ctx.globalAlpha = 1; ctx.fillStyle = 'rgba(225,238,250,0.6)'; ctx.beginPath();
+      const ns = this.weather === 'storm' ? 14 : 9;
+      for (let i = 0; i < ns; i++) {
+        const p = (t * 1.7 + i * 0.29) % 1; if (p > 0.45) continue;
+        const rx = (i * 157.3 + Math.floor(t * 1.7 + i * 0.29) * 131) % W, ry = this.waveY(rx, t), u = p / 0.45, h = Math.sin(u * Math.PI) * 6;
+        for (const sd of [-1, 1]) { const dx = rx + sd * (2 + u * 5); ctx.moveTo(dx + 1, ry - h); ctx.arc(dx, ry - h, 1 - u * 0.5, 0, Math.PI * 2); }
+      }
+      ctx.fill();
     }
     if (this._fogSprite) {
       for (let i = 0; i < 4; i++) {
         const fw = W * 0.9, fx = ((t * (6 + i * 3) + i * W * 0.37) % (W + fw)) - fw, fy = waterY * (0.3 + i * 0.25) - 30;
         ctx.globalAlpha = 0.8; ctx.drawImage(this._fogSprite, fx, fy, fw, 90);
+      }
+      // V5-V: low banks of fog lying on the water, drifting the other way (one extra layer at 中, two at 高)
+      const nl = typeof Atmos === 'undefined' || !Atmos.fx.on ? 0 : Atmos.fx.heavy ? 2 : 1;
+      for (let i = 0; i < nl; i++) {
+        const fw = W * 1.3, fx = W - (((t * (4 + i * 2.5) + i * W * 0.6) % (W + fw))), fy = waterY - 40 + i * 26;
+        ctx.globalAlpha = 0.65 - i * 0.15; ctx.drawImage(this._fogSprite, fx, fy, fw, 70);
       }
       ctx.globalAlpha = 1;
     }

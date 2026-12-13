@@ -4378,3 +4378,41 @@ body.v4d-photo #story-ring, body.v4d-photo #env-pop, body.v4d-photo #panel-backd
 .v5o-ds-market.v5o-cold > svg { color: var(--kelp-300); }
 .v5o-env-market { color: #ffe3a3; }
 /* ===== END V5-O ===== */
+/* ===== V5-V ===== */
+/* Town: season particles drift over the map (below the name labels and the HUD) */
+#v5v-town-fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+#city-map-svg .cm-tint, #city-map-svg .cm-night { transition: fill 2.5s ease, opacity 2.5s ease; }
+
+/* Scene transition: a soft iris of deep water opening from the middle, with a few bubbles rising through it.
+   Never blocks input (pointer-events: none) and never delays the scene switch itself. */
+@property --v5v-r { syntax: '<length-percentage>'; inherits: false; initial-value: 0%; }
+#v5v-wipe { position: absolute; inset: 0; z-index: 3; pointer-events: none; opacity: 0; overflow: hidden; --v5v-r: 0%;
+  background: radial-gradient(circle at 50% 56%, rgba(7,22,36,0) 0, rgba(7,22,36,0) var(--v5v-r), rgba(9,30,48,.94) calc(var(--v5v-r) + 18%)); }
+#v5v-wipe.go { animation: v5vIris 380ms cubic-bezier(.2,.8,.2,1) both; }
+#v5v-wipe.lite { background: rgba(9,30,48,.8); }
+#v5v-wipe.lite.go { animation: v5vFade 220ms ease-out both; }
+@keyframes v5vIris { 0% { opacity: 1; --v5v-r: 0%; } 70% { opacity: 1; } 100% { opacity: 0; --v5v-r: 85%; } }
+@keyframes v5vFade { from { opacity: 1; } to { opacity: 0; } }
+#v5v-wipe i { position: absolute; bottom: -24px; left: calc(8% + var(--i) * 10.5%); width: calc(8px + var(--i) * 1.6px); height: calc(8px + var(--i) * 1.6px); border-radius: 50%;
+  border: 1.5px solid rgba(168,224,227,.7); background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.55), rgba(168,224,227,.08) 60%); opacity: 0; }
+#v5v-wipe.go i { animation: v5vBub 460ms cubic-bezier(.3,.7,.3,1) calc(var(--i) * 12ms) both; }
+#v5v-wipe.lite i { display: none; }
+@keyframes v5vBub { 0% { opacity: 0; transform: translateY(0); } 20% { opacity: .9; } 100% { opacity: 0; transform: translateY(calc(-60vh - var(--i) * 3vh)); } }
+@media (prefers-reduced-motion: reduce) { #v5v-wipe { display: none; } }
+
+/* Perf: glass panels without backdrop blur on phones (any 画质) and at 中 / 低 — re-blurring the moving canvas under
+   every HUD chip was the costliest composite. A soft top-lit gradient stands in for the frosted look. */
+html[data-quality="mid"], html[data-quality="low"] {
+  --glass: linear-gradient(180deg, rgba(20,46,66,.9) 0%, rgba(10,28,44,.87) 55%, rgba(8,24,38,.9) 100%);
+  --glass-strong: linear-gradient(180deg, rgba(18,42,62,.97) 0%, rgba(10,28,44,.95) 60%, rgba(8,24,38,.96) 100%);
+}
+@media (max-width: 740px) {
+  html { --glass: linear-gradient(180deg, rgba(20,46,66,.9) 0%, rgba(10,28,44,.87) 55%, rgba(8,24,38,.9) 100%);
+    --glass-strong: linear-gradient(180deg, rgba(18,42,62,.97) 0%, rgba(10,28,44,.95) 60%, rgba(8,24,38,.96) 100%); --glass-blur: none; }
+  html * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+}
+
+/* Shipyard: the caption card sits under the preview instead of over the sky (it covered the mast flag) */
+.v4a-pv .v4a-pv-cap { position: static; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; border-radius: 0; padding: 6px 12px 7px;
+  background: rgba(7,22,36,.82); border-top: 1px solid var(--glass-border); }
+/* ===== END V5-V ===== */

@@ -333,6 +333,7 @@ const BoatArt = {
   /** V4-I: the mast flag. (fx, fy) = top of the staff; C = the scene's light tint. */
   _flag(ctx, F, fx, fy, k, t, v, C) {
     const fl = Math.sin(t * 8) * 2 * k, len = (16 + v * 4) * k, wv = (u, a = 1) => Math.sin(t * 8 - u * 3) * 1.6 * k * u * a;
+    { const m = ctx.getTransform(), d = m.a || 1; this.lastFlag = { x: (m.a * fx + m.e) / d, y: (m.d * (fy - 2 * k) + m.f) / d, w: (len * 1.3 + 6 * k), h: 14 * k }; } // V5-V: where the flag is (tests: the caption must not cover it)
     ctx.save();
     if (F.id === 'pennant' || !F.col2) {
       ctx.fillStyle = C(F.col); ctx.beginPath(); ctx.moveTo(fx, fy); ctx.quadraticCurveTo(fx + 8 * k, fy + 1 + fl, fx + len, fy + 3 * k + fl); ctx.lineTo(fx, fy + 8 * k); ctx.closePath(); ctx.fill();

@@ -376,6 +376,11 @@ const AudioManager = {
     this.stingSnap(0.2);
   },
   sfxSpook() { if (!this._gc()) return; const t = this._t() + 0.004; this._burst(t, 0.16, 'bandpass', 1400, 1, 0.07, null, 500); this._glide(t + 0.02, 520, 390, 0.12, 0.05); },
+  /** V5-V: a thunder rumble `delay` s after a lightning flash (same synth as the ambient storm layer). */
+  sfxThunder(delay = 1) {
+    if (!this._gc() || !this._LAYERS.thunder) return;
+    try { this._LAYERS.thunder.fire.call(this, this._t() + Math.max(0, delay), 0.7, this._g.sfx); } catch (e) { /* audio is optional */ }
+  },
   sfxSplash() {
     if (!this._gc()) return; const t = this._t() + 0.004;
     this._burst(t, 0.5, 'bandpass', 1300, 0.6, 0.26, null, 350);

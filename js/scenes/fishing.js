@@ -206,13 +206,14 @@ class FishingScene {
   _geo() {
     const W = this.W, H = this.H, L = FishingEnv.layout(W, H);
     const boat = !!(FISH_ZONE_ENV[this.zone.id] || {}).boat;
-    const dockW = Math.round(Math.max(74, Math.min(170, W * 0.14)));
+    const dockW0 = Math.round(Math.max(74, Math.min(170, W * 0.14)));
+    const dockW = dockW0 + (W < 560 ? 26 : 0); // V5-V: phones get a longer dock so 团子's tail + lantern clear the left edge
     const deckY = L.waterY - (boat ? 14 : 9);
     const butt = { x: dockW * 0.66, y: deckY - 12 };
     const rodLen = Math.max(105, Math.min(250, Math.min(W * 0.24, L.waterY * 0.95)));
     const vs = Math.max(0.85, Math.min(1.9, Math.min(W, H * 1.6) / 600)); // fish view scale
     const castMin = butt.x + rodLen * 0.62 + 40, castMax = W - Math.max(36, W * 0.05);
-    return { ...L, boat, dockW, deckY, butt, rodLen, vs, castMin, castMax, catSpot: { x: butt.x - Math.max(16, dockW * 0.16), y: deckY } };
+    return { ...L, boat, dockW, dockW0, deckY, butt, rodLen, vs, castMin, castMax, catSpot: { x: butt.x - Math.max(16, dockW0 * 0.16), y: deckY } };
   }
   _rodTip(G, bend = 0, swing = 0) {
     const a = (G.rodA ?? -0.92) + swing - bend * 0.35; // V3-G: ice mode holds a short rod low over the hole
@@ -838,7 +839,7 @@ class FishingScene {
     // V4-R: the 4B cat stands on the dock, 1.4× bigger; expressions follow the line:
     //   惊讶 on a bite, 认真 while reeling, 委屈 when the fish escapes, 开心 / 得意 (big catch) on landing, 困 when tired
     const ck = Cat.GAME_K || 1;
-    const cs = G.catSpot, sc = Math.max(0.62, Math.min(1.15, G.dockW / 150)) * ck, bob = G.boat ? Math.sin(t * 1.4) * 2 : 0;
+    const cs = G.catSpot, sc = Math.max(0.62, Math.min(1.15, (G.dockW0 || G.dockW) / 150)) * ck, bob = G.boat ? Math.sin(t * 1.4) * 2 : 0;
     const y = G.deckY - 6 - (G.boat ? 4 : 0) + bob;
     const tip = this._rodTip(G, this.rodBend, this.rodSwing), u = 0.1;
     const grip = { x: G.butt.x + (tip.x - G.butt.x) * u, y: G.butt.y + (tip.y - G.butt.y) * u + bob };

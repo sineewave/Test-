@@ -476,10 +476,16 @@ class DiveWorld {
     const s = FISH_SKY_TOD[this.zone === 'deep' ? 'night' : tod] || FISH_SKY_TOD.noon;
     const top = -900;
     if (cam.y - 2000 < 0) {
-      const g = ctx.createLinearGradient(0, top, 0, 0);
-      g.addColorStop(0, s.top); g.addColorStop(0.6, s.mid); g.addColorStop(1, s.hor);
-      ctx.fillStyle = g; ctx.fillRect(x0 - 20, top - 400, x1 - x0 + 40, 400 - top);
-      ctx.fillStyle = _envCss(_envMix(s.hor, '#1d3a3a', 0.45));
+      // V5-V: the sky above the dive boat follows the shared time-of-day palette (cached per palette step)
+      const A = this.zone !== 'deep' && typeof Atmos !== 'undefined' ? Atmos.palette() : null, sk = A ? A.sky : null;
+      const gk = A ? A.key : 'tod:' + tod;
+      if (this._skyGK !== gk) {
+        this._skyGK = gk; const g = this._skyG = ctx.createLinearGradient(0, top, 0, 0);
+        g.addColorStop(0, sk ? _envCss(sk.top) : s.top); g.addColorStop(0.6, sk ? _envCss(sk.mid) : s.mid); g.addColorStop(1, sk ? _envCss(sk.hor) : s.hor);
+        this._shoreC = _envCss(_envMix(sk ? sk.hor : s.hor, A && A.night > 0.5 ? '#050a18' : '#1d3a3a', 0.45));
+      }
+      ctx.fillStyle = this._skyG; ctx.fillRect(x0 - 20, top - 400, x1 - x0 + 40, 400 - top);
+      ctx.fillStyle = this._shoreC;
       ctx.beginPath(); ctx.moveTo(x0 - 20, 0);
       for (let x = Math.floor((x0 - 20) / 40) * 40; x <= x1 + 40; x += 40) ctx.lineTo(x, -18 - 26 * (0.5 + 0.5 * Math.sin(x * 0.0023 + 1) * Math.sin(x * 0.0061)));
       ctx.lineTo(x1 + 40, 0); ctx.fill();
