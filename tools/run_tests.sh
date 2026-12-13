@@ -37,5 +37,6 @@ run bubble        node tools/playtests/bubble/playtest.js
 run polish        node tools/playtests/polish/playtest.js
 run cat           node tools/playtests/cat/playtest.js
 run bloodline     node tools/playtests/bloodline/playtest.js
+run revival       node tools/playtests/revival/playtest.js
 echo; [ $fail = 0 ] && echo "ALL TESTS PASSED" || echo "SOME TESTS FAILED"
 exit $fail

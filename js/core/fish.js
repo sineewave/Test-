@@ -47,9 +47,7 @@ class Fish {
     this.generation = 1; // wild=1, first bred=2, etc.
     this.tameness = 0;   // 0-100: 0=wild/flees, 100=tame/swims toward food
 
-    // 被动收益时间戳
-    const rate = INCOME_RATES[this.def.rarity];
-    this.nextIncome = Date.now() + rate.interval*1000;
+    // V5-O: no real-time passive income timestamp any more (tank drops run on the game clock)
   }
   // Move this same fish (identity, genes, level… preserved) into a scene,
   // resetting only transient motion/scene state.
@@ -62,10 +60,6 @@ class Fish {
     this.vy = 0;
     this.facing = this.vx>0?1:-1; this.targetFacing = this.facing; this.flipT = 1;
     this.wobble = 0; this.fleeTimer = 0;
-    if(scene==='tank'){
-      const rate = INCOME_RATES[this.def.rarity];
-      this.nextIncome = Date.now() + rate.interval*1000;
-    }
     return this;
   }
   gainXp(amount) {

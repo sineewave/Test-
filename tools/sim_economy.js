@@ -50,12 +50,7 @@ function simulate({ days, seed, bench, ch6By, routesOnly }) {
   let realMs = 0;
   Date.now = () => REAL0 + realMs;
   const realDateStr = () => new Date(REAL0 + realMs).toDateString();
-  window.getMarketCatFactor = function (catKey) { // same formula as data.js, on the simulated date
-    const s = realDateStr() + catKey; let h = 0;
-    for (let i = 0; i < s.length; i++) h = Math.imul(31, h) + s.charCodeAt(i) | 0;
-    const lo = typeof MARKET_FACTOR_MIN === 'number' ? MARKET_FACTOR_MIN : 0.6, span = typeof MARKET_FACTOR_SPAN === 'number' ? MARKET_FACTOR_SPAN : 1.4;
-    return Math.round((lo + (((h >>> 0) % 1000) / 1000) * span) * 100) / 100;
-  };
+  // V5-O: the market runs on game days now (js/core/data.js getMarketCatFactor reads the save clock) — no override
   window.requestAnimationFrame = () => 0;
   if (Game.raf) cancelAnimationFrame(Game.raf);
   clearInterval(Clock._timer); Clock._timer = null;
@@ -926,7 +921,7 @@ function exploitChecks() {
   out.invaderMaxPerDay = Math.max(...Object.values(P7_INVADERS).map(i => i.reward[1]));
   out.passoutFineCap = typeof P5_PASSOUT_FINE_CAP === 'number' ? P5_PASSOUT_FINE_CAP : 'none (10%)';
   out.barsPerDay = typeof P5_BARS_PER_DAY === 'number' ? P5_BARS_PER_DAY : 'unlimited';
-  out.bountyRefreshRealHours = BOUNTY_REFRESH_MS / 3600000;
+  out.bountyRefreshGameDays = typeof BOUNTY_REFRESH_DAYS === 'number' ? BOUNTY_REFRESH_DAYS : BOUNTY_REFRESH_MS / 86400000; // V5-O
   return out;
   }
 }

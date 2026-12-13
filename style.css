@@ -4350,3 +4350,31 @@ body.v4d-photo #story-ring, body.v4d-photo #env-pop, body.v4d-photo #panel-backd
   color: var(--text-100); background: rgba(8,26,40,.9); border: 1px solid var(--hairline); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (prefers-reduced-motion: reduce) { .fds-thumb.bl-aw-frame::before, .cx-card.is-awakened::after { animation: none; } }
 /* ===== END V5-G ===== */
+/* ===== V5-O: 1.0 精华回归 — bubble struggle, market trend board, market news, drops stat ===== */
+/* 泡泡 button while a fish wriggles: a hot pulse that says 「点我」 */
+.dv-btn-bub.urgent { filter: none; border-color: #ffb347; animation: v5oBubUrgent .5s ease-in-out infinite alternate; }
+.dv-btn-bub.urgent::after { content: '补吹'; position: absolute; top: -10px; left: 50%; transform: translateX(-50%); padding: 1px 7px; border-radius: 9px; background: #ff8a4c; color: #fff; font: 800 11px/16px var(--font, sans-serif); white-space: nowrap; pointer-events: none; box-shadow: 0 2px 6px rgba(0,8,16,.35); }
+@keyframes v5oBubUrgent { from { box-shadow: 0 0 0 3px rgba(255,179,71,.35), 0 0 12px rgba(255,138,76,.35); transform: scale(1); } to { box-shadow: 0 0 0 9px rgba(255,179,71,.12), 0 0 26px rgba(255,138,76,.6); transform: scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .dv-btn-bub.urgent { animation: none; box-shadow: 0 0 0 5px rgba(255,179,71,.4); } }
+/* market board: trend arrow + change since yesterday, hot / cold marks */
+.v5o-mrow .v5o-mname { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.v5o-mrow .v5o-tag { font-size: 10px; font-weight: 800; line-height: 15px; padding: 0 5px; border-radius: 8px; background: rgba(255,138,107,.18); color: var(--coral-400); }
+.v5o-mrow.v5o-cold .v5o-tag { background: rgba(140,200,160,.16); color: var(--kelp-300); }
+.v5o-mrow.v5o-hot { border-color: rgba(255,138,107,.45); background: linear-gradient(90deg, rgba(255,138,107,.12), var(--surface-1)); }
+.v5o-mrow .v5o-delta { font-size: 11px; font-weight: 600; opacity: .8; margin-left: 3px; }
+@media (max-width: 640px) {
+  .v5o-mrow { flex-wrap: wrap; height: auto; min-height: 48px; row-gap: 0; padding-top: 4px; padding-bottom: 4px; align-content: center; }
+  .v5o-mrow .v5o-mname { flex: 1 0 100%; }
+  .v5o-mrow .trend { margin-left: 0; }
+  .v5o-mrow .v5o-tag { font-size: 9px; padding: 0 4px; }
+}
+/* day summary: 龟婆婆's market news for tomorrow */
+.v5o-ds-market { display: flex; align-items: center; gap: 8px; margin: 8px var(--sp-5) 0; padding: 6px 10px; border-radius: 12px; background: rgba(255,224,138,.12); border: 1px solid rgba(255,224,138,.3); font-size: 13px; font-weight: 600; color: var(--text-100, #f4ead8); line-height: 1.35; }
+.v5o-ds-market.v5o-cold, .v5o-ds-market.v5o-flat { background: rgba(168,224,227,.08); border-color: rgba(168,224,227,.2); }
+.v5o-ds-market > span:not(.v5o-face) { flex: 1; min-width: 0; }
+.v5o-ds-market .v5o-face { flex: 0 0 30px; width: 30px; height: 30px; border-radius: 50%; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; }
+.v5o-ds-market .v5o-face svg { width: 30px; height: 30px; }
+.v5o-ds-market > svg { flex: 0 0 auto; color: var(--coral-400); }
+.v5o-ds-market.v5o-cold > svg { color: var(--kelp-300); }
+.v5o-env-market { color: #ffe3a3; }
+/* ===== END V5-O ===== */

@@ -71,7 +71,7 @@ const SHOP_ITEMS_PEARL = [
   { id:'breed_boost',  name:'繁育催化剂', icon:'⚗️',  desc:'下一次产卵间隔减半（单次有效，产卵时消耗1个）',         price:3,  maxOwn:5 },
   { id:'lucky_gene',   name:'幸运基因液', icon:'🧬',  desc:'下一窝卵突变概率×2（单次有效，产卵时消耗1个）',       price:5,  maxOwn:3 },
   { id:'golden_tank',  name:'黄金鱼缸',   icon:'🏆',  desc:'鱼缸容量永久+10',                       price:25, maxOwn:1 },
-  { id:'skin_slot',    name:'外观皮肤',   icon:'🎨',  desc:'敬请期待',                              price:15, maxOwn:0 },
+  { id:'skin_slot',    name:'珍珠礼服',   icon:'🎨',  desc:'衣柜限定：缀满小珍珠的白色礼服，买下放进家里的衣柜', price:15, maxOwn:1 }, // V5-O: was a 「敬请期待」 placeholder; js/revival.js grants the wardrobe piece
 ];
 
 /* ============================================
@@ -112,11 +112,20 @@ function _seededRand(seed) {
   let s=seed|0;
   return ()=>{ s=(Math.imul(s,1664525)+1013904223)|0; return (s>>>0)/4294967296; };
 }
-const BOUNTY_REFRESH_MS = 2.5 * 3600 * 1000;
+// V5-O: bounties, the flash bounty and the market stock run on the save's game clock (js/core/clock.js),
+// not the real date: a game day is ~20 real minutes and only ends when you sleep.
+const BOUNTY_REFRESH_DAYS = 2;                 // the bounty board posts new orders every 2nd morning (06:00)
+const BOUNTY_REFRESH_MS = BOUNTY_REFRESH_DAYS * 20 * 3600 * 1000; // ≈ one board's life in game ms (tools/sim_economy.js reads it)
+const FLASH_BOUNTY_HOURS = 6;                  // a flash bounty lasts 6 game hours (06–12, 12–18, 18–24, 24–02)
+function _gameNowMs() { return typeof _getGameMs === 'function' ? _getGameMs() : Date.now(); }
+function _gameDay(gs) { return (gs && gs.clock && gs.clock.day) || (typeof Clock !== 'undefined' ? Clock.state().day : 1) || 1; }
+/** Game ms of 06:00 on a game day. */
+function _gameMorningMs(day) { return ((day - 1) * 1440 + (typeof CLOCK_DAY_START === 'number' ? CLOCK_DAY_START : 360)) * 60000; }
 
 function _getBounties(gs) {
-  const now=Date.now();
-  if(!gs.bounties||!gs.bounties.refreshAt||now>=gs.bounties.refreshAt){
+  const now=_gameNowMs();
+  // V5-O: boards saved by older versions carry a real-time refreshAt — re-post them once on the game clock
+  if(!gs.bounties||!gs.bounties.v5o||!gs.bounties.refreshAt||now>=gs.bounties.refreshAt){
     _refreshBounties(gs,now);
   }
   // migrate old status 'active' → 'available'
@@ -126,8 +135,8 @@ function _getBounties(gs) {
 function _refreshBounties(gs, now) {
   // Claimed orders are dropped so fresh bounties replace them; accepted/complete ones carry over.
   const kept=(gs.bounties?.orders||[]).filter(o=>o.status==='accepted'||o.status==='complete');
-  const nextRefresh=now+(2+Math.random())*3600*1000;
-  const rng=_seededRand(now&0x7fffffff);
+  const day=_gameDay(gs), nextRefresh=_gameMorningMs(day+BOUNTY_REFRESH_DAYS); // V5-O: every 2nd game morning
+  const rng=_seededRand((day*7919+(now/60000|0))&0x7fffffff);
   // no legendaries (near-impossible orders) and only fish that can bite this season
   const season=typeof fishSpawnContext==='function'?fishSpawnContext().season:null;
   const inSeason=f=>{const s=typeof FISH_INFO!=='undefined'&&FISH_INFO[f.id]?.seasons;return !s||!season||s.includes(season);};
@@ -145,13 +154,14 @@ function _refreshBounties(gs, now) {
     const count=fish.rarity==='common'?3+Math.floor(rng()*3):fish.rarity==='uncommon'?2+Math.floor(rng()*2):1;
     newOrders.push({fishTypeId:fish.id,count,reward:Math.ceil(fish.basePrice*count*(1.5+rng()*0.5)),progress:0,status:'available'});
   }
-  gs.bounties={refreshAt:nextRefresh,orders:newOrders};
+  gs.bounties={refreshAt:nextRefresh,orders:newOrders,v5o:1};
 }
 
 function _getFlashBounty(gs) {
-  const now = Date.now();
-  const period = Math.floor(now / (4*3600*1000));
-  if(gs.flashBounty?.period === period && gs.flashBounty.status !== 'expired') return gs.flashBounty;
+  // V5-O: periods of FLASH_BOUNTY_HOURS game hours (old saves stored a real-time period → a new one is posted)
+  const len = FLASH_BOUNTY_HOURS*3600*1000, now = _gameNowMs();
+  const period = Math.floor(now / len);
+  if(gs.flashBounty?.v5o && gs.flashBounty.period === period && gs.flashBounty.status !== 'expired') return gs.flashBounty;
   const rng = _seededRand((period * 137 + 53) & 0x7fffffff);
   const pool = Object.values(FISH_TYPES).filter(f => f.catchable && (f.rarity==='uncommon'||f.rarity==='rare') && v4cReachable(f.id, gs)); // V4-C
   const fish = pool[Math.floor(rng() * pool.length)];
@@ -160,16 +170,16 @@ function _getFlashBounty(gs) {
     period, fishTypeId:fish.id, count,
     reward: Math.ceil(fish.basePrice * count * 5),
     pearls: fish.rarity==='rare' ? 2 : 1,
-    progress: 0, status:'available',
-    expiresAt: (period+1) * 4*3600*1000,
+    progress: 0, status:'available', v5o: 1,
+    expiresAt: (period+1) * len, // game ms
   };
   return gs.flashBounty;
 }
 
 function _getDailyAquaStock(gs) {
-  const today=new Date().toDateString();
+  const today='D'+_gameDay(gs); // V5-O: one stock per game day
   if(gs.aquaStock?.date===today) return gs.aquaStock.items;
-  const rng=_seededRand(today.split('').reduce((a,c)=>a*31+c.charCodeAt(0),17));
+  const rng=_seededRand(_strHash('aqua-stock|'+today)); // V5-O: hashed (consecutive day keys differ by one char)
   const buyable=Object.values(FISH_TYPES).filter(f=>f.catchable&&f.rarity!=='legendary'&&!(f.id>60&&FISH_INFO[f.id]&&FISH_INFO[f.id].routes)); // V4-C: the voyage-route species are never sold at the market
   const items=buyable.map(def=>{
     const pool=Object.entries(_CV_WEIGHTS).map(([k,v])=>({k,w:v[def.rarity]||0}));
@@ -213,9 +223,9 @@ function aquaBuyPrice(gs, typeId, variant) {
 }
 
 function _getDailyPearlStock(gs) {
-  const today=new Date().toDateString();
+  const today='D'+_gameDay(gs); // V5-O: one stock per game day
   if(gs.aquaStock?.pearlDate===today) return gs.aquaStock.pearlItems||[];
-  const rng=_seededRand((today+'P').split('').reduce((a,c)=>a*31+c.charCodeAt(0),37));
+  const rng=_seededRand(_strHash('aqua-pearl|'+today)); // V5-O
   // 1 legendary fish + 1 rare fish with guaranteed fancy variant
   const legendaries=Object.values(FISH_TYPES).filter(f=>f.rarity==='legendary'&&f.tankable);
   const rares=Object.values(FISH_TYPES).filter(f=>f.rarity==='rare'&&f.tankable);

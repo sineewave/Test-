@@ -60,7 +60,7 @@ const QuestLog = {
       if (typeof Chapter4.ready === 'function' && Chapter4.ready()) return { ...base, status: 'waiting', objective: '小鲸号修好啦！船长说要教你潜水——去码头的海图看看，或者等明天早上他来找你。' };
       return { ...base, status: 'locked', objective: '修好小鲸号之后，船长会教你潜水。' };
     }
-    return { ...base, status: 'locked', objective: '潜水篇即将开放。' };
+    return { ...base, status: 'locked', objective: '修好小鲸号之后，船长会教你潜水。' }; // V5-O: was a 「即将开放」 placeholder
   },
   all() { return (typeof STORY_CHAPTERS !== 'undefined' ? STORY_CHAPTERS.map(c => c.n) : [1, 2, 3, 4, 5, 6]).map(n => this.info(n)); },
   /** After the last chapter: the long goals (full codex — 80 species since V4-C, prints, resident stories). */

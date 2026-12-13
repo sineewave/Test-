@@ -30,7 +30,13 @@ const BUB = {
   spiralHold: 0.55, spiralO2: 9, spiralT: 1.8, spiralR: 96,
   sell: 1.2, mood: 8, photosNeed: 5,
   bigPerDive: 1,        // V4-I: fragile camera creatures a dive can take home (the rest are for the camera)
+  // V5-O (1.0 revival): an uncommon-or-better fish wriggles in a single bubble. 补吹一口 — tap the bubble or 泡泡 —
+  // inside the window (s, by rarity; a little longer at Lv2 / Lv3) or it breaks free; part of the bubble's O₂ comes back.
+  strug: { uncommon: 1.8, rare: 1.3, legendary: 1.0 }, strugLv: { 1: 1, 2: 1.15, 3: 1.3 }, strugRefund: 0.5,
+  strugTapR: 64,        // min tap radius around a wriggling bubble, in screen px (≥ 128 px across on a phone)
 };
+/** V5-O: haptics on phones that support them (never throws). */
+const _bubBuzz = p => { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) { /* optional */ } };
 const BUB_STAGES = ['none', 'photos', 'show', 'done', 'spiral', 'master'];
 
 /* ---------- icons ---------- */
@@ -247,6 +253,11 @@ const BubbleSfx = {
   pop() { this.glide(900, 380, 0.07, 0.07, 'sine'); this._t(1568, 'sine', 0.05, 0.003, 0.02, 0.22, 0.06); this._t(2093, 'sine', 0.04, 0.003, 0.02, 0.3, 0.12); },
   bounce() { this.glide(320, 180, 0.14, 0.06, 'triangle'); this.glide(200, 300, 0.12, 0.04, 'sine', 0.1); },
   nope() { this._t(330, 'sine', 0.05, 0.01, 0.04, 0.12); this._t(262, 'sine', 0.05, 0.01, 0.05, 0.16, 0.1); },
+  // V5-O: struggle cues — the wriggle alarm, the tick as time runs out, 补吹一口 saved it, it broke free
+  wriggle() { [1175, 1397, 1175, 1397].forEach((f, i) => this._t(f, 'triangle', 0.05, 0.003, 0.02, 0.05, i * 0.07)); },
+  tick(k) { this._t(900 + k * 500, 'square', 0.022, 0.001, 0.005, 0.03); },
+  saved() { this.glide(520, 1180, 0.16, 0.05, 'sine'); [1568, 2093, 2637].forEach((f, i) => this._t(f, 'sine', 0.05, 0.004, 0.04, 0.35, 0.08 + i * 0.06)); },
+  escape() { this.glide(700, 240, 0.22, 0.07, 'triangle'); this.pop(); if (typeof DiveSfx !== 'undefined') DiveSfx.splash?.(); },
   snip() { this._t(2400, 'square', 0.035, 0.001, 0.004, 0.03); this._t(1700, 'square', 0.03, 0.001, 0.004, 0.04, 0.03); this.glide(500, 260, 0.1, 0.03, 'triangle', 0.02); },
   /** 鲸歌: slow, low glides. */
   song(k = 1) {
@@ -376,6 +387,7 @@ if (typeof DiveScene !== 'undefined') {
       this._floater('靠近海底才能吹泡泡', c.x, c.y - 62, '#bfefff', 16, 1.8, true);
     },
     bubbleStart() {
+      if (this._bubStruggling()) { this.bubbleTopUp(); return false; } // V5-O: 补吹一口 beats a new bubble
       if (!this._bubCan(false)) return false;
       if (this.photo.on) this.toggleCamera(false);
       const B = this.bub; B.charging = true; B.k = 0; B.hold = 0; B.tick = 0; B.readyT = 0; B.spiralReady = false;
@@ -396,7 +408,7 @@ if (typeof DiveScene !== 'undefined') {
       if (this.o2 - cost < 2) { this._floater('氧气不够吹泡泡了', c.x, c.y - 60, '#ff8a6b', 15, 1.6); BubbleSfx.nope(); return false; }
       this.o2 -= cost;
       const m = this._bubMouth(r);
-      B.list.push({ x: m.x, y: m.y, r, vx: c.facing * 18 + c.vx * 0.2, vy: -30, t: 0, ph: Math.random() * 6, o: null, state: 'rise', bounced: 0, life: 5.5 });
+      B.list.push({ x: m.x, y: m.y, r, vx: c.facing * 18 + c.vx * 0.2, vy: -30, t: 0, ph: Math.random() * 6, o: null, state: 'rise', bounced: 0, life: 5.5, cost }); // V5-O: cost → the escape refund
       BubbleSkill.st(this.gs).blown++;
       this._floater(`-${cost} 氧气`, c.x, c.y - 44, '#8fe0ff', 14, 1.2);
       c.expr = { k: 'happy', t: 0.9 };
@@ -500,6 +512,7 @@ if (typeof DiveScene !== 'undefined') {
           b.o = { o, big, arr }; b.state = 'carry'; b.ct = 0; b.r = Math.max(b.r, half + 6); b.vy = -26; b.vx *= 0.3;
           this._sparkle(o.x, o.y, 10, '#d8f6ff');
           BubbleSfx.wrap();
+          this._bubStrugStart(b); // V5-O
           return true;
         };
         for (const o of this.fish.slice()) { if (o.friend || o.f.captured) continue; if (tryWrap(o, this.fish, false)) break; }
@@ -512,6 +525,14 @@ if (typeof DiveScene !== 'undefined') {
           if (tryWrap(g, this.big, true)) break;
         }
         if (b.t > b.life || b.y - b.r < w.waveY(b.x, t) + 4) this._bubPop(b, false);
+      } else if (b.state === 'carry' && b.strug) { // V5-O: wriggling — hovers, shakes, counts down
+        const S = b.strug, was = S.t; S.t -= dt;
+        b.vy = Math.max(b.vy * Math.exp(-3 * dt), -14); b.vx *= Math.exp(-2 * dt);
+        b.x += (b.vx + Math.sin(b.t * 19 + b.ph) * 30) * dt; b.y += b.vy * dt;
+        const o = b.o.o; o.x = b.x; o.y = b.y; o.f.x = b.x; o.f.y = b.y;
+        b.wob = Math.max(b.wob || 0, 0.7);
+        const k = 1 - S.t / S.max; if (Math.floor(was * 4) !== Math.floor(S.t * 4) && S.t > 0) BubbleSfx.tick(k);
+        if (S.t <= 0) this._bubEscape(b);
       } else if (b.state === 'carry') {
         b.ct += dt;
         b.vy = Math.max(-60, b.vy - 30 * dt);
@@ -559,10 +580,78 @@ if (typeof DiveScene !== 'undefined') {
       if (n) { BubbleSfx.wrap(); this._floater(`泡泡螺旋圈住了 ${n} 条鱼！`, S.cx, S.cy - 120, '#ffe08a', 17, 2, true); this.shake = 0.12; }
       else this._floater(skipped ? '网兜满了，泡泡帘子散开了' : '帘子里没有鱼……对准鱼群再试试', S.cx, S.cy - 110, '#bfefff', 15, 1.8);
     },
+    /* ---------- V5-O: the struggle (1.0's needsConfirm / escapeTimer, made fair for phones) ---------- */
+    _bubStrugWin(f) {
+      const base = f && f.def && BUB.strug[f.def.rarity]; if (!base) return 0;
+      return Math.round(base * (BUB.strugLv[BubbleSkill.lv(this.gs)] || 1) * 100) / 100;
+    },
+    _bubStruggling() { const B = this.bub; return !!(B && B.list.some(b => b.strug && !b.dead)); },
+    _bubStrugStart(b) {
+      const win = this._bubStrugWin(b.o.o.f); if (!win) return false;
+      b.strug = { t: win, max: win }; b.vy = -10; b.wob = 1;
+      this._floater('它在挣扎！', b.x, b.y + b.r + 44, '#ffd76a', 16, Math.min(1.4, win), true); // under the bubble: the 「补吹一口！」 label sits above it
+      BubbleSfx.wriggle(); _bubBuzz([25, 40, 25]);
+      this.stats.bubStruggles = (this.stats.bubStruggles || 0) + 1;
+      this._bubHudSync(true);
+      GameBus.emit('dive:bubble-struggle', b.o.o.f.type, win);
+      return true;
+    },
+    /** 补吹一口: the most urgent wriggling bubble is sealed and carries on to the bag. */
+    bubbleTopUp(b) {
+      const B = this.bub; if (!B) return false;
+      b = b || B.list.filter(q => q.strug && !q.dead).sort((p, q) => p.strug.t - q.strug.t)[0];
+      if (!b || !b.strug) return false;
+      const left = b.strug.t / b.strug.max;
+      b.strug = null; b.ct = 0; b.vy = -40; b.wob = 1;
+      this._sparkle(b.x, b.y, 16, '#fff2b0'); this._sparkle(b.x, b.y, 8, '#d8f6ff');
+      B.fx.push({ k: 'ring', x: b.x, y: b.y, r: b.r, t: 0, life: 0.5, gold: true });
+      this._floater(left > 0.6 ? '补吹一口！稳稳套住' : '好险！套住了', b.x, b.y - b.r - 16, '#ffe08a', 17, 1.4, true);
+      BubbleSfx.saved(); _bubBuzz(18);
+      this.cat.expr = { k: 'happy', t: 1.2 };
+      this.stats.bubSaved = (this.stats.bubSaved || 0) + 1;
+      this._bubTapT = performance.now();
+      this._bubHudSync(true);
+      GameBus.emit('dive:bubble-saved', b.o.o.f.type);
+      return true;
+    },
+    /** Too slow: pop + splash, the fish swims off, part of the bubble's oxygen comes back. */
+    _bubEscape(b, quiet) {
+      const { o, arr } = b.o, f = o.f;
+      b.strug = null;
+      this._bubPop(b, false);
+      f.captured = false;
+      if (arr === this.big) { o.x = b.x; o.y = b.y; if (!this.big.includes(o)) this.big.push(o); }
+      else this._dropFish(f, b.x, b.y);
+      this.stats.bubEscaped = (this.stats.bubEscaped || 0) + 1;
+      GameBus.emit('dive:bubble-escape', f.type);
+      if (quiet) return;
+      this._splash(b.x, b.y - 10, 12);
+      for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; this.particles.push({ k: 'spark', x: b.x, y: b.y, vx: Math.cos(a) * 140, vy: Math.sin(a) * 140 - 40, r: 2 + Math.random() * 2, life: 0.6, max: 0.6, col: '#cfefff' }); }
+      const back = Math.round((b.cost || 0) * BUB.strugRefund * 10) / 10;
+      if (back > 0) this.o2 = Math.min(this.o2Max || this.o2 + back, this.o2 + back);
+      this._floater('鱼挣脱了！', b.x, b.y - b.r - 14, '#ff9a7a', 19, 1.6, true);
+      if (back > 0) this._floater(`泡泡里的氧气回来了 +${back}`, b.x, b.y - b.r + 10, '#8fe0ff', 13, 1.5);
+      BubbleSfx.escape(); _bubBuzz([60, 50, 60]);
+      this.shake = Math.max(this.shake || 0, 0.12);
+      this.cat.expr = { k: 'sad', t: 1.4 };
+      this._bubHudSync(true);
+    },
+    /** A tap on the canvas (screen / logical px): seals a wriggling bubble when it lands on or near it. */
+    _bubTapAt(x, y) {
+      const B = this.bub, cam = this.cam; if (!B || !cam || !this._bubStruggling()) return false;
+      let best = null, bd = 1e9;
+      for (const b of B.list) {
+        if (!b.strug || b.dead) continue;
+        const sx = (b.x - cam.x) * cam.z + this.W / 2, sy = (b.y - cam.y) * cam.z + this.H / 2;
+        const d = Math.hypot(x - sx, y - sy), R = Math.max(BUB.strugTapR, (b.r + 30) * cam.z);
+        if (d <= R && d < bd) { bd = d; best = b; }
+      }
+      return best ? this.bubbleTopUp(best) : false;
+    },
     /** Surfacing / leaving: bubbles already carrying a fish land in the bag right away. */
     _bubFlush() {
       const B = this.bub; if (!B) return;
-      for (const b of B.list) if (b.state === 'carry' && b.o && !b.dead) this._bubPop(b, true);
+      for (const b of B.list) if (b.state === 'carry' && b.o && !b.dead) { if (b.strug) this._bubEscape(b, true); else this._bubPop(b, true); } // V5-O
       B.list = []; B.curtain = [];
     },
     /** Blackout / the predator: the bubbles burst and the fish swim off. */
@@ -618,10 +707,10 @@ if (typeof DiveScene !== 'undefined') {
       }
       // bubbles (with a fish inside when carrying)
       for (const b of B.list) {
-        const wob = b.wob ? (b.wob = Math.max(0, b.wob - 0.03)) : 0, r = b.r * (1 + wob * 0.15 * Math.sin(t * 30));
+        const wob = b.wob ? (b.wob = Math.max(0, b.wob - 0.03)) : 0, r = b.r * (1 + wob * (b.strug ? 0.09 : 0.15) * Math.sin(t * (b.strug ? 24 : 30)));
         if (b.o) {
           const o = b.o.o, f = o.f, fw = this._bubFishW(o, b.o.big), s = Math.min(1, (r * 1.75) / fw) * (b.o.big ? o.scale || 1 : 1);
-          ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(Math.sin(t * 2.2 + b.ph) * 0.25); ctx.scale(s, s);
+          ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.strug ? Math.sin(t * 17 + b.ph) * 0.55 : Math.sin(t * 2.2 + b.ph) * 0.25); ctx.scale(s, s); // V5-O: a wriggling fish thrashes
           f.x = 0; f.y = 0; try { drawFish(ctx, f, 0.016); } catch (e) { /* drawing only */ }
           ctx.restore(); f.x = b.x; f.y = b.y;
           // a soft glow so the wrapped fish reads as "safe"
@@ -629,6 +718,7 @@ if (typeof DiveScene !== 'undefined') {
           ctx.fillStyle = g; ctx.beginPath(); ctx.arc(b.x, b.y, r * 1.25, 0, Math.PI * 2); ctx.fill();
         }
         BubbleArt.draw(ctx, b.x, b.y, r, t, b.ph, 1, lite);
+        if (b.strug) this._bubDrawStrug(ctx, b, r, t); // V5-O
       }
       for (const f of B.fx) {
         const u = f.t / f.life; ctx.strokeStyle = f.gold ? `rgba(255,224,138,${(0.8 * (1 - u)).toFixed(3)})` : `rgba(230,250,255,${(0.8 * (1 - u)).toFixed(3)})`; ctx.lineWidth = 2.5 * (1 - u) + 0.5;
@@ -656,21 +746,50 @@ if (typeof DiveScene !== 'undefined') {
       }
     },
 
+    /** V5-O: the struggle cue — a countdown arc, an approach ring closing in, the tap zone and 「补吹一口！」. */
+    _bubDrawStrug(ctx, b, r, t) {
+      const S = b.strug, k = Math.max(0, S.t / S.max), z = this.cam ? this.cam.z : 1;
+      const col = k > 0.5 ? '#ffd76a' : k > 0.25 ? '#ffa94d' : '#ff6b5b';
+      const tapR = Math.max(BUB.strugTapR / z, r + 30);
+      ctx.save(); ctx.lineCap = 'round';
+      // the tap zone (generous on phones)
+      ctx.setLineDash([6 / z, 8 / z]); ctx.lineDashOffset = -t * 30; ctx.lineWidth = 2 / z; ctx.strokeStyle = 'rgba(255,240,200,0.35)';
+      ctx.beginPath(); ctx.arc(b.x, b.y, tapR, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      // approach ring: closes in on the bubble as time runs out
+      const ar = r + 8 + (tapR - r - 8) * k;
+      ctx.strokeStyle = col; ctx.globalAlpha = 0.55 + 0.45 * (1 - k); ctx.lineWidth = 3 / z;
+      ctx.beginPath(); ctx.arc(b.x, b.y, ar, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
+      // countdown arc
+      ctx.strokeStyle = 'rgba(10,30,50,0.45)'; ctx.lineWidth = 6 / z; ctx.beginPath(); ctx.arc(b.x, b.y, r + 8, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = col; ctx.lineWidth = 4.5 / z; ctx.beginPath(); ctx.arc(b.x, b.y, r + 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k); ctx.stroke();
+      // label
+      const pulse = 1 + 0.08 * Math.sin(t * 14);
+      ctx.translate(b.x, b.y - r - 22 / z); ctx.scale(pulse / z, pulse / z);
+      ctx.font = `900 17px ${_DV_FONT}`; ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(7,22,36,0.85)'; ctx.fillStyle = col;
+      ctx.strokeText('补吹一口！', 0, 0); ctx.fillText('补吹一口！', 0, 0);
+      ctx.font = `700 12px ${_DV_FONT}`; ctx.lineWidth = 4; ctx.fillStyle = '#eaf6ff';
+      const how = BUB._tapHint || (BUB._tapHint = (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ? '点泡泡' : '点泡泡 / 按 B');
+      ctx.strokeText(how, 0, 17); ctx.fillText(how, 0, 17);
+      ctx.restore();
+    },
+
     /* ---------- HUD button ---------- */
     _bubHudSync(force) {
       const b = this._bubBtn; if (!b || !this.bub) return;
       const sk = BubbleSkill.st(this.gs), on = !!(sk && sk.unlocked), C = this._bubC || (this._bubC = {});
       const ready = on && this.charged && !this.ride && this.cat.y > DIVE_SURFACE_Y && this._bubNearFloor();
-      const key = `${on}|${ready}|${this.bub.charging}|${sk ? sk.lv : 0}|${!!this.bub.spiralReady}`;
+      const urgent = this._bubStruggling(); // V5-O
+      const key = `${on}|${ready}|${this.bub.charging}|${sk ? sk.lv : 0}|${!!this.bub.spiralReady}|${urgent}`;
       if (!force && C.key === key && !this.bub.charging) return;
       C.key = key;
       b.classList.toggle('hidden', !on);
       b.classList.toggle('ready', ready);
       b.classList.toggle('on', !!this.bub.charging);
       b.classList.toggle('gold', !!this.bub.spiralReady);
+      b.classList.toggle('urgent', urgent); // V5-O: 补吹一口 — the button pulses while a fish wriggles
       b.style.setProperty('--k', (this.bub.charging ? this.bub.k : 0).toFixed(3));
       const lv = b.querySelector('.bub-lvb'); if (lv) lv.textContent = 'Lv' + (sk ? sk.lv : 1);
-      b.title = ready ? '按住蓄力，松开吹泡泡' : '靠近海底才能吹泡泡';
+      b.title = urgent ? '鱼在挣扎！点一下补吹一口' : ready ? '按住蓄力，松开吹泡泡' : '靠近海底才能吹泡泡';
     },
   });
 
@@ -684,4 +803,13 @@ if (typeof DiveScene !== 'undefined') {
   });
   window.addEventListener('keyup', e => { if (e.code === 'KeyB' && Game.dive && Game.dive.bub && Game.dive.bub.charging) { e.preventDefault(); Game.dive.bubbleRelease(); } });
   window.addEventListener('blur', () => { const d = typeof Game !== 'undefined' && Game.dive; if (d && d.bub && d.bub.charging) d.bubbleRelease(); });
+  // V5-O: tapping on / near a wriggling bubble = 补吹一口 (pointerdown, so it is instant; the touch still starts the joystick)
+  window.addEventListener('pointerdown', e => {
+    if (!live() || !Game.dive._bubStruggling()) return;
+    const c = Game.dive.canvas; if (!c || e.target !== c) return;
+    const p = Viewport.toLogical(c, e.clientX, e.clientY);
+    Game.dive._bubTapAt(p.x, p.y);
+  }, true);
+  // …and that tap is not also read as a tap on whatever lies under it (js/dive_pals.js tapAt)
+  if (P.tapAt) { const ot = P.tapAt; P.tapAt = function (...a) { if (performance.now() - (this._bubTapT || 0) < 450) return false; return ot.apply(this, a); }; }
 }

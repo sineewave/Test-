@@ -76,14 +76,8 @@ const GROWTH_STAGES = [
   { name:'精品', label:'精', minAge:7200, mult:3.5,  badgeClass:'badge-premium'  },
 ];
 
-// 被动收益（鱼在鱼缸里自动赚钱）
-const INCOME_RATES = {
-  common:    { interval: 21600, amount: 1 }, // 6小时赚1枚
-  uncommon:  { interval: 14400, amount: 2 }, // 4小时赚2枚
-  rare:      { interval:  7200, amount: 4 }, // 2小时赚4枚
-  legendary: { interval:  3600, amount: 8 }, // 1小时赚8枚
-};
-const PASSIVE_DAILY_CAP = 50; // 每天被动上限
+// V5-O: the old real-time passive income (INCOME_RATES / PASSIVE_DAILY_CAP) is gone; tank fish drop coins
+// on the game clock instead (js/scenes/tank_p7.js), each credited to the fish that dropped it.
 
 function getGrowthStage(ageSec) {
   let stage = GROWTH_STAGES[0];
@@ -96,19 +90,40 @@ const MARKET_CATS = {
   marine:     { name:'海水鱼', icon:'🐡', ids:new Set([2,3,4,5,6,10,11,18,21,22,24,25,26,30,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,60]) },
   deep:       { name:'深海鱼', icon:'🔦', ids:new Set([23,27,57,58,59]) },
 };
-function getMarketCatFactor(catKey) {
-  const s = new Date().toDateString() + catKey;
-  let h = 0;
-  for(let i=0;i<s.length;i++) h = Math.imul(31,h)+s.charCodeAt(i)|0;
-  const r = ((h>>>0)%1000)/1000;
-  // phase 9C: 0.75–1.45 (was 0.6–2.0) — a good market day is worth waiting for, not a 3× swing
-  return Math.round((MARKET_FACTOR_MIN + r*MARKET_FACTOR_SPAN)*100)/100;
+// V5-O: the fish market runs on in-game days (js/core/clock.js), not the real date. Each category drifts
+// smoothly: a mean-reverting random walk with a knot every MARKET_KNOT_DAYS game days, eased in between,
+// plus a little daily jitter — so a rising market keeps rising for a few days and the trend can be read.
+// Range 0.6–1.8 (phase 9C had 0.75–1.45 on the real date). Skewed so the average stays ≈ 1.13.
+const MARKET_FACTOR_MIN = 0.6, MARKET_FACTOR_SPAN = 1.2, MARKET_KNOT_DAYS = 4;
+function _marketHash(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
 }
-function getMarketFactor(typeId) {
-  for(const [k,c] of Object.entries(MARKET_CATS)) { if(c.ids.has(typeId)) return getMarketCatFactor(k); }
-  return getMarketCatFactor('marine');
+const _marketKnots = {};
+function _marketKnot(catKey, k) {
+  const a = _marketKnots[catKey] || (_marketKnots[catKey] = [_marketHash(catKey + '|0') * 0.6 + 0.2]);
+  while (a.length <= k) { const p = a[a.length - 1], r = _marketHash(catKey + '|' + a.length); a.push(Math.max(0, Math.min(1, p * 0.35 + r * 0.65))); }
+  return a[k];
 }
-const MARKET_FACTOR_MIN = 0.75, MARKET_FACTOR_SPAN = 0.7;
+function _marketDay() { return typeof Clock !== 'undefined' && Clock.state ? (Clock.state().day || 1) : 1; }
+function getMarketCatFactor(catKey, day = _marketDay()) {
+  day = Math.max(1, Math.floor(Number(day) || 1));
+  const k = Math.floor((day - 1) / MARKET_KNOT_DAYS), u = ((day - 1) % MARKET_KNOT_DAYS) / MARKET_KNOT_DAYS;
+  const s = (1 - Math.cos(u * Math.PI)) / 2, a = _marketKnot(catKey, k), b = _marketKnot(catKey, k + 1);
+  const v = Math.max(0, Math.min(1, a + (b - a) * s + (_marketHash(catKey + '#' + day) - 0.5) * 0.06));
+  return Math.round((MARKET_FACTOR_MIN + Math.pow(v, 1.25) * MARKET_FACTOR_SPAN) * 100) / 100;
+}
+/** Today's factor vs yesterday's: { f, prev, diff, dir: 'up' | 'down' | 'flat' }. */
+function getMarketTrend(catKey, day = _marketDay()) {
+  const f = getMarketCatFactor(catKey, day), prev = day > 1 ? getMarketCatFactor(catKey, day - 1) : f, diff = Math.round((f - prev) * 100) / 100;
+  return { f, prev, diff, dir: diff >= 0.04 ? 'up' : diff <= -0.04 ? 'down' : 'flat' };
+}
+function getMarketFactor(typeId, day) {
+  for(const [k,c] of Object.entries(MARKET_CATS)) { if(c.ids.has(typeId)) return getMarketCatFactor(k, day); }
+  return getMarketCatFactor('marine', day);
+}
 // Phase 9C balance: every sale (getSellPrice, stack sales) pays basePrice × this. basePrice itself also
 // feeds aquarium appeal, the contest, lab and bounty rewards, so those keep their own scale.
 const SELL_PRICE_MULT = 2;

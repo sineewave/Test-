@@ -987,11 +987,7 @@ const UIManager = {
       <div class="settings-row p9c-quality-row"><span class="settings-row-label">${icon('sparkle',20)}<span>画质<small class="settings-hint">${Quality.p.hint}</small></span></span><div class="p9c-seg" role="radiogroup" aria-label="画质">${Object.keys(Quality.LEVELS).map(q=>`<button class="p9c-seg-btn${Quality.level===q?' on':''}" role="radio" aria-checked="${Quality.level===q}" onclick="UIManager.setQuality('${q}')">${q}</button>`).join('')}</div></div>
       <div class="settings-row"><span class="settings-row-label">${icon('observe',20)}<span>观赏模式<small class="settings-hint">隐藏界面，只看鱼缸</small></span></span><button class="btn btn-sm" onclick="UIManager.toggleObsMode()">进入</button></div>
     </div></div>
-    <div class="settings-section"><div class="section-head">${icon('palette',16)}主题包</div><div class="theme-list">
-      <div class="theme-item active"><div class="theme-preview default-theme">${icon('check',18)}</div><div class="theme-name">默认深海</div></div>
-      <div class="theme-item locked"><div class="theme-preview retro-theme">${icon('lock',18)}</div><div class="theme-name">怀旧复古</div><div class="theme-badge">即将推出</div></div>
-      <div class="theme-item locked"><div class="theme-preview oil-theme">${icon('lock',18)}</div><div class="theme-name">油画风格</div><div class="theme-badge">即将推出</div></div>
-    </div></div>
+    ${'' /* V5-O: the 主题包 section (one theme + two 「即将推出」 placeholders) is removed */}
     <div class="settings-section"><div class="section-head">${icon('trophy',16)}成就<span class="count">${ach.length}</span></div><div class="achievements-list">
       ${ach.map(a=>`<div class="achievement-item">${icon('trophy',18)}${a.name}<small>${a.date}</small></div>`).join('')||_empty('trophy','还没有成就，多钓鱼、多繁育就会解锁',' compact')}
     </div></div>
@@ -1001,7 +997,7 @@ const UIManager = {
       <div class="stat-tile"><div class="k">${icon('fishing',14)}捕捞</div><div class="v">${gs.stats.caught}<small> 次</small></div></div>
       <div class="stat-tile"><div class="k">${icon('breed',14)}繁育</div><div class="v">${gs.stats.bred}<small> 次</small></div></div>
       <div class="stat-tile"><div class="k">${icon('wave',14)}放生</div><div class="v">${gs.stats.released}<small> 次</small></div></div>
-      <div class="stat-tile coin"><div class="k">${icon('coin',14)}今日被动收益</div><div class="v">${gs.dailyIncome}<small> / ${PASSIVE_DAILY_CAP}</small></div></div>
+      ${(()=>{ const td=typeof Aquarium!=='undefined'?Aquarium.today(gs):{drops:0,dropCoins:0}; return `<div class="stat-tile coin v5o-drops"><div class="k">${icon('coin',14)}今日鱼缸掉落</div><div class="v">${td.drops||0}<small> 次 · 拾到 ${td.dropCoins||0} 金币</small></div></div>`; })()}
     </div></div>`;
     el.querySelectorAll('.am-slider').forEach(inp=>{
       const out=inp.parentElement.querySelector('.am-val');
@@ -1352,7 +1348,7 @@ const UIManager = {
         <div class="shelf-item-price">${_pearl(item.price,16)}</div>
         <div class="shelf-item-desc">${item.desc}</div>
         <button class="btn btn-sm ${off?'disabled':'btn-primary'}" ${off?'disabled':''}
-          onclick="Game.buyShopItemPearl('${item.id}')">${comingSoon?'敬请期待':full?(item.maxOwn===1?'已拥有':'已满'):canAfford?'购买':'珍珠不足'}</button>
+          onclick="Game.buyShopItemPearl('${item.id}')">${comingSoon?'暂不出售':full?(item.maxOwn===1?'已拥有':'已满'):canAfford?'购买':'珍珠不足'}</button>
       </div>`;
     };
     const top=shelves.scrollTop;
@@ -1525,10 +1521,12 @@ const UIManager = {
     NPC.mount('turtle','npc-slot-aqua');
     const marketBoard=document.getElementById('aqua-market-board');
     if(marketBoard){
+      // V5-O: today's factor on the game day + the trend since yesterday (arrow, change) and a hot/cold mark
       marketBoard.innerHTML=Object.entries(MARKET_CATS).map(([key,cat])=>{
-        const f=getMarketCatFactor(key);
-        const tr=f>1.2?'up':f<0.85?'down':'flat';
-        return `<div class="market-row"><span class="cat-ic">${iconFor(key,18)}</span><span>${cat.name}</span><span class="trend trend-${tr}">${icon(tr,14)}×${f.toFixed(2)}</span></div>`;
+        const T=getMarketTrend(key), f=T.f, tr=T.dir;
+        const lvl=f>=1.35?'hot':f<=0.85?'cold':'';
+        const delta=T.diff?`${T.diff>0?'+':'−'}${Math.abs(T.diff).toFixed(2)}`:'±0';
+        return `<div class="market-row v5o-mrow${lvl?' v5o-'+lvl:''}" data-cat="${key}" title="昨天 ×${T.prev.toFixed(2)}"><span class="cat-ic">${iconFor(key,18)}</span><span class="v5o-mname">${cat.name}${lvl==='hot'?'<b class="v5o-tag">好价</b>':lvl==='cold'?'<b class="v5o-tag">低迷</b>':''}</span><span class="trend trend-${tr}">${icon(tr,14)}×${f.toFixed(2)}<small class="v5o-delta">${delta}</small></span></div>`;
       }).join('');
     }
     const stock=_getDailyAquaStock(gs);
@@ -1654,7 +1652,7 @@ const UIManager = {
     const fbHtml=(()=>{
       if(!fb||fb.status==='claimed') return '';
       const def=FISH_TYPES[fb.fishTypeId]; if(!def) return '';
-      const now=Date.now(), rem=Math.max(0,fb.expiresAt-now);
+      const now=_gameNowMs(), rem=Math.max(0,fb.expiresAt-now); // V5-O: game hours
       const hh=Math.floor(rem/3600000), mm=Math.floor((rem%3600000)/60000);
       const prog=fb.progress||0, pct=Math.min(100,Math.round(prog/fb.count*100));
       const isDone=fb.status==='complete';
@@ -1662,7 +1660,7 @@ const UIManager = {
         ?`<button class="btn btn-sm btn-primary" onclick="Game.claimFlashBounty()">${icon('gift',16)}领取奖励</button>`
         :`<span class="tag">进行中</span>`;
       return `<div class="flash-bounty-card${isDone?' flash-done':''}">
-        <div class="flash-header"><span>${icon('stamina',18)}紧急委托</span><span class="flash-timer">${hh}h${String(mm).padStart(2,'0')}m 后刷新</span></div>
+        <div class="flash-header"><span>${icon('stamina',18)}紧急委托</span><span class="flash-timer">还剩 ${hh} 小时${mm?` ${mm} 分`:''}</span></div>
         <div class="flash-body"><div class="flash-fish">${this._fishThumb(def.id)}</div>
           <div class="flash-info"><div class="flash-name">${def.name} ×${fb.count}</div>
             <div class="flash-reward">${_coin('+'+fb.reward,14)}${_pearl('+'+fb.pearls,14)}</div>
@@ -1703,17 +1701,14 @@ const UIManager = {
 
   // ── Shared timer update ───────────────────────────────────
   _updateTimers(){
-    const now=new Date(), midnight=new Date(now);
-    midnight.setHours(24,0,0,0);
-    const rem=Math.max(0,midnight-now);
-    const h=Math.floor(rem/3600000), m=Math.floor((rem%3600000)/60000), s=Math.floor((rem%60000)/1000);
-    const str=`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
-    ['shop-timer','aqua-timer'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent=str;});
+    // V5-O: everything restocks on the game clock — the market each morning, bounties every 2nd morning
+    const gs=Game.state; if(!gs||!gs.clock) return;
+    const st=document.getElementById('shop-timer'); if(st&&st.parentElement) st.parentElement.classList.add('hidden'); // the shop has no rotating stock
+    const at=document.getElementById('aqua-timer'); if(at) at.textContent='06:00';
     const bt=document.getElementById('bounty-refresh-timer');
-    if(bt&&Game.state?.bounties?.refreshAt){
-      const rem2=Math.max(0,Game.state.bounties.refreshAt-Date.now());
-      const bh=Math.floor(rem2/3600000),bm=Math.floor((rem2%3600000)/60000),bs=Math.floor((rem2%60000)/1000);
-      bt.textContent=`${String(bh).padStart(2,'0')}:${String(bm).padStart(2,'0')}:${String(bs).padStart(2,'0')}`;
+    if(bt&&gs.bounties?.refreshAt){
+      const days=Math.max(1,Math.round((gs.bounties.refreshAt-_gameMorningMs(gs.clock.day))/86400000));
+      bt.textContent=days<=1?'明早':days===2?'后天':`${days} 天后`;
     }
   },
 };
