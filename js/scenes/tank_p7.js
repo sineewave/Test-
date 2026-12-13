@@ -199,8 +199,9 @@ Object.assign(TankScene.prototype, {
         if (Math.random() < dt * (m - 60) / 40 / 75) {
           const pearl = Math.random() < 0.025;
           const v = pearl ? 0 : ({ common: 1, uncommon: 2, rare: 4, legendary: 8 }[f.def.rarity] || 1) + (Math.random() < 0.3 ? 1 : 0);
-          P.coins.push({ x: f.x, y: f.y + 6, vy: 18, kind: pearl ? 'pearl' : 'coin', v, age: 0, rest: false, ph: Math.random() * 6 });
+          P.coins.push({ x: f.x, y: f.y + 6, vy: 18, kind: pearl ? 'pearl' : 'coin', v, age: 0, rest: false, ph: Math.random() * 6, from: f.id }); // V5-O: from = the fish that dropped it
           td.drops++;
+          this._v5oCredit?.(f, pearl ? 'pearl' : 'coin', pearl ? 1 : v); // V5-O: 「+N 来自 小橘」 over that fish (js/revival.js)
           this._p7Snd([[1320, 'sine', 0.05, 0.003, 0.01, 0.08]]);
         }
       }

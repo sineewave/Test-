@@ -41,6 +41,13 @@ async function holdBub(p, ms, cdp) {
   else { await p.mouse.move(cx, cy); await p.mouse.down(); }
   return { top, cx, cy, release: async () => { if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); else await p.mouse.up(); } };
 }
+/** V5-O: an uncommon-or-better fish wriggles in the bubble — 补吹一口 with a real click / tap on 泡泡 (true if it was needed). */
+async function topUp(p, touch) {
+  for (let i = 0; i < 6; i++) { if (await E(p, () => Game.dive.bub.list.some(b => b.strug))) break; if (await E(p, () => Game.dive.bub.list.some(b => b.o && !b.strug))) return false; await p.waitForTimeout(50); }
+  if (!(await E(p, () => Game.dive.bub.list.some(b => b.strug)))) return false;
+  await realClick(p, '.dv-btn-bub', touch); await p.waitForTimeout(80);
+  return true;
+}
 /** Skip to the end of a StoryTalk dialogue and press its button (real click / tap). */
 async function finishTalk(p, touch) {
   await E(p, () => StoryTalk.skip());
@@ -157,8 +164,10 @@ async function desktop(b) {
     return o.f.id;
   });
   for (let i = 0; i < 12; i++) { await p.waitForTimeout(100); if (await E(p, () => Game.dive.bub.list.some(b => b.o))) break; }
+  const wr = await topUp(p); // V5-O
   await p.waitForTimeout(250);
   await shot(p, 'd_08_bubble_fish');
+  ok(await E(p, () => !Game.dive.bub.list.some(b => b.strug)), `wrapped fish settled in its bubble${wr ? ' (it wriggled — 补吹一口 on 泡泡)' : ''}`);
   for (let i = 0; i < 25; i++) { await p.waitForTimeout(150); if (await E(p, () => Game.dive.bag.length > 0)) break; }
   s = await E(p, id => { const d = Game.dive, f = d.bag.find(f => f.id === id); return { bag: d.bag.length, bubbled: !!(f && f.bubbled), catches: BubbleSkill.st().catches, gone: !d.fish.some(o => o.f.id === id) }; }, fid);
   ok(s.bag === 1 && s.bubbled && s.gone, `bubble wrapped the small fish → into the dive bag, marked unstressed (${JSON.stringify(s)})`);
@@ -172,7 +181,7 @@ async function desktop(b) {
   // fragile little reef fish (camera-only for the net) fit in a bubble
   await parkFloor(p, 2000, 80);
   const frag = await E(p, () => { const d = Game.dive; d._spawnBig(24); const g = d.big[d.big.length - 1]; d.bub.charging = true; d.bub.k = 0.6; d.bubbleRelease(); const bb = d.bub.list[0]; g.x = bb.x; g.y = bb.y - 100; g.by = g.y; g.sp = 0; return g.f.id; });
-  for (let i = 0; i < 30; i++) { await p.waitForTimeout(150); if (await E(p, id => Game.dive.bag.some(f => f.id === id), frag)) break; }
+  for (let i = 0; i < 30; i++) { await p.waitForTimeout(150); await E(p, () => Game.dive.bub.list.some(b => b.strug) && Game.dive.bubbleTopUp()); if (await E(p, id => Game.dive.bag.some(f => f.id === id), frag)) break; } // V5-O: a rare one wriggles — top it up
   ok(await E(p, id => Game.dive.bag.some(f => f.id === id && f.def.name === '草海马'), frag), 'a fragile 草海马 (net can\'t take it) is carried home in a bubble');
   // surface: the bag goes to the basket; condition bonus on price and mood
   await E(p, () => { const d = Game.dive; d.cat.y = 20; d.cat.vy = -50; });
@@ -288,6 +297,7 @@ async function phone(b) {
   ok(await E(p, o => Game.dive.bub.list.length === 1 && Game.dive.o2 < o - 2, o2), 'phone: release blows a bubble, costs oxygen');
   await E(p, () => { const d = Game.dive, bb = d.bub.list[0], o = d.fish.find(o => o.f.def.size.w <= 90 && !o.f.def.stackable) || d.fish[0]; o.f.birthScale = 0.6; o.f.age = 0; o.x = bb.x; o.y = bb.y - 100; o.fy = o.y; o.sp = 0; o.vx = 0.01; o.flee = 0; });
   for (let i = 0; i < 12; i++) { await p.waitForTimeout(100); if (await E(p, () => Game.dive.bub.list.some(b => b.o))) break; }
+  await topUp(p, true); // V5-O
   await p.waitForTimeout(250);
   await shot(p, 'p_07_bubble_fish');
   for (let i = 0; i < 25; i++) { await p.waitForTimeout(150); if (await E(p, () => Game.dive.bag.length > 0)) break; }
