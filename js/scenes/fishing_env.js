@@ -680,7 +680,11 @@ class FishingEnv {
     ctx.globalAlpha = 1;
     // V5-V: season particles drifting down onto the water (petals / leaves / snow / fireflies by the shore)
     if (typeof SeasonFX !== 'undefined' && this.zone !== 'deep') {
-      const kinds = Atmos.seasonKinds('fishing'), kind = kinds[0] || null, fx = this._sfx || (this._sfx = new SeasonFX(100));
+      let kinds = Atmos.seasonKinds('fishing'); const z = this.zone;
+      if (z === 'polar') kinds = ['snow'];                                              // it always snows at the ice edge
+      else if (z === 'ocean') kinds = kinds.filter(k => k === 'snow' || k === 'shimmer'); // no petals / leaves / fireflies far out at sea
+      else if (z === 'tropical') kinds = kinds.filter(k => k !== 'snow');
+      const kind = kinds[0] || null, fx = this._sfx || (this._sfx = new SeasonFX(100));
       const box = kind === 'firefly' ? { x: 0, y: waterY * 0.5, w: W, h: waterY * 0.5 } : kind === 'shimmer' ? { x: 0, y: waterY * 0.62, w: W, h: waterY * 0.38 } : { x: 0, y: 0, w: W, h: waterY + 4 };
       fx.update(dt, kind, box, { wind: Atmos.wind(t, this.weather), heavy: this.weather !== 'sunny' && this.weather !== 'night' });
       fx.draw(ctx);

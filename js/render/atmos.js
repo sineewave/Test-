@@ -210,7 +210,7 @@ class SeasonFX {
     this.t += dt;
     if (kind !== this.kind) { this.kind = kind; this.p.length = 0; }
     if (!kind) return;
-    const want = Math.min(this.cap, Atmos.fx.cap(SeasonFX.target(kind, opts.heavy)));
+    const want = Math.min(this.cap, Atmos.fx.cap(SeasonFX.target(kind, opts.heavy) * (opts.k || 1)));
     const B = box, wind = opts.wind == null ? 0.2 : opts.wind;
     while (this.p.length < want) this.p.push(this._spawn(kind, B, true));
     if (this.p.length > want) this.p.length = want;

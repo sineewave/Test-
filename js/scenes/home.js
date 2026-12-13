@@ -459,9 +459,9 @@ class HomeScene {
   /** V5-V: season particles seen through the window (clipped by the caller) + frost creeping in from the edges. */
   _drawWindowSeason(ctx, x0, x1, yT, yB, night, wx) {
     const se = getCurrentSeason(), kinds = Atmos.seasonKinds('home', se);
-    const fx = this._winFx || (this._winFx = new SeasonFX(48));
+    const fx = this._winFx || (this._winFx = new SeasonFX(36)); // a small window: about half the outdoor count
     const kind = kinds[0] || null;
-    fx.update(this._dt || 0.016, kind, { x: x0, y: yT, w: x1 - x0, h: yB - yT }, { wind: Atmos.wind(this.t, wx) * 0.6, heavy: wx === 'rainy' || wx === 'storm' || wx === 'cloudy' });
+    fx.update(this._dt || 0.016, kind, { x: x0, y: yT, w: x1 - x0, h: yB - yT }, { k: 0.55, wind: Atmos.wind(this.t, wx) * 0.6, heavy: wx === 'rainy' || wx === 'storm' || wx === 'cloudy' });
     fx.draw(ctx, kind === 'firefly' ? 1 : night ? 0.75 : 1);
     if (se === 'winter') {
       const c = this._frost || (this._frost = this._makeFrost(x1 - x0, yB - yT));
@@ -771,34 +771,50 @@ class HomeScene {
     // V5-V: one light map instead of a flat multiply. The map starts as the ambient colour (warm dawn / evening,
     // deep blue night), the lamps and 团子's lantern are added into it, and it multiplies the room — so the warm
     // pools really cut through the night shade. It is a quarter-resolution canvas (a handful of calls a frame).
-    const G = this._geo(), s = G.s, q = 0.25 * s, lw = Math.max(8, Math.ceil((right - left) * q)), lh = Math.max(8, Math.ceil((bottom - top) * q));
+    const k0 = L.lamp, LL0 = typeof Cat !== 'undefined' && Cat.lastLantern;
+    if (k0 <= 0.02 && !(LL0 && LL0.lit)) { // daytime: no light sources → a flat multiply (skipped entirely in full daylight)
+      this._lantern = null;
+      if (L.amb[0] + L.amb[1] + L.amb[2] < 760) { ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = _hCss(L.amb); ctx.fillRect(left, top, right - left, bottom - top); ctx.restore(); }
+      this._drawVignette(ctx, left, right, top, bottom);
+      return;
+    }
+    const G = this._geo(), s = G.s, q = 0.125 * s, lw = Math.max(8, Math.ceil((right - left) * q)), lh = Math.max(8, Math.ceil((bottom - top) * q));
     const lm = this._lm || (this._lm = document.createElement('canvas'));
     if (lm.width !== lw || lm.height !== lh) { lm.width = lw; lm.height = lh; }
     const x = lm.getContext('2d');
+    const k = L.lamp, sprite = col => _hGlowSprite(col);
+    const LL = typeof Cat !== 'undefined' && Cat.lastLantern, lit = !!(LL && LL.lit && k > 0.02);
+    const sleep = this.cat.state === 'sleep';
+    let lx = 0, ly = 0, la = 0;
+    if (lit) { lx = LL.x; ly = LL.y; la = (sleep ? 0.55 : 0.95) * Math.min(1, k * 1.2); }
+    // the map is only repainted when something in it moved (the lantern by a few units, the light level, the size)
+    const key = `${lw}|${lh}|${Math.round(left)}|${Math.round(top)}|${_hCss(L.amb)}|${Math.round(k * 40)}|${lit ? Math.round(lx / 6) + "," + Math.round(ly / 6) + ',' + Math.round(la * 40) : '-'}`;
+    const pool = (px, py, r, a, col) => { if (a <= 0.004) return; x.globalAlpha = Math.min(1, a); x.drawImage(sprite(col), px - r, py - r, r * 2, r * 2); };
+    if (this._lmKey !== key && Atmos.fx.on) {
+    this._lmKey = key;
     x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
     x.fillStyle = _hCss(L.amb); x.fillRect(0, 0, lw, lh);
     x.setTransform(q, 0, 0, q, -left * q, -top * q);
     x.globalCompositeOperation = 'lighter';
-    const k = L.lamp, sprite = col => _hGlowSprite(col);
-    const pool = (px, py, r, a, col) => { if (a <= 0.004) return; x.globalAlpha = Math.min(1, a); x.drawImage(sprite(col), px - r, py - r, r * 2, r * 2); };
     if (k > 0.02) {
       pool(763, -92, 190, 0.3 * k, '255,190,120');      // nightstand lamp
       pool(412, -290, 230, 0.22 * k, '255,200,130');    // pendant over the table
       pool(1016, -110, 170, 0.22 * k, '120,200,220');   // the aquarium glow through the arch
       pool(600, -470, 420, 0.05 * k, '255,210,150');    // string lights along the beam
     }
-    const LL = typeof Cat !== 'undefined' && Cat.lastLantern, lit = !!(LL && LL.lit && k > 0.02);
-    let lx = 0, ly = 0, la = 0;
     if (lit) {
-      const sleep = this.cat.state === 'sleep', fl = 0.9 + Math.sin(this.t * 13) * 0.04 + Math.sin(this.t * 7.3) * 0.04;
-      lx = LL.x; ly = LL.y; la = (sleep ? 0.55 : 0.95) * Math.min(1, k * 1.2) * fl;
       pool(lx, ly, 330, la * 0.85, '255,186,104');       // wide warm pool
-      pool(lx, ly, 120, la * 0.7, '255,222,160');        // hot core
+      pool(lx, ly, 120, la * 0.62, '255,222,160');       // hot core
       pool(lx, 6, 220, la * 0.5, '255,180,100');         // spill across the floor
     }
+    } // (the flame's flicker lives in Cat.glow's bloom, so a still cat costs no repaint here)
     this._lantern = lit ? { x: lx, y: ly, a: la } : null;
-    ctx.save(); ctx.globalCompositeOperation = 'multiply';
-    ctx.drawImage(lm, 0, 0, lw, lh, left, top, lw / q, lh / q);
+    ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.imageSmoothingQuality = 'low';
+    if (Atmos.fx.on) ctx.drawImage(lm, 0, 0, lw, lh, left, top, lw / q, lh / q);
+    else { // 低: a flat multiply (cheaper composite) and the lantern added back on top as light
+      ctx.fillStyle = _hCss(L.amb); ctx.fillRect(left, top, right - left, bottom - top);
+      if (lit) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(1, la * 0.42); ctx.drawImage(_hGlowSprite('255,186,104'), lx - 260, ly - 260, 520, 520); }
+    }
     ctx.restore();
     // bloom: soft additive halos on the light sources themselves
     if (k > 0.02) {
@@ -822,7 +838,10 @@ class HomeScene {
       ctx.fillStyle = `rgba(255,236,180,${0.85 * k})`;
       ctx.beginPath(); ctx.moveTo(748, -82); ctx.lineTo(778, -82); ctx.lineTo(771, -104); ctx.lineTo(755, -104); ctx.closePath(); ctx.fill();
     }
-    // soft vignette (cached: it only depends on the room bounds)
+    this._drawVignette(ctx, left, right, top, bottom);
+  }
+  /** Soft vignette (cached: it only depends on the room bounds). */
+  _drawVignette(ctx, left, right, top, bottom) {
     const vk = `${Math.round(left)}|${Math.round(top)}|${Math.round(right)}|${Math.round(bottom)}`;
     if (this._vigK !== vk) {
       this._vigK = vk;
