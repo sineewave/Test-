@@ -57,7 +57,7 @@ async function run(b, name, phone) {
   ok(await E(p, () => !Harbor.unlocked() && !document.querySelector('#city-map-svg .hb-map')), tag('harbor is locked (no map pin) right after chapter 1'));
   await E(p, () => { Game.switchScene('harbor'); });
   ok(await E(p, () => Game.scene === 'city'), tag('a locked harbor sends you back to town'));
-  await E(p, () => { Game.state.clock.day = 2; UIManager.p5CloseModal(true); Game.switchScene('home'); Game.switchScene('city'); });
+  await E(p, () => { Game.state.clock.day = 2; Game.state.story.ch2 = { stage: 'visited', day: 2 }; UIManager.p5CloseModal(true); Game.switchScene('home'); Game.switchScene('city'); });
   await W(p, 1900);
   const intro = await E(p, () => ({ open: StoryTalk.open(), name: document.querySelector('#p9-talk .tk-npc .tk-tag')?.textContent, img: !!document.querySelector('#p9-talk .tk-frame img.hb-portrait') }));
   ok(intro.open && intro.name === '小帆' && intro.img, tag(`the story beat plays in town: 小帆 runs up (${JSON.stringify(intro)})`));
@@ -66,7 +66,6 @@ async function run(b, name, phone) {
   await realClick(p, '#p9-talk .tk-ok', phone); await W(p, 400);
   const pin = await E(p, () => ({ unlocked: Harbor.unlocked(), pin: !!document.querySelector('#city-map-svg .hb-map'), label: document.querySelector('.town-label[data-for="harbor"]')?.textContent || '' }));
   ok(pin.unlocked && pin.pin && /猫邻港湾/.test(pin.label), tag(`after the beat: harbor unlocked, pin + label on the town map (${JSON.stringify(pin)})`));
-  await E(p, () => UIManager.p5CloseModal(true)); // chapter 2's letter arrives the same morning
   await shot('02_town_pin');
   ok(await realClick(p, '.town-label[data-for="harbor"]', phone), tag('the harbor label is tappable (top element)'));
   await W(p, 900);

@@ -64,11 +64,11 @@ const Harbor = {
   c(id, gs) { const h = this.ensure(gs); return h ? h.cats[id] : null; },
   /** The harbor is on the map once chapter 1 is done and the intro has played. */
   unlocked(gs = this.gs()) { const h = gs && gs.harbor; return !!(gs && gs.story && gs.story.done && h && h.intro); },
-  /** Intro is due: chapter 1 done, and a later day (or an old save that skipped the tutorial). */
+  /** Intro is due: chapter 1 done on an earlier day (never on the tutorial's own day), or a pre-story save. */
   introDue(gs = this.gs()) {
     if (!gs || !gs.story || !gs.story.done) return false;
     const h = this.ensure(gs); if (h.intro) return false;
-    return !!(gs.story.migrated || gs.story.skipped || (gs.story.ch2) || this.today() > (gs.story.doneDay || 0));
+    return !!(gs.story.migrated || this.today() > (gs.story.doneDay || 0));
   },
 
   /* ---------- hearts ---------- */
@@ -380,13 +380,19 @@ const Harbor = {
     } });
     return true;
   },
+  /** A chapter is waiting for the player (its invitation is out): the harbor beat waits for a quieter visit. */
+  _chapterCalling() {
+    const inv = c => { try { return !!(c && c.stage && c.stage() === 'invited' && this.today() - ((c.s && c.s.day) || this.today()) < 2); } catch (e) { return false; } }; // a long-ignored invitation stops holding it back
+    return [typeof Chapter2 !== 'undefined' ? Chapter2 : null, typeof Chapter3 !== 'undefined' ? Chapter3 : null, typeof Chapter5 !== 'undefined' ? Chapter5 : null,
+      typeof Chapter6 !== 'undefined' ? Chapter6 : null, typeof Chapter7 !== 'undefined' ? Chapter7 : null, typeof Chapter8 !== 'undefined' ? Chapter8 : null].some(inv);
+  },
   maybeIntro() {
-    if (!this.introDue() || this._introT) return;
+    if (!this.introDue() || this._introT || this._chapterCalling()) return;
     this._introT = setTimeout(() => {
       this._introT = null;
       if (Game.scene !== 'city' || !this.introDue() || Game._sleeping || UIManager.active) return;
       if (typeof StoryChapters !== 'undefined' && StoryChapters.busy()) return;
-      if (!document.getElementById('p5-modal')?.classList.contains('hidden')) return;
+      if (!document.getElementById('p5-modal')?.classList.contains('hidden') || this._chapterCalling()) return;
       this.playIntro();
     }, 1400);
   },
