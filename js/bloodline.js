@@ -111,6 +111,22 @@ const Bloodline = {
     return v;
   },
   awakened(f) { return !!this.awStyle(f); },
+  /** V5-Q: line depth of a breed-room egg or fry (eggs carry offType instead of type). */
+  pendingDepth(o) {
+    if (!o) return 0;
+    if (o.type != null) return this.depth(o);
+    let sh = o._v5qShim;
+    if (!sh || sh.genes !== o.genes) sh = this._np(o, '_v5qShim', { type: o.offType, genes: o.genes, parentA: o.parentA || null, parentB: o.parentB || null });
+    return sh ? this.depth(sh) : 0;
+  },
+  /** V5-Q: 「纯N」 / 「将觉醒」 for an egg or fry ('' for a fresh line). */
+  genLabel(o) { const d = this.pendingDepth(o); return d >= BL.AWAKEN ? '将觉醒' : d >= 2 ? '纯' + d : ''; },
+  genChip(o) {
+    const d = this.pendingDepth(o); if (d < 2) return '';
+    const aw = d >= BL.AWAKEN, st = aw ? this.style(o.type ?? o.offType) : '';
+    return aw ? `<span class="bl-aw-mini bl-st-${st} v5q-gen" title="第 ${d} 代纯血：长大后觉醒「${BL_STYLES[st]?.name || ''}」">将觉醒</span>`
+      : `<span class="bl-pure-mini v5q-gen" title="第 ${d} 代纯血（${BL.AWAKEN} 代觉醒）">纯${d}</span>`;
+  },
   /** Awakened family of a species. */
   style(type) {
     type = Number(type);
@@ -224,6 +240,13 @@ const Bloodline = {
   },
 
   /* ---------- drawing around drawFish ---------- */
+  /** V5-Q: screen px per world unit on a live (on-screen) canvas; 0 for offscreen bitmaps (thumbnails keep their look). */
+  _px(ctx) {
+    const c = ctx && ctx.canvas; if (!c || !c.clientWidth || !ctx.getTransform) return 0;
+    const m = ctx.getTransform(); return Math.hypot(m.a, m.b) / (c.width / c.clientWidth);
+  },
+  /** V5-Q: how much to lift a small fish's effects so they read on a phone (0 at ≥ 44 screen px, 1 when tiny). */
+  _small(ctx, R) { const px = this._px(ctx); return px ? Math.max(0, Math.min(1, (44 - R * px) / 26)) : 0; },
   _gs(f) { const bs = f.birthScale || 0.6; return bs + (1 - bs) * Math.min((f.age || 0) / 7200, 1); },
   _lite() { return typeof Quality !== 'undefined' && Quality.level === '低'; },
   _np(f, k, v) { if (Object.isExtensible(f)) Object.defineProperty(f, k, { value: v, writable: true, configurable: true, enumerable: false }); return v; },
@@ -262,13 +285,25 @@ const Bloodline = {
     let col = S.glow;
     if (aw === 'prism') col = `hsl(${Math.round(((t * 40 + (f.id || 0) * 30) % 360) / 15) * 15},90%,70%)`;
     ctx.save();
+    const sm = this._small(ctx, R), px = this._px(ctx); // V5-Q: phone-scale boost
     if (aw === 'ink') {
       const T = this._trail(f, R, dt, aw);
-      if (T) for (const b of T.blots) { const k = b.a / 2.2; drawGlow(ctx, b.x, b.y, b.r * (1 + 2.2 * k), 'rgb(22,30,48)', 0.42 * (1 - k)); }
+      // V5-Q: the ink trail read as nothing on dark water — each blot now sits on a pale wash with a light rim
+      if (T) for (const b of T.blots) {
+        const k = b.a / 2.2, r = b.r * (1 + 2.2 * k), fade = 1 - k;
+        drawGlow(ctx, b.x, b.y, r * 1.35, 'rgb(196,210,234)', (0.2 + 0.1 * sm) * fade);
+        drawGlow(ctx, b.x, b.y, r, 'rgb(22,30,48)', 0.42 * fade);
+        ctx.strokeStyle = `rgba(214,226,246,${((0.3 + 0.15 * sm) * fade * fade).toFixed(3)})`; ctx.lineWidth = px ? Math.max(0.8, 1.1 / px) : 0.9;
+        ctx.beginPath(); ctx.ellipse(b.x, b.y, r * 0.62, r * 0.5, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+      drawGlow(ctx, f.x, f.y, R * 1.45, 'rgb(170,186,214)', 0.1 + 0.08 * sm);
       drawGlow(ctx, f.x, f.y, R * 1.3, 'rgb(40,56,90)', 0.18 + 0.08 * pulse);
     } else {
       ctx.globalCompositeOperation = 'lighter';
-      drawGlow(ctx, f.x, f.y, R * (1.25 + 0.1 * pulse), col, aw === 'frost' ? 0.22 + 0.1 * pulse : 0.3 + 0.14 * pulse);
+      // V5-Q: at phone scale the halo is wider (≥ 26 screen px) and a touch brighter, plus a thin rim in the style colour
+      const rr = Math.max(R * (1.25 + 0.1 * pulse), px ? 26 / px : 0), boost = 1 + 0.55 * sm;
+      drawGlow(ctx, f.x, f.y, rr, col, (aw === 'frost' ? 0.22 + 0.1 * pulse : 0.3 + 0.14 * pulse) * boost);
+      if (sm > 0.05) { ctx.globalAlpha = 0.2 * sm * (0.7 + 0.3 * pulse); ctx.strokeStyle = S.color; ctx.lineWidth = 1.2 / px; ctx.beginPath(); ctx.ellipse(f.x, f.y, rr * 0.78, rr * 0.5, 0, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; }
       if (aw === 'veil') {
         const T = this._trail(f, R, dt, aw);
         if (T && T.pts.length > 2) {
@@ -287,6 +322,8 @@ const Bloodline = {
   fxFront(ctx, f, R, aw, t) {
     const S = BL_STYLES[aw]; if (!S) return;
     const lite = this._lite(), face = f.facing || 1, id = f.id || 0;
+    // V5-Q: tiny on-screen fish get bigger sparkles (min ~2.5 screen px) so the aura reads on a phone tank
+    const px0 = f._v5q ? 0 : this._px(ctx); if (px0 && R * px0 < 44) { const up = Math.min(2, 1 + this._small(ctx, R) * 0.9); ctx.save(); ctx.translate(f.x, f.y); ctx.scale(up, up); ctx.translate(-f.x, -f.y); const r = this.fxFront(ctx, { x: f.x, y: f.y, facing: face, id, _v5q: 1 }, R / up * 1.02, aw, t); ctx.restore(); return r; }
     ctx.save();
     ctx.globalCompositeOperation = aw === 'ink' ? 'source-over' : 'lighter';
     switch (aw) {
@@ -332,9 +369,9 @@ const Bloodline = {
         }
         break;
       }
-      case 'ink': { // two brush flecks
-        ctx.fillStyle = 'rgba(18,24,38,0.55)';
-        for (let i = 0; i < 2; i++) { const q = ((t * 0.35 + i * 0.5) % 1); ctx.globalAlpha = Math.sin(Math.PI * q) * 0.7; ctx.beginPath(); ctx.ellipse(f.x - face * R * (0.9 + q * 0.6), f.y + (i ? 1 : -1) * R * 0.25 * q, 1.5 + q * 2.5, 1 + q, 0, 0, Math.PI * 2); ctx.fill(); }
+      case 'ink': { // two brush flecks (V5-Q: with a pale edge so they show on dark water)
+        ctx.fillStyle = 'rgba(18,24,38,0.55)'; ctx.strokeStyle = 'rgba(214,226,246,0.55)'; ctx.lineWidth = 0.8;
+        for (let i = 0; i < 2; i++) { const q = ((t * 0.35 + i * 0.5) % 1); ctx.globalAlpha = Math.sin(Math.PI * q) * 0.7; ctx.beginPath(); ctx.ellipse(f.x - face * R * (0.9 + q * 0.6), f.y + (i ? 1 : -1) * R * 0.25 * q, 1.5 + q * 2.5, 1 + q, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
         break;
       }
     }
@@ -349,12 +386,16 @@ const Bloodline = {
   },
   crown(ctx, f, R, t, D) {
     const { hw, hh } = D || this.dims(f);
-    const face = f.facing || 1, x = f.x + face * hw * 0.55, y = f.y - hh - 7, s = Math.max(4.5, Math.min(8, hh * 0.4));
+    // V5-Q: on a live canvas the crown never drops under ~7 screen px half-width, gets a dark ink outline and a soft
+    // gold halo, so a Lv 5 fish reads on the phone tank without turning into a sticker
+    const px = this._px(ctx), sMin = px ? 7 / px : 4.5;
+    const face = f.facing || 1, s = Math.max(4.5, sMin, Math.min(8, hh * 0.4)), x = f.x + face * hw * 0.55, y = f.y - hh - Math.max(7, s * 1.1);
     const bob = Math.sin(t * 2 + (f.id || 0)) * 1.2;
     ctx.save();
     ctx.translate(x, y + bob);
-    ctx.globalAlpha = 0.92;
-    ctx.fillStyle = '#ffd75e'; ctx.strokeStyle = 'rgba(120,70,10,0.55)'; ctx.lineWidth = 0.8;
+    if (px) { const pg = ctx.globalCompositeOperation; ctx.globalCompositeOperation = 'lighter'; drawGlow(ctx, 0, 0, s * 2.1, 'rgb(255,214,110)', 0.32); ctx.globalCompositeOperation = pg; }
+    ctx.globalAlpha = 0.96;
+    ctx.fillStyle = '#ffd75e'; ctx.strokeStyle = px ? 'rgba(92,52,6,0.9)' : 'rgba(120,70,10,0.55)'; ctx.lineWidth = px ? Math.max(0.8, 1.3 / px) : 0.8; ctx.lineJoin = 'round';
     ctx.beginPath();
     ctx.moveTo(-s, s * 0.45); ctx.lineTo(-s, -s * 0.25); ctx.lineTo(-s * 0.5, s * 0.1); ctx.lineTo(0, -s * 0.55);
     ctx.lineTo(s * 0.5, s * 0.1); ctx.lineTo(s, -s * 0.25); ctx.lineTo(s, s * 0.45); ctx.closePath(); ctx.fill(); ctx.stroke();

@@ -52,6 +52,7 @@ const HarborScene = {
     HarborUI.close(true);
     this._resize(true);
     this._placeActors(true);
+    this._meInit(); // V5-Q: 团子 walks the harbor too
     this._chips();
     this._head();
     if (!this.gulls.length) this._seed();
@@ -208,6 +209,7 @@ const HarborScene = {
       if (!a.path.length && w.act === 'deliver' && Math.random() < dt * 0.2) { const c = a.home || a; a.path = [{ x: Math.max(130, Math.min(600, c.x + (Math.random() - 0.5) * 220)), y: c.y }]; }
       a.bob = a.spot === 'fan_home' && !a.walking ? this._boatBob() : 0;
       if (!a.walking && !a.visit && !a.path.length) { const tg = a.home; if (tg && w.act !== 'play' && w.act !== 'deliver') { a.facing = tg.x > HB_W * 0.7 ? -1 : id === 'hb_ye' && w.act === 'watch' ? 1 : a.facing; } }
+      if (!a.walking && HarborUI.cur === id && this.meArrived(id) && this._zone(a) !== 'boat') a.facing = this.me.x > a.x ? 1 : -1; // V5-Q: turn to 团子
     }
     // visits and chatter
     this._visitT -= dt;
@@ -243,6 +245,73 @@ const HarborScene = {
     return true;
   },
 
+  /* ---------- V5-Q: 团子 (the player) in the harbor ----------
+     Starts on the plaza; tapping a neighbor (card / chip) sends 团子 walking over (along the quay / pier routes)
+     to stand beside them, facing them, for the chat. A neighbor who is out: 团子 waits by their door. */
+  ME_SCALE: 1, ME_SPEED: 74,
+  _meInit() {
+    if (this.me) { this.me.path = []; this.me.with = null; return; }
+    this.me = { x: 404, y: 520, path: [], facing: -1, walking: false, with: null, idleT: 5, goal: null };
+  },
+  /** Where 团子 stands to talk to neighbor id: beside them on the same footing (pier for the boat). */
+  meSpot(id) {
+    const m = this.me, a = this.actors[id];
+    if (!a || !a.vis) { const d = this._spotPos(HARBOR_CATS[id].home); return { x: d.x + 34, y: d.y + 12, face: -1 }; }
+    const z = this._zone(a);
+    if (z === 'boat') return { x: Math.max(660, a.x - 40), y: 556, face: 1 };
+    const ok = x => x > 24 && x < HB_W - 24 && !(z === 'quay' && x > 630) && !(z === 'pier' && (x < 622 || x > 972)) && !(z === 'light' && x < 978);
+    // the clearer side (no other neighbor standing there), nearer side first; crowded both ways: step in front
+    const others = HARBOR_IDS.filter(i => i !== id && this.actors[i] && this.actors[i].vis).map(i => this.actors[i]);
+    const room = (x, y) => Math.min(99, ...others.map(o => Math.hypot((o.x - x) * 1, (o.y - y) * 2)));
+    const near = m && m.x > a.x ? 1 : -1, c = [];
+    for (const side of [near, -near]) { const x = a.x + side * 46; if (ok(x)) c.push({ x, y: a.y + 3, face: -side, r: room(x, a.y + 3) }); }
+    if (z === 'quay') for (const side of [near, -near]) { const x = a.x + side * 32, y = Math.min(536, a.y + 18); if (ok(x)) c.push({ x, y, face: -side, r: room(x, y) - 6 }); }
+    const best = c.find(q => q.r > 36) || c.sort((p, q) => q.r - p.r)[0] || { x: a.x - 46, y: a.y + 3, face: 1 };
+    return { x: best.x, y: best.y, face: best.face };
+  },
+  meGoTo(id) {
+    if (!this.me) this._meInit();
+    const m = this.me, sp = this.meSpot(id);
+    m.with = id; m.goal = sp; m.idleT = 8;
+    m.path = this.route({ x: m.x, y: m.y }, { x: sp.x, y: sp.y });
+  },
+  _updateMe(dt) {
+    const m = this.me; if (!m) return;
+    // follow a neighbor who wanders off mid-chat (re-route when the spot drifts)
+    if (m.with) {
+      const sp = this.meSpot(m.with);
+      if (m.goal && Math.hypot(sp.x - m.goal.x, sp.y - m.goal.y) > 26) { m.goal = sp; m.path = this.route({ x: m.x, y: m.y }, { x: sp.x, y: sp.y }); }
+      if (HarborUI.cur !== m.with) { m.idleT -= dt; if (m.idleT <= 0) m.with = null; }
+    } else if (!m.path.length) {
+      m.idleT -= dt;
+      if (m.idleT <= 0) { // potter about a little where we are
+        m.idleT = 6 + Math.random() * 8;
+        const z = this._zone(m);
+        if (z === 'quay') m.path = [{ x: Math.max(120, Math.min(600, m.x + (Math.random() - 0.5) * 120)), y: Math.max(476, Math.min(530, m.y + (Math.random() - 0.5) * 16)) }];
+        else if (z === 'pier') m.path = [{ x: Math.max(640, Math.min(960, m.x + (Math.random() - 0.5) * 100)), y: 556 }];
+      }
+    }
+    if (m.path.length) {
+      const p = m.path[0], dx = p.x - m.x, dy = p.y - m.y, d = Math.hypot(dx, dy), sp = this.ME_SPEED * dt;
+      if (Math.abs(dx) > 0.5) m.facing = dx > 0 ? 1 : -1;
+      if (d <= sp) { m.x = p.x; m.y = p.y; m.path.shift(); } else { m.x += dx / d * sp; m.y += dy / d * sp; }
+      m.walking = true;
+    } else {
+      m.walking = false;
+      if (m.with) { const a = this.actors[m.with]; if (a && a.vis) m.facing = a.x > m.x ? 1 : -1; else if (m.goal) m.facing = m.goal.face || m.facing; }
+    }
+  },
+  /** True once 团子 stands beside the neighbor they were sent to. */
+  meArrived(id) { const m = this.me; return !!(m && m.with === id && !m.path.length); },
+  _drawMe(g, env) {
+    const m = this.me; if (!m || typeof Cat === 'undefined') return;
+    const chatting = m.with && HarborUI.cur === m.with && !m.walking;
+    try {
+      Cat.draw(g, m.x, m.y, { pose: m.walking ? 'walk' : 'idle', t: this.t, scale: this.ME_SCALE, facing: m.facing, mood: chatting ? 'happy' : 'neutral',
+        light: 1, lantern: !!env.lightsOn, outfit: typeof Wardrobe !== 'undefined' ? Wardrobe.look('home') : null }); // light 1: the dyn layer is tinted as a whole
+    } catch (e) { /* decoration */ }
+  },
+
   /* ---------- frame ---------- */
   frame(dt) {
     this.t += dt;
@@ -264,6 +333,7 @@ const HarborScene = {
     this._lift = (this._lift || 0) + (lift - (this._lift || 0)) * Math.min(1, dt * 7);
     this.cam.y = (this.cam.y0 || 0) + this._lift;
     this._updateActors(dt);
+    this._updateMe(dt); // V5-Q
     const env = this.env();
     this._ensureCache(env);
     const ctx = this.ctx, dpr = this.dpr, s = this.cam.s;
@@ -285,7 +355,9 @@ const HarborScene = {
     const mk = Harbor.marketOpen();
     if (mk) for (const id of HARBOR_IDS) this._stall(d, id, false);
     const list = HARBOR_IDS.map(id => this.actors[id]).filter(a => a && a.vis).sort((a, b) => a.y - b.y);
-    for (const a of list) this._drawActor(d, a, env);
+    // V5-Q: 团子 is depth-sorted in with the neighbors
+    const all = this.me ? [...list, { _me: true, y: this.me.y }].sort((a, b) => a.y - b.y) : list;
+    for (const a of all) { if (a._me) this._drawMe(d, env); else this._drawActor(d, a, env); }
     if (mk) for (const id of HARBOR_IDS) this._stall(d, id, true);
     this._drawGulls(d, env, dt);
     if (env.tint) { d.save(); d.setTransform(1, 0, 0, 1, 0, 0); d.globalCompositeOperation = 'source-atop'; for (const [c, al] of env.tint) { d.fillStyle = c; d.globalAlpha = al; d.fillRect(0, 0, this.dyn.width, this.dyn.height); } d.restore(); }
@@ -301,6 +373,11 @@ const HarborScene = {
   },
   /** Environment of this frame: time of day, season, weather, light and the tint list. */
   env() {
+    // V5-Q: with V5-V's Atmos present, the whole harbor is lit from the shared palette: the sky (in _sky), and the land /
+    // actor tint below (darkness from palette.light — which already carries the weather — plus a warm wash at golden /
+    // dawn / dusk). The old per-weather tints are not stacked on top any more (that doubled the storm / rain greying),
+    // and the phase (not the 4-step clock bucket) decides night / evening, so 20:30 no longer shows a sun in a night sky.
+    if (typeof Atmos !== 'undefined' && Atmos.palette) { try { return this._envAtmos(); } catch (e) { /* fall back */ } }
     const tod = getCurrentTimeOfDay(), season = getCurrentSeason(), wx = Clock.baseWeather();
     const night = tod === 'night' ? 1 : 0, eve = tod === 'evening' ? 1 : 0;
     const tint = [];
@@ -314,6 +391,19 @@ const HarborScene = {
     const lightsOn = tod === 'night' || tod === 'evening' || wx === 'storm' || (wx === 'fog' && tod !== 'noon');
     const snow = season === 'winter' && (wx === 'rainy' || wx === 'storm');
     return { tod, season, wx, night, eve, tint: tint.length ? tint : null, lightsOn, snow, light: night ? 0.45 : eve ? 0.78 : 1, market: Harbor.marketOpen() };
+  },
+
+  _envAtmos() {
+    const season = getCurrentSeason(), wx = Clock.baseWeather(), P = Atmos.palette(undefined, wx, true), h = getGameHour();
+    const tod = P.phase === 'night' ? 'night' : P.phase === 'golden' || P.phase === 'dusk' ? 'evening' : P.phase === 'dawn' || h < 11 ? 'morning' : 'noon';
+    const tint = [], dark = Math.max(0, 1 - P.light);
+    if (dark > 0.02) tint.push([Atmos.css(Atmos.mix(P.sky.top, P.amb, 0.25)), Math.min(0.62, dark * 0.88)]);
+    if (P.warm > 0.05) tint.push([Atmos.css(P.rim), 0.13 * P.warm]);
+    if (wx === 'fog') tint.push(['rgb(226,232,236)', 0.22]); // haze, not darkness
+    const night = P.night > 0.5 ? 1 : 0, eve = tod === 'evening' ? 1 : 0;
+    const lightsOn = P.lamp > 0.45 || wx === 'storm' || (wx === 'fog' && tod !== 'noon');
+    const snow = season === 'winter' && (wx === 'rainy' || wx === 'storm');
+    return { tod, season, wx, night, eve, tint: tint.length ? tint : null, lightsOn, snow, light: P.light, market: Harbor.marketOpen(), atmos: P.key };
   },
 
   /* ---------- static layer ---------- */
@@ -338,7 +428,7 @@ const HarborScene = {
     const col = c => grey ? HarborArt.mix(c, grey[0], env.tod === 'night' ? grey[1] * 0.4 : grey[1]) : c;
     const gr = g.createLinearGradient(0, 0, 0, HB_HORIZON + 40);
     // V5-V merge: when the shared time-of-day palette (Atmos) is present, the harbor sky uses it so every outdoor view agrees
-    let A = null; try { if (typeof Atmos !== 'undefined' && Atmos.palette) A = Atmos.palette(); } catch (e) { A = null; }
+    let A = null; try { if (typeof Atmos !== 'undefined' && Atmos.palette) A = Atmos.palette(undefined, env.wx, true); } catch (e) { A = null; } // V5-Q: stepped = the same bucket the cache is keyed on
     const rgb = c => `rgb(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])})`;
     if (A && A.sky) { gr.addColorStop(0, rgb(A.sky.top)); gr.addColorStop(0.62, rgb(A.sky.mid)); gr.addColorStop(1, rgb(A.sky.hor)); }
     else { gr.addColorStop(0, col(P[0])); gr.addColorStop(0.62, col(P[1])); gr.addColorStop(1, col(P[2])); }
@@ -550,9 +640,9 @@ const HarborScene = {
   },
 
   /** Wrapped lines + box size of a bubble. */
-  measure(ctx, text, size = 13) {
+  measure(ctx, text, size = 13, maxCh = 11) { // V5-Q: maxCh — a narrower bubble where space is tight
     ctx.save(); ctx.font = `600 ${size}px ${typeof _FISH_UI_FONT !== 'undefined' ? _FISH_UI_FONT : '"PingFang SC","Noto Sans SC",sans-serif'}`;
-    const maxW = size * 11, lines = []; let cur = '';
+    const maxW = size * maxCh, lines = []; let cur = '';
     for (const ch of String(text)) { if (ctx.measureText(cur + ch).width > maxW && cur) { lines.push(cur); cur = ch; } else cur += ch; }
     if (cur) lines.push(cur);
     // keep a closing punctuation mark with its line
@@ -562,9 +652,9 @@ const HarborScene = {
     return { lines: L, w, h, lh };
   },
   /** A speech bubble (world / canvas coords): rounded box with a tail, CJK text wrapped. */
-  bubble(ctx, x, y, text, alpha = 1, size = 13, boxX = x) {
+  bubble(ctx, x, y, text, alpha = 1, size = 13, boxX = x, maxCh = 11) {
     if (!text || alpha <= 0) return;
-    const { lines, w, h, lh } = this.measure(ctx, text, size);
+    const { lines, w, h, lh } = this.measure(ctx, text, size, maxCh);
     ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
     ctx.font = `600 ${size}px ${typeof _FISH_UI_FONT !== 'undefined' ? _FISH_UI_FONT : '"PingFang SC","Noto Sans SC",sans-serif'}`;
     const bx = Math.max(x - w + 14, Math.min(x - 14, boxX - w / 2)), by = y - h - 9;
@@ -850,6 +940,7 @@ const HarborUI = {
   open(id) {
     if (!HARBOR_CATS[id]) return;
     this.cur = id; Harbor.greet(id);
+    HarborScene.meGoTo?.(id); // V5-Q: 团子 walks over to chat
     Clock.hold('harbor-card');
     const a = HarborScene.actors[id]; if (a && a.vis && HarborScene.maxX() > 0) HarborScene.focusX(a.x);
     this.render();

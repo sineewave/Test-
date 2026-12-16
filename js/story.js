@@ -246,7 +246,7 @@ const Story = {
       by = shell.height - (document.getElementById('menu-bar')?.offsetHeight || 64) - bh - 84;
     }
     // V4-Q: never over a scene's header bar (sub-scene headers, the aquarium hall's): drop below it
-    if (!g.top) for (const h of document.querySelectorAll('.sub-scene-header, #v4b-expo .vx-head')) {
+    if (!g.top) for (const h of document.querySelectorAll('.sub-scene-header, #v4b-expo .vx-head, .hb-head')) { // V5-Q: + the harbor header
       if (!h.offsetParent) continue;
       const hb = h.getBoundingClientRect(); if (!hb.height) continue;
       const top = hb.top - shell.top, bot = hb.bottom - shell.top, y = Math.max(64, by);

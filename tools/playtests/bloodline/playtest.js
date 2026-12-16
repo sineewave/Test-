@@ -87,26 +87,54 @@ async function run(b, phone) {
   ok(lin.max === 5, `${tag}: a gen-4 × wild same-line fish continues the line (${lin.max})`);
   ok(/锦鲤·/.test(lin.lineName) && lin.html, `${tag}: line name 「${lin.lineName}」 and 「第 4 代纯血」 in the card`);
 
-  /* ---------------- 2. awakening at gen 5 through the real breed room ---------------- */
-  const brd = await p.evaluate(() => {
+  /* ---------------- 2. awakening at gen 5 through the real breed room ----------------
+     V5-Q: driven by waiting on state, not on one synchronous attempt. Under machine load the 1 s game tick, the
+     celebration queue (a modal can make Bloodline._busy() true) and the random clutch (count, a species mutation, a
+     pattern segregating away from the line) could leave the single attempt without a pure fry. Now: lay → wait for
+     eggs, hatch → wait for a 5th-generation fry of the line (laying a fresh clutch while there is none), feed it →
+     wait for the grown fish in the basket, then wait for the 「血脉觉醒」 card (closing any other card in its way). */
+  await p.evaluate(() => {
     const gs = Game.state; gs.tankFish.length = 0; gs.basket.length = 0;
     const [a, b] = T.line(8, 4, { pair: true }); gs.tankFish.push(a, b);
     Game.moveToBreedRoom(0, 1);
-    const br = gs.breedRoom, orig = Game.nextEggAt; Game.nextEggAt = () => 0;
-    for (let i = 0; i < 6 && !br.eggs.length; i++) Game._checkBreedRoom();
-    Game.nextEggAt = orig;
-    const eggs = br.eggs.length;
-    for (const e of br.eggs) e.hatchAt = 0;
-    Game._checkBreedRoom();
-    const fry = br.fry.length, fryDepth = br.fry.map(f => Bloodline.depth(f));
     gs.inventory.brine_shrimp = 99;
-    T.loud();
-    const i = br.fry.findIndex(f => Bloodline.depth(f) === 5 && f.type === 8);
-    for (let k = 0; k < 5 && i >= 0; k++) Game.feedFry(i);
-    const baby = gs.basket[gs.basket.length - 1];
-    return { eggs, fry, fryDepth, baby: baby ? { depth: Bloodline.depth(baby), aw: Bloodline.awStyle(baby), gen: baby.generation } : null,
-      rec: !!gs.bloodline.awakened[8], cel: !!document.querySelector('#p5-modal:not(.hidden) .bl-cel') };
+    window.__brd = { eggs: 0, fry: 0, fryDepth: [], clutches: 0 };
+    // one step of the room: lay a clutch when no egg is waiting, hatch what is there
+    window.__brdStep = () => {
+      const br = gs.breedRoom, R = window.__brd;
+      if (!br.eggs.length && !br.fry.some(f => Bloodline.depth(f) === 5 && f.type === 8)) {
+        const orig = Game.nextEggAt; Game.nextEggAt = () => 0; br.lastEggTime = 0;
+        try { Game._checkBreedRoom(); } finally { Game.nextEggAt = orig; }
+        if (br.eggs.length) { R.clutches++; R.eggs = Math.max(R.eggs, br.eggs.length); }
+      }
+      for (const e of br.eggs) e.hatchAt = 0;
+      if (br.eggs.length) Game._checkBreedRoom();
+      R.fry = Math.max(R.fry, br.fry.length); R.fryDepth = br.fry.map(f => Bloodline.depth(f));
+      return br.fry.findIndex(f => Bloodline.depth(f) === 5 && f.type === 8);
+    };
   });
+  await p.waitForFunction(() => window.__brdStep() >= 0, null, { timeout: 20000, polling: 100 }).catch(() => {});
+  const fed = await p.evaluate(() => {
+    const gs = Game.state, br = gs.breedRoom, i = br.fry.findIndex(f => Bloodline.depth(f) === 5 && f.type === 8);
+    if (i < 0) return false;
+    T.loud(); window.__nBasket = gs.basket.length;
+    for (let k = 0; k < 5; k++) Game.feedFry(i);
+    return true;
+  });
+  await p.waitForFunction(() => Game.state.basket.length > window.__nBasket, null, { timeout: 8000 }).catch(() => {});
+  // the celebration card: Bloodline queues it while another card (a rare-catch / mutation card) is open
+  await p.waitForFunction(() => {
+    if (document.querySelector('#p5-modal:not(.hidden) .bl-cel')) return true;
+    if (!document.getElementById('p5-modal')?.classList.contains('hidden')) UIManager.p5CloseModal(true);
+    Bloodline.scan(Game.state); Bloodline._flush();
+    return !!document.querySelector('#p5-modal:not(.hidden) .bl-cel');
+  }, null, { timeout: 8000, polling: 200 }).catch(() => {});
+  const brd = await p.evaluate(fed => {
+    const gs = Game.state, R = window.__brd, baby = fed ? gs.basket[gs.basket.length - 1] : null;
+    return { eggs: R.eggs, fry: R.fry, fryDepth: R.fryDepth, clutches: R.clutches,
+      baby: baby ? { depth: Bloodline.depth(baby), aw: Bloodline.awStyle(baby), gen: baby.generation } : null,
+      rec: !!gs.bloodline.awakened[8], cel: !!document.querySelector('#p5-modal:not(.hidden) .bl-cel') };
+  }, fed);
   ok(brd.eggs > 0 && brd.fry > 0, `${tag}: a gen-4 pure pair lays (${brd.eggs}) and hatches (${brd.fry}) in the breed room`);
   ok(brd.fryDepth.includes(5), `${tag}: their fry are 5th-generation pure (${brd.fryDepth.join(',')})`);
   ok(brd.baby && brd.baby.depth === 5 && brd.baby.aw === 'veil' && brd.baby.gen === 5, `${tag}: the grown fry is born 觉醒 (${JSON.stringify(brd.baby)})`);

@@ -133,26 +133,8 @@ const Game = {
     UIManager._updateEnvStrip();
     if(this._envStripTimer) clearInterval(this._envStripTimer);
     this._envStripTimer = setInterval(()=>UIManager._updateEnvStrip(), 30000);
-    // 7-day login streak
-    const _today=new Date().toDateString();
-    if(this.state.lastLoginDate!==_today){
-      // Consecutive only if the last login was exactly yesterday; otherwise restart at day 1.
-      const _last=this.state.lastLoginDate?new Date(this.state.lastLoginDate):null;
-      const _gap=_last&&!isNaN(_last)?Math.round((new Date(_today)-_last)/86400000):Infinity;
-      this.state.lastLoginDate=_today;
-      const streak=_gap===1?((this.state.loginStreak||0)%7)+1:1;
-      this.state.loginStreak=streak;
-      const rw=LOGIN_REWARDS[streak-1];
-      if(rw){
-        if(rw.coins) this.state.coins+=rw.coins;
-        if(rw.pearls) this.state.pearls=(this.state.pearls||0)+rw.pearls;
-        if(rw.item) this.state.inventory[rw.item]=(this.state.inventory[rw.item]||0)+1;
-        setTimeout(()=>{
-          this.notify(`🎁 第${streak}天签到：${rw.label}`,'achievement');
-          UIManager.updateHUD();
-        }, 900);
-      }
-    }
+    // 7-day login streak — V5-Q: counted in game days (js/v5q_polish.js: Game.v5qLogin), like V5-O's market
+    if(this.v5qLogin) this.v5qLogin();
     UIManager.updateHUD(); UIManager.updateCityUI();
     AudioManager.switchScene('home');
     this._tickCount=0;

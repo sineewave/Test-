@@ -306,9 +306,69 @@ const UIManager = {
     el._msg=msg; el._type=type; el._n=n;
     if(n>1){ const c=el.querySelector('.toast-count'); c.textContent=`×${n}`; c.hidden=false; }
     area.appendChild(el);
+    this.placeToasts(); // V5-Q: keep the lane off headers, NPC cards and sheets
     requestAnimationFrame(()=>el.classList.add('show'));
     el._t=setTimeout(()=>this._dismissToast(el),life);
     return el;
+  },
+  /* ── V5-Q: floating UI (toasts, the event banner) never sits on a scene header, an NPC card, the market board,
+     the harbor card, the story guide bubble or an open sheet. Each floater keeps its CSS spot while that is clear;
+     otherwise it moves to the first clear spot: just under the obstacle (when that is still near the top), docked
+     above the bottom bar, or the clear gap that overlaps least. Re-checked while toasts are live. ── */
+  _V5Q_AVOID:'.sub-scene-header, .hb-head, #v4b-expo .vx-head, .npc-card, .aqua-market-board, #shop-tabs, .hb-card, #story-bubble, #evg-banner, #p9-talk, .panel.panel-open, .map-hud, #p7-hud',
+  v5qAvoidRects(self){
+    const out=[];
+    for(const e of document.querySelectorAll(this._V5Q_AVOID)){
+      if(e===self || (self && (self.contains(e)||e.contains(self)))) continue;
+      if(e.classList.contains('hidden') || e.closest('.hidden') || !e.getClientRects().length) continue;
+      if(e.id==='evg-banner' && !e.classList.contains('show')) continue;
+      const cs=getComputedStyle(e); if(cs.visibility==='hidden' || cs.display==='none' || parseFloat(cs.opacity)<0.05) continue;
+      const r=e.getBoundingClientRect(); if(r.width<8 || r.height<8 || r.bottom<0 || r.top>innerHeight) continue;
+      out.push({ left:r.left, right:r.right, top:r.top, bottom:r.bottom, el:e });
+    }
+    return out;
+  },
+  /** Free vertical band for floaters: under the top bar, above the bottom menu bar (client px). */
+  _v5qBand(){
+    const top=document.getElementById('console-top'), menu=document.getElementById('menu-bar');
+    const t=top && top.getClientRects().length && getComputedStyle(top).display!=='none' ? top.getBoundingClientRect().bottom : 0;
+    const m=menu && menu.getClientRects().length && getComputedStyle(menu).display!=='none' ? menu.getBoundingClientRect().top : innerHeight;
+    return { top:t+6, bottom:Math.min(innerHeight, m)-8 };
+  },
+  /** Place a floater (absolutely positioned in #game-shell). Returns the chosen client top (or null = CSS spot kept). */
+  v5qPlace(el, o={}){
+    if(!el || !el.isConnected) return null;
+    const shell=document.getElementById('game-shell'); if(!shell) return null;
+    const prev=el._v5qTop;
+    el.style.top=''; el.style.bottom=''; el.style.marginTop='';
+    const r=el.getBoundingClientRect(); if(!r.width) { el._v5qTop=null; return null; }
+    const h=Math.max(r.height, o.minH||44), L=r.left-4, R=r.right+4;
+    const avoid=this.v5qAvoidRects(el).filter(a=>a.left<R && a.right>L);
+    const band=this._v5qBand();
+    const over=top=>{ let s=0; for(const a of avoid){ const y=Math.min(top+h,a.bottom)-Math.max(top,a.top); if(y>0) s+=y; } return s; };
+    if(!over(r.top) && r.top>=band.top-8 && r.top+h<=band.bottom+8) { el._v5qTop=null; return null; }
+    // the spot we used last frame is still clear: stay put (no hopping while the lane grows)
+    const sh=shell.getBoundingClientRect();
+    const set=top=>{ el.style.top=Math.round(top-sh.top)+'px'; el.style.bottom='auto'; el.style.marginTop='0px'; el._v5qTop=top; return top; };
+    if(prev!=null && prev>=band.top && prev+h<=band.bottom && !over(prev)) return set(prev);
+    const near=band.top+(band.bottom-band.top)*0.3;
+    const below=avoid.map(a=>a.bottom+8).filter(y=>y>=band.top && y+h<=band.bottom && !over(y)).sort((a,b)=>a-b);
+    const dock=band.bottom-h;
+    const cands=[...below.filter(y=>y<=near), ...(o.noDock?[]:[dock]), ...below.filter(y=>y>near), band.top];
+    for(const y of cands) if(y>=band.top-1 && y+h<=band.bottom+1 && !over(y)) return set(y);
+    // nothing fully clear: the candidate that overlaps least
+    let best=cands[0], bo=1e9; for(const y of cands){ const v=over(y); if(v<bo){ bo=v; best=y; } }
+    return set(Math.max(band.top, Math.min(band.bottom-h, best)));
+  },
+  placeToasts(){
+    const area=document.getElementById('notification-area'); if(!area) return;
+    const live=[...area.children].filter(c=>!c.classList.contains('leaving'));
+    if(!live.length){ area.style.top=''; area.style.bottom=''; area.style.marginTop=''; area._v5qTop=null; clearInterval(this._v5qPT); this._v5qPT=0; return; }
+    // the bottom sheet's top lane (V4-Q) on phones stays where it is: _toastCap() already fits it above the sheet
+    const shell=document.getElementById('game-shell');
+    if(window.innerWidth<=740 && shell && shell.classList.contains('has-panel')){ area.style.top=''; area.style.bottom=''; area.style.marginTop=''; area._v5qTop=null; }
+    else this.v5qPlace(area, { minH: live.length*52 });
+    if(!this._v5qPT) this._v5qPT=setInterval(()=>this.placeToasts(), 400);
   },
   /** V4-Q: how many toasts fit in the current lane. Phone with a bottom sheet open: toasts sit in the
    *  top lane (style.css) and only as many as fit above the sheet show; the rest queue. */
@@ -341,7 +401,7 @@ const UIManager = {
   _dismissToast(el){
     if(!el || el.classList.contains('leaving')) return;
     clearTimeout(el._t); el.classList.add('leaving'); el.classList.remove('show');
-    setTimeout(()=>{ el.remove(); this._nextToast(); },320);
+    setTimeout(()=>{ el.remove(); this._nextToast(); this.placeToasts(); },320); // V5-Q
   },
   _nextToast(){
     const q=this._toastQ; if(!q||!q.length) return;
@@ -694,7 +754,8 @@ const UIManager = {
       if(br.fishA&&br.fishB) html+=`<div class="g2-next-egg" data-next-egg="1"></div>`;
       if(br.eggs&&br.eggs.length){
         html+=`<div class="brs-box"><div class="brs-box-head">${icon('egg',18)}${br.eggs.length} 枚鱼卵正在孵化</div>`;
-        br.eggs.forEach((e,i)=>{ html+=`<div class="brs-egg-row"><span class="g2-egg-dot" style="background:${genomeBaseCss(migrateGenes(e.genes,null,e.offType),0.9)}" title="卵色暗示宝宝的主色"></span>卵 ${i+1}<span data-hatch="${e.hatchAt}"></span></div>`; });
+        const gchip=o=>{ try{ return typeof Bloodline!=='undefined'&&Bloodline.genChip?Bloodline.genChip(o):''; }catch(err){ return ''; } }; // V5-Q: 纯N / 将觉醒
+        br.eggs.forEach((e,i)=>{ html+=`<div class="brs-egg-row"><span class="g2-egg-dot" style="background:${genomeBaseCss(migrateGenes(e.genes,null,e.offType),0.9)}" title="卵色暗示宝宝的主色"></span>卵 ${i+1}${gchip(e)}<span data-hatch="${e.hatchAt}"></span></div>`; });
         html+='</div>';
       } else if(!(br.fry&&br.fry.length)){
         html+=`<div class="brs-hint">水草上还没有鱼卵…</div>`;
@@ -707,7 +768,7 @@ const UIManager = {
           const muts=fry.mutations||[];
           html+=`<div class="brs-fry-row">
             <span class="brs-fry-icon">${this._fishThumbOf(fry,72,58,'width:30px;height:24px;object-fit:contain;')}</span>
-            <span class="brs-fry-name"><span class="g2-ellipsis">${_esc(fishStrainName(fry))}</span>${muts.length?`<span class="g2-mut-chip" title="${_esc(muts.map(describeMutation).join('；'))}">突变！${_esc(describeMutation(muts[0]))}</span>`:''}</span>
+            <span class="brs-fry-name"><span class="g2-ellipsis">${_esc(fishStrainName(fry))}</span>${(()=>{ try{ return typeof Bloodline!=='undefined'&&Bloodline.genChip?Bloodline.genChip(fry):''; }catch(err){ return ''; } })()/* V5-Q */}${muts.length?`<span class="g2-mut-chip" title="${_esc(muts.map(describeMutation).join('；'))}">突变！${_esc(describeMutation(muts[0]))}</span>`:''}</span>
             <div class="brs-fry-bar"><div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div><span class="brs-fry-cnt">${fry.fedCount||0}/5</span></div>
             <button class="btn btn-sm${hasBrine?'':' disabled'}" ${hasBrine?`onclick="Game.feedFry(${i})"`:'disabled'}>${icon('shrimp',14)}喂</button>
           </div>`;

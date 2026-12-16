@@ -569,11 +569,57 @@ const HarborCompanion = {
       if (t > this._said.next && (!this._say || t > this._say.until)) { this._said.next = t + 18 + Math.random() * 14; if (Math.random() < 0.7) this.say(scene, 'idle'); }
       const light = Math.max(0.45, scene.env?.light ?? 1);
       const mood = this._say && t < this._say.until ? (this._sayKind === 'rare' ? 'surprise' : 'talk') : (scene.state === 'land' ? 'happy' : 'neutral');
-      HarborCats.draw(ctx, p.x, p.y + bob, { id, pose: 'sit', t, scale: p.sc, facing: 1, mood, prop: HARBOR_COMPANION[id].prop === 'rod' || HARBOR_COMPANION[id].prop === 'sketch' ? HARBOR_COMPANION[id].prop : null });
-      if (light < 0.9) { ctx.save(); ctx.globalAlpha = (1 - light) * 0.45; ctx.fillStyle = '#0b1830'; ctx.beginPath(); ctx.arc(p.x, p.y - 30 * p.sc, 34 * p.sc, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
-      if (this._say && t < this._say.until) HarborScene.bubble(ctx, p.x + 8, p.y - 78 * p.sc + bob, this._say.text, Math.min(1, (this._say.until - t) * 3), 12);
+      const opts = { id, pose: 'sit', t, scale: p.sc, facing: 1, mood, prop: HARBOR_COMPANION[id].prop === 'rod' || HARBOR_COMPANION[id].prop === 'sketch' ? HARBOR_COMPANION[id].prop : null };
+      // V5-Q: dim the neighbor itself at dawn / dusk / night (it used to get a dark disc painted over it)
+      if (light < 0.9) this._drawDim(ctx, p, bob, opts, (1 - light) * 0.5);
+      else HarborCats.draw(ctx, p.x, p.y + bob, opts);
+      if (this._say && t < this._say.until) this._bubble(ctx, scene, G, p, bob, Math.min(1, (this._say.until - t) * 3));
       this.lastPos = p;
     } catch (e) { /* decoration only */ }
+  },
+  /** V5-Q: draw the neighbor on a small offscreen canvas, tint only its own pixels, then composite. */
+  _drawDim(ctx, p, bob, opts, a) {
+    const k = ctx.getTransform ? Math.hypot(ctx.getTransform().a, ctx.getTransform().b) : 1;
+    const bw = 120 * p.sc, bh = 140 * p.sc, W = Math.ceil(bw * k), H = Math.ceil(bh * k);
+    const c = this._dimCv || (this._dimCv = document.createElement('canvas'));
+    if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+    const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
+    g.setTransform(k, 0, 0, k, 0, 0);
+    HarborCats.draw(g, bw / 2, bh - 14 * p.sc, opts);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-atop'; g.fillStyle = `rgba(11,24,48,${Math.min(0.5, a).toFixed(3)})`; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over';
+    ctx.drawImage(c, p.x - bw / 2, p.y + bob - bh + 14 * p.sc, bw, bh);
+  },
+  /** V5-Q: the speech bubble keeps clear of 团子's rod and line (and the HUD under the top bar): above the neighbor
+   *  when that is clear, else a narrower box tucked left of the rod, else to the right above the rod tip. */
+  _bubble(ctx, scene, G, p, bob, alpha) {
+    const text = this._say.text, size = 12, y = p.y - 78 * p.sc + bob;
+    const tip = scene._rodTip ? scene._rodTip(G, scene.rodBend || 0, scene.rodSwing || 0) : null;
+    const segs = [];
+    if (tip) { segs.push([G.butt.x, G.butt.y, tip.x, tip.y]); segs.push([tip.x, tip.y, tip.x, tip.y + 30]); const b = scene.bobber; if (b && b.x != null) segs.push([tip.x, tip.y, b.x, b.y]); }
+    const cross = (r, [x1, y1, x2, y2]) => { // segment vs box (sampled: cheap and plenty for a few strokes)
+      for (let i = 0; i <= 16; i++) { const u = i / 16, x = x1 + (x2 - x1) * u, yy = y1 + (y2 - y1) * u; if (x > r.x - 3 && x < r.x + r.w + 3 && yy > r.y - 3 && yy < r.y + r.h + 3) return true; }
+      return false;
+    };
+    // the canvas HUD (stamina / zone pills, then the hint pill on phones) is drawn over the scene afterwards
+    const W = scene.W || G.W || 400, phone = W < 640, pad = phone ? 10 : 14, topMin = pad + (phone ? 30 : 34) + 4;
+    const hud = scene._hintBottom ? [{ x: W / 2 - (phone ? 115 : 150), y: 0, w: phone ? 230 : 300, h: scene._hintBottom + 4 }] : [];
+    const overHud = r => hud.some(b => r.x < b.x + b.w && r.x + r.w > b.x && r.y < b.y + b.h && r.y + r.h > b.y);
+    const tries = [];
+    for (const [maxCh, tx, prefer] of [[11, p.x + 8, 0], [7, p.x - 6, -1], [6, p.x - 6, -1], [9, tip ? tip.x - 4 : p.x, 1]]) {
+      const m = HarborScene.measure(ctx, text, size, maxCh);
+      let bx = prefer < 0 ? tx + 14 - m.w : prefer > 0 ? tx - 14 : tx - m.w / 2;
+      bx = Math.max(tx - m.w + 14, Math.min(tx - 14, bx));
+      bx = Math.max(4, Math.min(W - m.w - 4, bx));
+      let by = y - m.h - 9, ty = y;
+      if (prefer > 0 && tip) { by = Math.min(by, tip.y - m.h - 12); ty = by + m.h + 9; }
+      const r = { x: bx, y: by, w: m.w, h: m.h };
+      const hits = segs.some(sg => cross(r, sg)) || by < topMin || overHud(r);
+      tries.push({ r, maxCh, tx, ty, hits });
+      if (!hits) break;
+    }
+    const pick = tries.find(t => !t.hits) || tries[1] || tries[0];
+    this.lastBubble = { ...pick.r, maxCh: pick.maxCh, clear: !pick.hits };
+    HarborScene.bubble(ctx, pick.tx, pick.ty, text, alpha, size, pick.r.x + pick.r.w / 2, pick.maxCh);
   },
 };
 

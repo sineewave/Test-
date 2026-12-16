@@ -40,11 +40,16 @@ class TrollEnv {
     const ak = typeof Atmos !== 'undefined' ? Atmos.bucket() : '', key = base + '|' + ak; // V5-V: shared time-of-day palette
     if (key === this.key) return this.L;
     if (this._base === base && this.L) { // V5-V: palette step → re-bake the light, keep swell rows / motes / clouds going
-      this.key = key; this._atmKey = ak; this._skyPrev = this.sky; this._fade = 0; this._palette(); this._buildSky(); this._buildSea(); this._buildUnder(); this._bakeRays(this._bakedRays);
+      this.key = key; this._atmKey = ak; this._skyPrev = this.sky; this._fade = 0;
+      // V5-Q: keep the previous sea band, underwater body, swell strips, clouds and surface colours too, so every baked
+      // layer cross-fades with the sky (they used to jump on each 10-minute palette step)
+      this._prev = { sea: this.sea, seaTop: this.seaTop, under: this.under, underTop: this.underTop, near: this.seaNear, skyHor: this.skyHor, wTop: this.wTop, light: this.light,
+        rows: (this.rows || []).map(r => r.strip), clouds: this._cloudSprites };
+      this._palette(); this._buildSky(); this._buildSea(); this._buildUnder(); this._bakeRays(this._bakedRays);
       const rnd = _envRng(4243); for (const row of this.rows || []) row.strip = this._swellStrip(row, rnd); this._cloudSprites = [0, 1, 2].map(i => this._makeCloud(i, rnd));
       return this.L;
     }
-    this._base = base; this._atmKey = ak;
+    this._base = base; this._atmKey = ak; this._prev = null; this._skyPrev = null; // V5-Q
     this.key = key; this.tod = tod; this.weather = weather; this.dpr = dpr;
     this.theme = theme; this.T = TROLL_THEMES[theme] || null; // V4-A
     this.L = TrollEnv.layout(W, H);
@@ -316,17 +321,22 @@ class TrollEnv {
   }
 
   /* ---------- per frame ---------- */
+  /** V5-Q: a palette step is still cross-fading (this._fade runs 0 → 1 in drawSky). */
+  _fading() { return !!(this._prev && this._skyPrev && this._fade < 1); }
   drawSky(ctx, t, dt) {
     const { W, horizonY } = this.L, d = this.dpr;
     if (this._skyPrev && this._fade < 1) { // V5-V: cross-fade a palette step
       this._fade = Math.min(1, this._fade + dt / 1.5); ctx.drawImage(this._skyPrev, 0, 0, this._skyPrev.width / d, this._skyPrev.height / d); ctx.globalAlpha = this._fade;
-    } else this._skyPrev = null;
+    } else { this._skyPrev = null; this._prev = null; } // V5-Q: the other layers' fade ends with the sky's
     ctx.drawImage(this.sky, 0, 0, this.sky.width / d, this.sky.height / d); ctx.globalAlpha = 1;
+    const pc = this._fading() ? this._prev.clouds : null, f = this._fade;
     for (const c of this.clouds) {
       c.x += (c.v + this._scrollV * 0.04) * dt;
       const sp = this._cloudSprites[c.k], w = sp.width / d * c.s, h = sp.height / d * c.s;
       if (c.x > W + 40) c.x = -w - 40;
-      ctx.globalAlpha = c.a; ctx.drawImage(sp, c.x, c.y, w, h);
+      if (pc && pc[c.k]) { ctx.globalAlpha = c.a * (1 - f); ctx.drawImage(pc[c.k], c.x, c.y, w, h); ctx.globalAlpha = c.a * f; } // V5-Q
+      else ctx.globalAlpha = c.a;
+      ctx.drawImage(sp, c.x, c.y, w, h);
     }
     ctx.globalAlpha = 1;
     void horizonY;
@@ -368,17 +378,22 @@ class TrollEnv {
     const { W, horizonY, waterY } = this.L, d = this.dpr, cut = waterY - 11;
     ctx.save();
     // (no clip: clipping the whole band to the wave path was the most expensive thing on phones)
-    const sh = Math.round((cut - this.seaTop) * d);
+    const sh = Math.round((cut - this.seaTop) * d), P = this._fading() ? this._prev : null, f = this._fade;
+    if (P && P.sea) { const ph = Math.min(P.sea.height, Math.round((cut - P.seaTop) * d)); ctx.drawImage(P.sea, 0, 0, P.sea.width, ph, 0, P.seaTop, P.sea.width / d, ph / d); ctx.globalAlpha = f; } // V5-Q
     ctx.drawImage(this.sea, 0, 0, this.sea.width, sh, 0, this.seaTop, this.sea.width / d, sh / d);
-    ctx.fillStyle = _envCss(this.seaNear);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = _envCss(P && P.near ? _envMix(P.near, this.seaNear, f) : this.seaNear);
     ctx.beginPath(); ctx.moveTo(-10, cut);
     for (let px = -10; px <= W + 12; px += 12) ctx.lineTo(px, this.waveY(px, t));
     ctx.lineTo(W + 12, cut); ctx.closePath(); ctx.fill();
     // swell rows (baked strips, parallax-scrolled)
-    for (const r of this.rows) {
-      const off = (this.scroll * (0.12 + 0.88 * r.f) + r.ph + t * 6) % r.sp;
-      ctx.drawImage(r.strip, Math.round((off - r.sp * 2) * d) / d, Math.round((r.y - r.strip._h * 0.62) * d) / d, r.strip.width / d, r.strip.height / d);
-    }
+    this.rows.forEach((r, i) => {
+      const off = (this.scroll * (0.12 + 0.88 * r.f) + r.ph + t * 6) % r.sp, x = Math.round((off - r.sp * 2) * d) / d, y = Math.round((r.y - r.strip._h * 0.62) * d) / d;
+      const ps = P && P.rows[i]; // V5-Q: old strip out, new strip in
+      if (ps) { ctx.globalAlpha = 1 - f; ctx.drawImage(ps, x, y, ps.width / d, ps.height / d); ctx.globalAlpha = f; }
+      ctx.drawImage(r.strip, x, y, r.strip.width / d, r.strip.height / d);
+      ctx.globalAlpha = 1;
+    });
     // sun / moon glitter path on the water
     if (this.sunVis > 0.2) {
       ctx.fillStyle = _envCss(this.tod === 'night' || this.sun.moon ? '#dfe8ff' : this.sun.rim ? _envMix('#fff3d0', this.sun.rim, this.sun.warm || 0) : '#fff3d0', 0.7 * this.sunVis); // V5-V: golden glitter at sunset
@@ -395,8 +410,10 @@ class TrollEnv {
 
   /** Underwater body, light shafts and drifting motes (they stream past toward the stern). */
   drawUnder(ctx, t, dt) {
-    const { W, H, waterY } = this.L, d = this.dpr;
+    const { W, H, waterY } = this.L, d = this.dpr, P = this._fading() ? this._prev : null;
+    if (P && P.under) { ctx.drawImage(P.under, 0, P.underTop, P.under.width / d, P.under.height / d); ctx.globalAlpha = this._fade; } // V5-Q
     ctx.drawImage(this.under, 0, this.underTop, this.under.width / d, this.under.height / d);
+    ctx.globalAlpha = 1;
     if (this.rays.length && this._rayA > 0.01) {
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
       const len = (H - waterY) * 0.75;
@@ -431,12 +448,13 @@ class TrollEnv {
 
   /** Bright near waterline + its soft underside. */
   drawSurface(ctx, t) {
-    const { W } = this.L;
+    const { W } = this.L, P = this._fading() ? this._prev : null, f = this._fade; // V5-Q: blend the waterline colours too
+    const hor = P && P.skyHor ? _envMix(P.skyHor, this.skyHor, f) : this.skyHor, wTop = P && P.wTop ? _envMix(P.wTop, this.wTop, f) : this.wTop, lt = P ? P.light + (this.light - P.light) * f : this.light;
     ctx.save();
     ctx.beginPath();
     for (let px = -8; px <= W + 8; px += 8) { const y = this.waveY(px, t); px === -8 ? ctx.moveTo(px, y) : ctx.lineTo(px, y); }
-    ctx.strokeStyle = _envCss(_envMix(this.skyHor, '#ffffff', 0.55), 0.55 + 0.3 * this.light); ctx.lineWidth = 1.6; ctx.stroke();
-    ctx.strokeStyle = _envCss(this.wTop, 0.4); ctx.lineWidth = 7; ctx.translate(0, 4.5); ctx.stroke();
+    ctx.strokeStyle = _envCss(_envMix(hor, '#ffffff', 0.55), 0.55 + 0.3 * lt); ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.strokeStyle = _envCss(wTop, 0.4); ctx.lineWidth = 7; ctx.translate(0, 4.5); ctx.stroke();
     ctx.restore();
     if (this.floes && this.floes.length) { // V4-A: ice floes drifting past toward the stern
       const lk = 0.45 + 0.55 * this.light;
@@ -453,7 +471,21 @@ class TrollEnv {
   /** Rain, fog banks, storm flashes. */
   drawFront(ctx, t, dt) {
     const { W, H, waterY } = this.L;
-    if (this.rain.length) {
+    // V5-Q: season particles out at sea, kept light: only snow (winter) or the summer heat shimmer — no petals / leaves
+    // far from shore (V5-V's rule for the open ocean). Routes with their own snow / ash front skip it. Winter rain
+    // falls as snow here too. They drift toward the stern with the boat.
+    let snowDay = false;
+    if (typeof SeasonFX !== 'undefined' && typeof Atmos !== 'undefined' && !(this.flakes && this.flakes.length) && !(this.T && this.T.front)) {
+      const kinds = Atmos.seasonKinds('fishing').filter(k => k === 'snow' || k === 'shimmer'), kind = kinds[0] || null;
+      snowDay = kind === 'snow' && (this.weather === 'rainy' || this.weather === 'storm');
+      if (kind || this._sfx) {
+        const fx = this._sfx || (this._sfx = new SeasonFX(70));
+        const box = kind === 'shimmer' ? { x: 0, y: waterY * 0.62, w: W, h: waterY * 0.38 } : { x: 0, y: 0, w: W, h: waterY + 4 };
+        fx.update(dt, kind, box, { wind: Atmos.wind(t, this.weather) + (this._scrollV || 0) * 0.012, heavy: snowDay, k: snowDay ? 0.9 : 0.6 });
+        fx.draw(ctx, 0.9);
+      }
+    }
+    if (this.rain.length && !snowDay) {
       ctx.save(); ctx.strokeStyle = 'rgba(200,220,240,0.35)'; ctx.lineWidth = 1; ctx.beginPath();
       for (const r of this.rain) {
         r.y += r.v * dt; r.x += (this._scrollV || 0) * dt * 0.5 - r.v * dt * 0.1;
