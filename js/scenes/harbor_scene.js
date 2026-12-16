@@ -68,6 +68,8 @@ const HarborScene = {
     clearInterval(this._uiT); this._uiT = setInterval(() => { if (this.active) { this._chips(); this._head(); HarborUI.tick(); } }, 1000);
     // first visit: a little welcome from 浪伯
     const h = Harbor.ensure();
+    // the story beat: 小帆 runs up the first time you walk into the harbor
+    if (!h.intro) { setTimeout(() => { if (this.active && !h.intro && !StoryTalk.open()) Harbor.playIntro(); }, 700); return; }
     if (!h.seen.firstVisit) { h.seen.firstVisit = 1; setTimeout(() => { if (this.active) { const id = HARBOR_IDS.find(i => Harbor.present(i)) || 'hb_lang'; this.say(id, Harbor._fmt('欢迎来到猫邻港湾，{name}！'), 4); } }, 900); }
   },
   leave() {
@@ -316,7 +318,7 @@ const HarborScene = {
 
   /* ---------- static layer ---------- */
   _ensureCache(env) {
-    const key = [env.tod, env.season, env.wx, env.market ? 'm' : '', this.cam.s.toFixed(3), this.dpr, this.cv.width, this.cv.height].join('|');
+    const key = [env.tod, env.season, env.wx, env.market ? 'm' : '', typeof Atmos !== 'undefined' && Atmos.bucket ? Atmos.bucket() : '', this.cam.s.toFixed(3), this.dpr, this.cv.width, this.cv.height].join('|');
     if (this.cache.key === key && this.cache.cv) return;
     this.cache.key = key;
     const k = this.cam.s * this.dpr, W = Math.ceil(HB_W * k), H = Math.ceil(HB_DEEP * k);
@@ -335,7 +337,11 @@ const HarborScene = {
     const grey = { cloudy: ['#8c9cab', 0.45], rainy: ['#7d8b99', 0.62], storm: ['#3f4a5c', 0.75], fog: ['#dfe5e8', 0.6] }[env.wx];
     const col = c => grey ? HarborArt.mix(c, grey[0], env.tod === 'night' ? grey[1] * 0.4 : grey[1]) : c;
     const gr = g.createLinearGradient(0, 0, 0, HB_HORIZON + 40);
-    gr.addColorStop(0, col(P[0])); gr.addColorStop(0.62, col(P[1])); gr.addColorStop(1, col(P[2]));
+    // V5-V merge: when the shared time-of-day palette (Atmos) is present, the harbor sky uses it so every outdoor view agrees
+    let A = null; try { if (typeof Atmos !== 'undefined' && Atmos.palette) A = Atmos.palette(); } catch (e) { A = null; }
+    const rgb = c => `rgb(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])})`;
+    if (A && A.sky) { gr.addColorStop(0, rgb(A.sky.top)); gr.addColorStop(0.62, rgb(A.sky.mid)); gr.addColorStop(1, rgb(A.sky.hor)); }
+    else { gr.addColorStop(0, col(P[0])); gr.addColorStop(0.62, col(P[1])); gr.addColorStop(1, col(P[2])); }
     g.fillStyle = gr; g.fillRect(0, 0, HB_W, HB_HORIZON + 60);
     const clear = !grey || env.wx === 'cloudy';
     if (env.tod === 'night') {

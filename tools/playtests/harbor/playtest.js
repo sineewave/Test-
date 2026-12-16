@@ -58,18 +58,19 @@ async function run(b, name, phone) {
   await E(p, () => { Game.switchScene('harbor'); });
   ok(await E(p, () => Game.scene === 'city'), tag('a locked harbor sends you back to town'));
   await E(p, () => { Game.state.clock.day = 2; Game.state.story.ch2 = { stage: 'visited', day: 2 }; UIManager.p5CloseModal(true); Game.switchScene('home'); Game.switchScene('city'); });
-  await W(p, 1900);
-  const intro = await E(p, () => ({ open: StoryTalk.open(), name: document.querySelector('#p9-talk .tk-npc .tk-tag')?.textContent, img: !!document.querySelector('#p9-talk .tk-frame img.hb-portrait') }));
-  ok(intro.open && intro.name === '小帆' && intro.img, tag(`the story beat plays in town: 小帆 runs up (${JSON.stringify(intro)})`));
-  await shot('01_intro');
-  await E(p, () => { StoryTalk.skip(); }); await W(p, 200);
-  await realClick(p, '#p9-talk .tk-ok', phone); await W(p, 400);
-  const pin = await E(p, () => ({ unlocked: Harbor.unlocked(), pin: !!document.querySelector('#city-map-svg .hb-map'), label: document.querySelector('.town-label[data-for="harbor"]')?.textContent || '' }));
-  ok(pin.unlocked && pin.pin && /猫邻港湾/.test(pin.label), tag(`after the beat: harbor unlocked, pin + label on the town map (${JSON.stringify(pin)})`));
+  await W(p, 900);
+  const pin = await E(p, () => ({ unlocked: Harbor.unlocked(), pin: !!document.querySelector('#city-map-svg .hb-map'), label: document.querySelector('.town-label[data-for="harbor"]')?.textContent || '', fresh: !!document.querySelector('.town-label[data-for="harbor"] .tl-new'), talk: StoryTalk.open() }));
+  ok(pin.unlocked && pin.pin && /猫邻港湾/.test(pin.label) && pin.fresh && !pin.talk, tag(`day 2: the harbor pin + label (with a new dot) appear on the map, nothing pops up (${JSON.stringify(pin)})`));
   await shot('02_town_pin');
   ok(await realClick(p, '.town-label[data-for="harbor"]', phone), tag('the harbor label is tappable (top element)'));
-  await W(p, 900);
+  await W(p, 1600);
   ok(await E(p, () => Game.scene === 'harbor' && document.getElementById('scene-harbor').style.display !== 'none' && HarborScene.active), tag('tapping the label opens the harbor scene'));
+  const intro = await E(p, () => ({ open: StoryTalk.open(), name: document.querySelector('#p9-talk .tk-npc .tk-tag')?.textContent, img: !!document.querySelector('#p9-talk .tk-frame img.hb-portrait') }));
+  ok(intro.open && intro.name === '小帆' && intro.img, tag(`the story beat on the first visit: 小帆 runs up (${JSON.stringify(intro)})`));
+  await shot('01_intro');
+  await E(p, () => { StoryTalk.skip(); StoryTalk.next(); }); await W(p, 300);
+  await realClick(p, '#p9-talk .tk-ok', phone); await W(p, 400);
+  ok(await E(p, () => Game.state.harbor.intro && !StoryTalk.open()), tag('after the beat the harbor is yours to explore'));
 
   /* ---------- the scene renders: canvas, five chips, neighbors ---------- */
   await E(p, () => { Harbor.debug.time(9 * 60); Harbor.debug.weather('sunny'); Game.state.clock.day = 2; HarborScene._placeActors(true); });
@@ -267,11 +268,11 @@ async function run(b, name, phone) {
 
   /* ---------- an old v4 save without harbor data ---------- */
   const old = await E(p, () => { const all = SaveSystem.getAll(); const d = JSON.parse(JSON.stringify(all[2])); delete d.data.harbor; d.name = 'v4存档'; all[3] = d; localStorage.setItem(SaveSystem.KEY, JSON.stringify(all)); Game.loadSave(3); const h = Game.state.harbor; return { h: !!h, intro: h.intro, cats: Object.keys(h.cats).length, pts: h.cats.hb_lang.pts, tips: h.tips.length, unlocked: Harbor.unlocked(), pin: !!document.querySelector('#city-map-svg .hb-map') }; });
-  ok(old.h && !old.intro && old.cats === 5 && old.pts === 0 && old.tips === 0 && !old.unlocked && !old.pin, tag(`old save without harbor data loads clean: empty harbor, locked, no pin (${JSON.stringify(old)})`));
-  await E(p, () => { UIManager.p5CloseModal(true); Game.switchScene('city'); }); await W(p, 1900);
-  ok(await E(p, () => StoryTalk.open()), tag('…and the old save meets the harbor through the story beat in town'));
-  await E(p, () => { StoryTalk.skip(); document.querySelector('#p9-talk .tk-ok')?.click(); }); await W(p, 300);
-  ok(await E(p, () => Harbor.unlocked()), tag('old save: harbor unlocked after the beat'));
+  ok(old.h && !old.intro && old.cats === 5 && old.pts === 0 && old.tips === 0 && old.unlocked, tag(`old save without harbor data loads clean: empty harbor (no intro yet, chapter 1 done → open) (${JSON.stringify(old)})`));
+  await E(p, () => { UIManager.p5CloseModal(true); Game.switchScene('harbor'); }); await W(p, 1300);
+  ok(await E(p, () => StoryTalk.open()), tag('…and the old save meets the neighbors through the story beat'));
+  await E(p, () => { StoryTalk.skip(); StoryTalk.next(); }); await W(p, 200); await E(p, () => document.querySelector('#p9-talk .tk-ok')?.click()); await W(p, 300);
+  ok(await E(p, () => Game.state.harbor.intro), tag('old save: intro seen after the beat'));
 
   /* ---------- quest log section ---------- */
   ok(await E(p, () => QuestLog.html().includes('猫邻港湾')), tag('the quest log lists the harbor neighbors'));

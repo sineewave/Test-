@@ -63,7 +63,7 @@ const Harbor = {
   },
   c(id, gs) { const h = this.ensure(gs); return h ? h.cats[id] : null; },
   /** The harbor is on the map once chapter 1 is done and the intro has played. */
-  unlocked(gs = this.gs()) { const h = gs && gs.harbor; return !!(gs && gs.story && gs.story.done && h && h.intro); },
+  unlocked(gs = this.gs()) { const h = gs && gs.harbor; return !!(gs && gs.story && gs.story.done && ((h && h.intro) || this.introDue(gs))); },
   /** Intro is due: chapter 1 done on an earlier day (never on the tutorial's own day), or a pre-story save. */
   introDue(gs = this.gs()) {
     if (!gs || !gs.story || !gs.story.done) return false;
@@ -293,7 +293,7 @@ const Harbor = {
     if (this.stockLeft(nid, i) <= 0) return { ok: false, why: '卖完啦' };
     if (gs.coins < S.price) return { ok: false, why: '金币不足' };
     if (S.item) {
-      const cap = HARBOR_ITEMS[S.item]?.cap ?? V3H_REWARD_DECOR[S.item]?.maxOwn ?? 99, have = gs.inventory?.[S.item] || 0;
+      const cap = HARBOR_ITEMS[S.item]?.cap ?? V3H.itemCap(S.item).cap, have = gs.inventory?.[S.item] || 0;
       if (have + S.n > cap) return { ok: false, why: `${V3H.itemName(S.item)}最多 ${cap} 个` };
       gs.inventory[S.item] = have + S.n;
     } else if (S.meal) {
@@ -366,7 +366,7 @@ const Harbor = {
     StoryTalk.play([
       { who: 'hb_fan', text: '站住——！你就是老海爷爷的外孙{name}吧？我找你一上午了！', mood: 'surprise' },
       { who: 'hb_fan', text: '我叫小帆，港湾第一水手！浪伯让我来叫你！', mood: 'smug' },
-      { who: 'cat', text: '港湾？镇上还有港湾吗喵？', mood: 'surprise' },
+      { who: 'cat', text: '原来镇上还有这样的港湾喵！', mood: 'surprise' },
       { who: 'hb_lang', text: '哈！当然有！灯塔脚下，栈桥尽头——猫邻港湾！你外公年轻时天天在那儿跟我比钓鱼！', mood: 'proud' },
       { who: 'hb_lang', text: '当然，每次都是我赢。……大概吧。', mood: 'talk' },
       { who: 'hb_fan', text: '港湾住着我们五只猫！酥饼哥做饭超好吃，颜颜姐会画画，页先生守灯塔！', mood: 'happy' },
@@ -374,7 +374,6 @@ const Harbor = {
     ], { kicker: '新地点 · 猫邻港湾', left: 'hb_fan', ok: '去看看！', onDone: () => {
       h.intro = true; h.introDay = this.today();
       HarborMap.sync();
-      Game.notify?.('小镇地图上多了一个新地点：猫邻港湾！', 'achievement');
       Game._requestAutosave?.();
       GameBus.emit('harbor:unlock');
     } });
@@ -462,6 +461,9 @@ const Harbor = {
   if (typeof NPC === 'undefined') return;
   const orig = NPC._addPts;
   NPC._addPts = function (id, n) { if (HARBOR_CATS[id]) return Harbor.addPts(id, n); return orig.apply(this, arguments); };
+  // shared code reading a resident's 0–5 hearts (achievements) sees the neighbors' 0–10 meter halved
+  const oh = NPC.hearts;
+  NPC.hearts = function (id) { if (!HARBOR_CATS[id]) return oh.apply(this, arguments); const h = Harbor.hearts(id); return { lv: Math.floor(h.lv / 2), pts: h.pts, next: h.next, frac: h.frac }; };
 })();
 
 /* ---------- one neighbor request a day on the shared 委托板 ---------- */
@@ -470,7 +472,7 @@ const Harbor = {
   const orig = Dailies.generate;
   Dailies.generate = function (gs, day) {
     const out = orig.apply(this, arguments);
-    try { if (Harbor.unlocked(gs)) out.push(Harbor.dailyRequest(gs, day)); } catch (e) { console.warn('harbor daily', e); }
+    try { if (Harbor.unlocked(gs) && gs.harbor && gs.harbor.intro) out.push(Harbor.dailyRequest(gs, day)); } // only once you have met the neighbors catch (e) { console.warn('harbor daily', e); }
     return out;
   };
 })();
@@ -644,7 +646,12 @@ const HarborMap = {
   if (UIManager._CITY_SUB) UIManager._CITY_SUB.harbor = '猫邻居们';
   if (UIManager._CITY_NPC) UIManager._CITY_NPC.harbor = 'hb_fan';
   const origCity = UIManager.updateCityUI;
-  UIManager.updateCityUI = function () { try { HarborMap.sync(); } catch (e) { /* */ } return origCity.apply(this, arguments); };
+  UIManager.updateCityUI = function () {
+    try { HarborMap.sync(); } catch (e) { /* */ }
+    const r = origCity.apply(this, arguments);
+    try { const l = document.querySelector('.town-label[data-for="harbor"]'); if (l && !Game.state.harbor?.intro && !l.querySelector('.tl-new')) l.insertAdjacentHTML('beforeend', '<span class="tl-new"></span>'); } catch (e) { /* */ }
+    return r;
+  };
   const origSwitch = Game.switchScene;
   Game.switchScene = function (s) {
     if (s === 'harbor' && !Harbor.unlocked()) { Game.notify?.('港湾还没有开放', 'info'); s = 'city'; }
@@ -667,7 +674,6 @@ const HarborMap = {
 /* ---------- GameBus wiring ---------- */
 (() => {
   if (typeof GameBus === 'undefined') return;
-  GameBus.on('scene', s => { if (s === 'city') Harbor.maybeIntro(); });
   GameBus.on('travel:home', () => { const h = Game.state?.harbor; if (h && h.companion) { const n = Harbor.name(h.companion.id); h.companion = null; if (Game.fishing) Game.fishing._v5hTrip = null; Game.notify?.(`${n}：「今天钓得真开心！下次再一起去吧！」`, 'info'); Game._requestAutosave?.(); } });
   GameBus.on('day:end', () => { const h = Game.state?.harbor; if (h) h.companion = null; });
   GameBus.on('day:start', () => {
