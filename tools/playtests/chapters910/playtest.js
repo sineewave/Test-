@@ -60,7 +60,7 @@ async function boot(b, vp) {
   const show = async (name, ms = 6400) => { // a #c910-cine show: wait for its lines, screenshot, continue
     await p.waitForSelector('#c910-cine.show', { timeout: 15000 }); await W(ms);
     if (name) await shot(name);
-    await click('#c910-cine .cc-ok'); await W(900);
+    await p.waitForSelector('#c910-cine .cc-ok', { state: 'visible', timeout: 8000 }); await p.$eval('#c910-cine .cc-ok', b => b.click()); // the button's handler builds the next scene synchronously, which can outlast click()'s post-action wait under load await W(900);
   };
   const tapAudit = async (root, label) => E(([root, label]) => {
     const out = [];
@@ -236,7 +236,7 @@ async function desktop(b) {
   await click('.c910-letter-card .lt-close'); await W(1600);
   await p.waitForSelector('#c910-cine.c910-end.show', { timeout: 8000 }); await W(2600);
   await shot('16_ch10_end_card');
-  await click('#c910-cine .cc-ok'); await W(1200);
+  await p.waitForSelector('#c910-cine .cc-ok', { state: 'visible', timeout: 8000 }); await p.$eval('#c910-cine .cc-ok', b => b.click()); // the button's handler builds the next scene synchronously, which can outlast click()'s post-action wait under load await W(1200);
   await shot('17_ch10_banner');
   const fin = await E(() => { const gs = Game.state; V3HAch.check(); return { done: gs.story.ch10.stage === 'done', keep: V3H.hasKeep('whalesong'), pool: !!VOYAGE_ROUTES.find(r => r.id === 'aurora').pool[80], ach: ['v4c_ch9', 'v4c_ch10', 'v4c_whalesong'].filter(k => !gs.achievements[k]), boss: (gs.bosses[80] || {}).n || 0, clock: Clock.held ? Clock.held() : null }; });
   ok(fin.done && fin.keep && fin.pool && fin.boss >= 1, `ch10 done: keepsake, 鲸歌鱼 joins the 极光海域 pool, boss record ${JSON.stringify(fin)}`);
@@ -292,7 +292,7 @@ async function phone(b) {
   await shot('07_end_card');
   const cov = await tapAudit('#c910-cine', 'end card');
   ok(!cov.length, 'phone: end card buttons are tappable ' + cov.join(' | '));
-  await click('#c910-cine .cc-ok'); await W(1200);
+  await p.waitForSelector('#c910-cine .cc-ok', { state: 'visible', timeout: 8000 }); await p.$eval('#c910-cine .cc-ok', b => b.click()); // the button's handler builds the next scene synchronously, which can outlast click()'s post-action wait under load await W(1200);
   ok(await E(() => Game.state.story.ch10.stage === 'done'), 'phone: ch10 done');
   await closeBanner();
   // codex pages on the phone
