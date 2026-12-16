@@ -472,7 +472,7 @@ const Harbor = {
   const orig = Dailies.generate;
   Dailies.generate = function (gs, day) {
     const out = orig.apply(this, arguments);
-    try { if (Harbor.unlocked(gs) && gs.harbor && gs.harbor.intro) out.push(Harbor.dailyRequest(gs, day)); } // only once you have met the neighbors catch (e) { console.warn('harbor daily', e); }
+    try { if (Harbor.unlocked(gs) && gs.harbor && gs.harbor.intro) out.push(Harbor.dailyRequest(gs, day)); /* only once you have met the neighbors */ } catch (e) { console.warn('harbor daily', e); }
     return out;
   };
 })();
