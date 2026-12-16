@@ -9,7 +9,7 @@ const path = require('path');
 const { chromium, devices } = require('playwright');
 const ROOT = path.resolve(__dirname, '..');
 const phone = process.argv.includes('--phone');
-const SCENES = ['home', 'tank', 'city', 'zones', 'shop', 'aqua', 'bounty', 'lab', 'breed', 'fishing'];
+const SCENES = ['home', 'tank', 'city', 'zones', 'shop', 'aqua', 'bounty', 'lab', 'breed', 'fishing', 'harbor']; // V5-H: + 猫邻港湾
 const PANELS = ['basket', 'breed', 'codex', 'library', 'settings', 'save'];
 
 (async () => {
@@ -23,6 +23,7 @@ const PANELS = ['basket', 'breed', 'codex', 'library', 'settings', 'save'];
     // a populated save so lists have rows
     for (const t of [1, 2, 4, 6]) { const f = new Fish(t, 'basket'); f.age = 99999; Game.state.basket.push(f); }
     Game.state.coins = 99999;
+    window.Harbor?.debug?.unlock(); // V5-H: the harbor pin on the map + the harbor scene
   });
   const audit = async label => p.evaluate(label => {
     const out = [];
@@ -60,6 +61,12 @@ const PANELS = ['basket', 'breed', 'codex', 'library', 'settings', 'save'];
   for (const s of SCENES) {
     await p.evaluate(s => Game.switchScene(s), s); await p.waitForTimeout(900);
     problems.push(...await audit('scene ' + s));
+  }
+  // V5-H: the harbor with a neighbor card open
+  if (await p.evaluate(() => typeof HarborUI !== 'undefined')) {
+    await p.evaluate(() => { Game.switchScene('harbor'); HarborUI.open('hb_su'); }); await p.waitForTimeout(700);
+    problems.push(...await audit('harbor card'));
+    await p.evaluate(() => HarborUI.close());
   }
   await p.evaluate(() => Game.switchScene('tank'));
   for (const id of PANELS) {

@@ -803,6 +803,7 @@ class FishingScene {
     this.env.drawSurface(ctx, this.t);
     this._drawRipples(ctx);
     this._drawDock(ctx, G);
+    if (typeof HarborCompanion !== 'undefined') HarborCompanion.draw(ctx, this, G); // V5-H: a neighbor sits on the dock
     this._drawRodAndLine(ctx, G);
     this._drawCat(ctx, G); // phase 5: 团子 on the cushion, paws on the rod
     if (this.hooked && this.state === 'land') this._drawFishAt(ctx, this.hooked, dt, G, this.hooked._rot || 0);
