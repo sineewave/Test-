@@ -4535,3 +4535,16 @@ img.portrait.hb-portrait { display: block; object-fit: contain; -webkit-user-dra
 }
 @media (prefers-reduced-motion: reduce) { .hb-chip-ev, .hb-card, .hb-card-bubble.pop { animation: none; } }
 /* ===== END V5-H ===== */
+/* ===== V5-Q polish (round 2) ===== */
+/* 1. floaters: UIManager.v5qPlace() sets an inline top when the CSS spot is blocked (no transition on top: it measures the CSS spot) */
+/* 1. the event banner folds into a compact chip after a few seconds (tap to unfold) */
+.evg-banner.v5q-chip { width: auto; max-width: min(300px, calc(100% - 2 * var(--sp-3))); padding: 3px 4px 3px 6px; gap: 6px; cursor: pointer; border-left-width: 1px; border-color: color-mix(in srgb, var(--evc) 55%, transparent); border-radius: var(--r-pill); }
+.evg-banner.v5q-chip .evg-b-ic { width: 28px; height: 28px; border-radius: 50%; }
+.evg-banner.v5q-chip .evg-b-ic .ico, .evg-banner.v5q-chip .evg-b-ic svg { width: 16px; height: 16px; }
+.evg-banner.v5q-chip .evg-b-txt b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.evg-banner.v5q-chip .evg-b-txt small, .evg-banner.v5q-chip .evg-b-chips, .evg-banner.v5q-chip .evg-b-more, .evg-banner.v5q-chip .evg-b-act { display: none; }
+.evg-banner.v5q-chip .evg-b-x { width: 30px; height: 30px; }
+/* 3. breed room: 纯N / 将觉醒 on egg + fry rows */
+.brs-egg-row .v5q-gen { flex: none; margin-left: 6px; }
+.brs-fry-name .v5q-gen { flex: none; align-self: flex-start; width: auto; margin: 2px 0 0; }
+/* ===== END V5-Q ===== */

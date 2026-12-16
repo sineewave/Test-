@@ -591,7 +591,22 @@ class BreedingScene {
       ctx.fillStyle='#7dd8ff'; ctx.font='8px sans-serif'; ctx.textAlign='center';
       ctx.fillText(eta==='即将'?'即将孵化':eta, ex, ey+16);
       ctx.restore();
+      // V5-Q: the line generation over the egg (纯N / 将觉醒)
+      const gl = typeof Bloodline!=='undefined' && Bloodline.genLabel ? Bloodline.genLabel(egg) : '';
+      if(gl) this._v5qGenTag(ctx, ex, ey-15, gl);
     });
+  }
+
+  /** V5-Q: a small pill tag (canvas) — gold 纯N, a brighter gradient for 将觉醒. */
+  _v5qGenTag(ctx, x, y, txt) {
+    ctx.save();
+    ctx.font = '700 9px "PingFang SC","Noto Sans SC",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const w = ctx.measureText(txt).width + 8, h = 12, aw = txt === '将觉醒';
+    ctx.fillStyle = aw ? 'rgba(255,214,110,0.95)' : 'rgba(20,34,52,0.78)';
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - w / 2, y - h / 2, w, h, 6); else ctx.rect(x - w / 2, y - h / 2, w, h); ctx.fill();
+    ctx.strokeStyle = aw ? 'rgba(255,255,255,0.7)' : 'rgba(255,214,110,0.55)'; ctx.lineWidth = 0.8; ctx.stroke();
+    ctx.fillStyle = aw ? '#3a2a05' : '#ffe3a3'; ctx.fillText(txt, x, y + 0.5);
+    ctx.restore();
   }
 
   _drawFry(ctx, W, H, fry) {
@@ -640,6 +655,9 @@ class BreedingScene {
         ctx.fill();
       }
       ctx.restore();
+      // V5-Q: line generation tag over the growth dots (纯N / 将觉醒)
+      const gl = typeof Bloodline!=='undefined' && Bloodline.genLabel ? Bloodline.genLabel(f) : '';
+      if(gl) this._v5qGenTag(ctx, fa.x, fa.y-sz-17, gl);
     });
   }
 

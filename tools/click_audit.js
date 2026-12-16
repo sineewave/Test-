@@ -3,18 +3,19 @@
  * AquaWorld click audit: for every scene and panel, find visible clickable elements
  * (onclick / button / role=button) and check that a real tap at their centre lands on
  * them (or on an element whose own click does the same thing). Reports covered targets.
- * Usage: node tools/click_audit.js [--phone]
+ * Usage: node tools/click_audit.js [--phone|--ipad]   (--ipad: iPad Air portrait 820×1180, V5-Q)
  */
 const path = require('path');
 const { chromium, devices } = require('playwright');
 const ROOT = path.resolve(__dirname, '..');
 const phone = process.argv.includes('--phone');
+const ipad = process.argv.includes('--ipad'); // V5-Q
 const SCENES = ['home', 'tank', 'city', 'zones', 'shop', 'aqua', 'bounty', 'lab', 'breed', 'fishing', 'harbor']; // V5-H: + 猫邻港湾
 const PANELS = ['basket', 'breed', 'codex', 'library', 'settings', 'save'];
 
 (async () => {
   const b = await chromium.launch();
-  const ctx = await b.newContext(phone ? { ...devices['iPhone 13'] } : { viewport: { width: 1440, height: 900 } });
+  const ctx = await b.newContext(phone ? { ...devices['iPhone 13'] } : ipad ? { ...devices['iPad Air'], viewport: { width: 820, height: 1180 } } : { viewport: { width: 1440, height: 900 } }); // V5-Q: --ipad
   const p = await ctx.newPage();
   await p.goto('file://' + path.join(ROOT, 'index.html'));
   await p.waitForTimeout(600);
@@ -85,7 +86,7 @@ const PANELS = ['basket', 'breed', 'codex', 'library', 'settings', 'save'];
   }
   const uniq = [...new Set(problems)];
   console.log(uniq.length ? uniq.join('\n') : 'no covered click targets');
-  console.log(`[${phone ? 'phone' : 'desktop'}] ${uniq.length} issue(s)`);
+  console.log(`[${phone ? 'phone' : ipad ? 'ipad' : 'desktop'}] ${uniq.length} issue(s)`);
   await b.close();
   process.exit(uniq.length ? 1 : 0);
 })();

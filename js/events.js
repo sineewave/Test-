@@ -488,9 +488,19 @@ const GameEvents = {
     el.classList.remove('hidden'); void el.offsetWidth; el.classList.add('show');
     document.getElementById('game-shell')?.classList.add('evg-has-banner');
     this._bannerT = setTimeout(() => this.hideBanner(), b.life || 9000);
+    // V5-Q: the banner keeps off headers / NPC cards / sheets, and after a few seconds folds into a compact chip
+    // (tap it to read the whole line again) so a long-lived announcement never parks on someone's dialogue.
+    el.classList.remove('v5q-chip'); el.setAttribute('aria-expanded', 'true');
+    const place = () => { if (el.classList.contains('show') && typeof UIManager !== 'undefined' && UIManager.v5qPlace) UIManager.v5qPlace(el, { minH: 40 }); };
+    const fold = ms => { clearTimeout(this._chipT); this._chipT = setTimeout(() => { el.classList.add('v5q-chip'); el.setAttribute('aria-expanded', 'false'); place(); UIManager.placeToasts?.(); }, ms); };
+    el.onclick = e => { if (!el.classList.contains('v5q-chip') || e.target.closest('.evg-b-x, .evg-b-act')) return; el.classList.remove('v5q-chip'); el.setAttribute('aria-expanded', 'true'); place(); clearTimeout(this._bannerT); this._bannerT = setTimeout(() => this.hideBanner(), 6000); fold(4000); };
+    fold(b.chipAfter || 4200);
+    place(); clearInterval(this._placeT); this._placeT = setInterval(place, 500);
+    UIManager.placeToasts?.();
   },
   hideBanner() {
     const el = document.getElementById('evg-banner'); if (!el) return;
+    clearTimeout(this._chipT); clearInterval(this._placeT); el.classList.remove('v5q-chip'); el.style.top = ''; el.style.bottom = ''; el.style.marginTop = ''; el._v5qTop = null; // V5-Q
     clearTimeout(this._bannerT);
     el.classList.remove('show'); el.classList.add('hidden');
     document.getElementById('game-shell')?.classList.remove('evg-has-banner');
