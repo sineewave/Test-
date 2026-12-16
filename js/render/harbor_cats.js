@@ -81,7 +81,7 @@ const HarborCats = (() => {
   /* ---------- parts ---------- */
   function ear(g, L, side, hx, hy, R, LW, t) {
     const { cr } = K();
-    const twitch = Math.max(0, Math.sin(t * 0.9 + side * 2.1) - 0.97) * 14;
+    const twitch = typeof t === 'object' ? t.tw[side > 0 ? 1 : 0] : Math.max(0, Math.sin(t * 0.9 + side * 2.1) - 0.97) * 14; // V5-I: t may be a quantized frame (cached heads)
     const fold = L.ears === 'fold';
     const bx = hx + side * R * (fold ? 0.66 : 0.52), by = hy - R * (fold ? 0.5 : 0.62);
     g.save(); g.translate(bx, by); g.rotate(side * ((fold ? 0.55 : 0.22) + twitch * 0.02));
@@ -111,7 +111,7 @@ const HarborCats = (() => {
   function face(g, L, hx, hy, R, LW, mood, t, look, blinkOk) {
     const { cr, oval, fill, line, B } = K();
     const ex = R * 0.42, ey = hy + R * 0.06, lx = look * R * 0.12;
-    const blink = blinkOk && mood !== 'happy' && ((t * 0.37 + L.height) % 4.1) > 3.95;
+    const blink = blinkOk && mood !== 'happy' && (typeof t === 'object' ? t.blink : ((t * 0.37 + L.height) % 4.1) > 3.95);
     const eye = (side) => {
       const x = hx + side * ex + lx, y = ey;
       const m = mood;
@@ -139,7 +139,7 @@ const HarborCats = (() => {
       B(g, x - rx * 1.12, y - ry * 0.25, x, y - ry * 1.32, x + rx * 1.12, y - ry * 0.25, LW * 1.1, INK, { taper: 0.7 });
       g.fillStyle = '#ffffff'; g.beginPath(); g.arc(x - rx * 0.32, y - ry * 0.4, rx * 0.34, 0, TAU); g.fill();
       g.beginPath(); g.arc(x + rx * 0.35, y + ry * 0.38, rx * 0.16, 0, TAU); g.fill();
-      if (m === 'sad' && side > 0) { g.fillStyle = 'rgba(140,200,255,0.9)'; g.beginPath(); g.ellipse(x + rx * 0.6, y + ry * 1.25 + Math.sin(t * 3) * 0.6, rx * 0.25, ry * 0.32, 0, 0, TAU); g.fill(); }
+      if (m === 'sad' && side > 0) { g.fillStyle = 'rgba(140,200,255,0.9)'; g.beginPath(); g.ellipse(x + rx * 0.6, y + ry * 1.25 + (typeof t === 'object' ? t.tear : Math.sin(t * 3)) * 0.6, rx * 0.25, ry * 0.32, 0, 0, TAU); g.fill(); }
     };
     // blush
     const bl = mood === 'shy' ? 0.62 : (mood === 'happy' || mood === 'proud' || mood === 'hungry' ? 0.42 : 0.26);
@@ -163,11 +163,11 @@ const HarborCats = (() => {
     fill(g, cr([[nx - R * 0.07, ny - R * 0.03], [nx + R * 0.07, ny - R * 0.03], [nx, ny + R * 0.05]], true, 4), L.nose);
     const my = ny + R * 0.06;
     if (mood === 'talk' || mood === 'surprise' || mood === 'hungry' || mood === 'happy') {
-      const o = mood === 'surprise' ? 0.11 : mood === 'happy' ? 0.1 : 0.09, h = mood === 'surprise' ? 0.13 : mood === 'talk' ? 0.1 + Math.abs(Math.sin(t * 9)) * 0.04 : 0.09;
+      const o = mood === 'surprise' ? 0.11 : mood === 'happy' ? 0.1 : 0.09, h = mood === 'surprise' ? 0.13 : mood === 'talk' ? 0.1 + (typeof t === 'object' ? t.mouth : Math.abs(Math.sin(t * 9))) * 0.04 : 0.09;
       const P = mood === 'surprise' ? oval(nx, my + R * 0.1, R * o * 0.8, R * h, 0, 16) : cr([[nx - R * o * 1.5, my + R * 0.02], [nx + R * o * 1.5, my + R * 0.02], [nx + R * o, my + R * h * 1.4], [nx - R * o, my + R * h * 1.4]], true, 5);
       fill(g, P, '#a84a5c'); K().I(g, P, LW * 0.6, { closed: true, jit: 0, light: false });
       fill(g, oval(nx, my + R * h * (mood === 'surprise' ? 1.4 : 1.1), R * o * 0.7, R * 0.035, 0, 10), '#ff8fa3');
-      if (mood === 'hungry') { g.fillStyle = 'rgba(160,215,255,0.9)'; g.beginPath(); g.ellipse(nx + R * 0.16, my + R * 0.22 + (t * 8 % 4), R * 0.035, R * 0.07, 0, 0, TAU); g.fill(); }
+      if (mood === 'hungry') { g.fillStyle = 'rgba(160,215,255,0.9)'; g.beginPath(); g.ellipse(nx + R * 0.16, my + R * 0.22 + (typeof t === 'object' ? t.drool : (t * 8 % 4)), R * 0.035, R * 0.07, 0, 0, TAU); g.fill(); }
     } else if (mood === 'sad' || mood === 'shy') {
       line(g, cr([[nx - R * 0.1, my + R * 0.06], [nx - R * 0.03, my + R * 0.02], [nx + R * 0.04, my + R * 0.06], [nx + R * 0.1, my + R * 0.03]], false, 4), LW * 0.55, INK);
     } else if (mood === 'smug' || mood === 'proud') {
@@ -248,7 +248,7 @@ const HarborCats = (() => {
       fill(g, oval(R * 0.42, R * 0.05, R * 0.08, R * 0.06, 0, 10), '#6fb2ff'); fill(g, oval(R * 0.56, -R * 0.02, R * 0.06, R * 0.05, 0, 10), L.accent2);
       g.restore();
     } else if (id === 'hb_su') { // floppy apprentice toque
-      const sway = Math.sin(t * 1.6) * R * 0.04;
+      const sway = (typeof t === 'object' ? t.sway : Math.sin(t * 1.6)) * R * 0.04;
       const top = cr([[hx - R * 0.6, hy - R * 0.72], [hx - R * 0.9, hy - R * 1.1], [hx - R * 0.5, hy - R * 1.5], [hx + sway, hy - R * 1.42], [hx + R * 0.55, hy - R * 1.55], [hx + R * 1.02 + sway, hy - R * 1.2], [hx + R * 0.62, hy - R * 0.72]], true, 6);
       shape(g, top, '#fbfbf6', LW); shadeIn(g, top, 'rgba(160,170,190,0.35)', null, hx, hy - R * 1.1, R * 0.8, R * 0.4);
       const band = cr([[hx - R * 0.66, hy - R * 0.84], [hx, hy - R * 0.94], [hx + R * 0.66, hy - R * 0.84], [hx + R * 0.68, hy - R * 0.62], [hx, hy - R * 0.72], [hx - R * 0.68, hy - R * 0.62]], true, 5);
@@ -260,7 +260,7 @@ const HarborCats = (() => {
       fill(g, oval(R * 0.36, R * 0.08, R * 0.07, R * 0.07, 0, 10), '#ffd45a');
       g.restore();
       // ribbon tails fluttering
-      const fl = Math.sin(t * 4) * R * 0.05;
+      const fl = (typeof t === 'object' ? t.rib : Math.sin(t * 4)) * R * 0.05;
       for (const k of [0, 1]) { const p = cr([[hx - R * 0.32, hy - R * 0.8], [hx - R * (0.52 + k * 0.08), hy - R * (0.62 - k * 0.1) + fl], [hx - R * (0.6 + k * 0.08), hy - R * (0.48 - k * 0.1) + fl], [hx - R * (0.5 + k * 0.06), hy - R * (0.45 - k * 0.1)], [hx - R * 0.26, hy - R * 0.74]], true, 4); shape(g, p, L.accent2, LW * 0.6, { jit: 0 }); }
     }
   }
@@ -308,7 +308,7 @@ const HarborCats = (() => {
       g.restore();
     }
     if (id === 'hb_ye') { // long mustard scarf with stripes, one tail trailing
-      const fl = Math.sin(t * 1.3) * 2;
+      const fl = (typeof t === 'object' ? t.fl : Math.sin(t * 1.3)) * 2;
       const tail = cr([[bx + w * 0.3, by - h * 0.95], [bx + w * 0.55, by - h * 0.5], [bx + w * 0.6 + fl, by - h * 0.05], [bx + w * 0.3 + fl, by - h * 0.02], [bx + w * 0.18, by - h * 0.85]], true, 5);
       const wrap = cr([[bx - w * 0.68, by - h * 1.06], [bx, by - h * 0.9], [bx + w * 0.68, by - h * 1.06], [bx + w * 0.7, by - h * 0.82], [bx, by - h * 0.7], [bx - w * 0.7, by - h * 0.82]], true, 5);
       for (const p of [tail, wrap]) { fill(g, p, L.accent); g.save(); trace(g, p); g.clip(); g.fillStyle = L.accent2; for (let y = by - h * 1.1; y < by; y += 9) g.fillRect(bx - w, y, w * 2, 2.6); g.restore(); K().I(g, p, LW * 0.85, { closed: true, jit: 0.1 }); }
@@ -354,6 +354,51 @@ const HarborCats = (() => {
     if (kind === 'sketch') { g.save(); g.translate(x, y); g.rotate(-0.15); shape(g, [[-10, -8], [10, -8], [10, 8], [-10, 8]], '#fffaf0', LW * 0.6, { jit: 0 }); g.fillStyle = '#6fb2ff'; g.fillRect(-7, 1, 14, 4); g.fillStyle = '#ffcf5a'; g.beginPath(); g.arc(4, -3, 2.4, 0, TAU); g.fill(); g.restore(); return; }
   }
 
+  /* ---------- V5-I: cached head / torso bitmaps (the js/render/cat.js approach) ----------
+     The five neighbours were drawn stroke by stroke every frame (~110 draw calls each). The head and the torso are now
+     rendered once per (neighbour, mood, quantized animation frame, size bucket) into small offscreen canvases; the
+     shadow, tail, legs, arms and props stay live, so walking / waving / the activities animate as before. */
+  const _bm = new Map(); let _bmHit = 0, _bmMiss = 0;
+  const BM_MAX = 160;
+  const q2 = v => Math.round(v * 2) / 2;
+  /** The head / scarf animation of a moment, quantized (a few steps per wiggle; eyes / look in 1/8 steps). */
+  function frameOf(t, L, mood, blinkOk) {
+    const tw = [-1, 1].map(s => Math.round(Math.max(0, Math.sin(t * 0.9 + s * 2.1) - 0.97) * 14 / 0.14) * 0.14);
+    return { tw, blink: !!blinkOk && mood !== 'happy' && ((t * 0.37 + L.height) % 4.1) > 3.95, tear: Math.round(Math.sin(t * 3)), mouth: q2(Math.abs(Math.sin(t * 9))),
+      drool: Math.floor(t * 8 % 4), sway: q2(Math.sin(t * 1.6)), rib: q2(Math.sin(t * 4)), fl: q2(Math.sin(t * 1.3)) };
+  }
+  /** Blit a cached bitmap of fn(g) drawn in local units over the box (x0,y0,w,h), at the device resolution of ctx. */
+  function cached(ctx, key, x0, y0, w, h, fn) {
+    const m = ctx.getTransform(), ks = Math.hypot(m.a, m.b) || 1;
+    const b = Math.ceil(Math.log2(Math.max(0.05, ks)) * 4 - 1e-6), kq = Math.pow(2, b / 4), k2 = key + '|' + b;
+    let bm = _bm.get(k2);
+    if (bm) { _bm.delete(k2); _bm.set(k2, bm); _bmHit++; }
+    else {
+      _bmMiss++;
+      const pad = 1, cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.ceil(w * kq) + pad * 2); cv.height = Math.max(1, Math.ceil(h * kq) + pad * 2);
+      const g = cv.getContext('2d');
+      g.setTransform(kq, 0, 0, kq, -x0 * kq + pad, -y0 * kq + pad);
+      fn(g);
+      bm = { cv, x: x0 - pad / kq, y: y0 - pad / kq, w: cv.width / kq, h: cv.height / kq };
+      _bm.set(k2, bm); if (_bm.size > BM_MAX) _bm.delete(_bm.keys().next().value);
+    }
+    ctx.drawImage(bm.cv, bm.x, bm.y, bm.w, bm.h);
+  }
+  function headC(ctx, L, id, hx, hy, R, LW, mood, Q, look) {
+    const lq = Math.round(look * 8) / 8;
+    const key = `H|${id}|${mood}|${lq}|${Q.blink ? 1 : 0}|${Q.tw.join(',')}|${mood === 'talk' ? Q.mouth : ''}|${mood === 'hungry' ? Q.drool : ''}|${mood === 'sad' ? Q.tear : ''}|${id === 'hb_su' ? Q.sway : ''}|${id === 'hb_fan' ? Q.rib : ''}|${LW.toFixed(2)}|${R}`;
+    ctx.save(); ctx.translate(hx, hy);
+    cached(ctx, key, -R * 1.55, -R * 1.9, R * 3.1, R * 2.85, g => head(g, L, id, 0, 0, R, LW, mood, Q, lq, true));
+    ctx.restore();
+  }
+  function torsoC(ctx, L, id, by, BW, BH, LW, Q, sit) {
+    const key = `T|${id}|${sit ? 1 : 0}|${id === 'hb_ye' ? Q.fl : ''}|${LW.toFixed(2)}|${BW}|${BH}`;
+    ctx.save(); ctx.translate(0, by);
+    cached(ctx, key, -BW * 1.3 - 6, -BH * 1.25 - 6, BW * 2.6 + 12, BH * 1.25 + 16, g => torso(g, L, id, 0, 0, BW, BH, LW, Q, sit));
+    ctx.restore();
+  }
+
   /* ---------- the figure ---------- */
   /** Draw a whole neighbor at ground point (x,y) in caller space. */
   function draw(ctx, x, y, o = {}) {
@@ -366,31 +411,48 @@ const HarborCats = (() => {
     // shadow
     ctx.fillStyle = 'rgba(10,20,30,0.22)'; ctx.beginPath(); ctx.ellipse(0, 1, 28 * L.bodyW, 5.5, 0, 0, TAU); ctx.fill();
     const walk = pose === 'walk', sit = pose === 'sit';
-    const step = walk ? Math.sin(t * 8) : 0, bob = walk ? Math.abs(Math.cos(t * 8)) * 2.6 : Math.sin(t * 2.1 + L.height * 3) * 0.9;
+    // V5-I: standing / sitting still (the market stalls, chats, the dock) → legs, arms and torso are one cached bitmap;
+    // the idle bob is quantized to 5 steps so it still breathes
+    const still = (pose === 'stand' || sit) && !o.prop;
+    const bob0 = walk ? Math.abs(Math.cos(t * 8)) * 2.6 : Math.sin(t * 2.1 + L.height * 3) * 0.9;
+    const step = walk ? Math.sin(t * 8) : 0, bob = still ? Math.round(bob0 / 0.45) * 0.45 : bob0;
     const BW = 23 * L.bodyW, BH = (sit ? 30 : 38) * (id === 'hb_lang' ? 1.08 : 1), by = (sit ? -4 : -7) - bob;
     const R = 26 * L.headK;
     const stoop = id === 'hb_lang' ? 3 : 0;
     const hx = stoop, hy = by - BH - R * 0.62 + (sit ? 2 : 0);
     // tail (behind)
     tail(ctx, L, 0, by + 4, BW, LW, t, pose);
-    // feet / legs
-    const { oval } = K();
-    if (sit) {
-      for (const s of [-1, 1]) shape(ctx, oval(s * 10 + 6, -3, 9, 5, 0, 16), L.muzzle || L.fur, LW, { w: 0.8 });
-    } else {
-      for (const s of [-1, 1]) { const lift = walk ? Math.max(0, s * step) * 4 : 0, dx = walk ? s * step * 4 : 0; limb(ctx, [[s * 9, by - 4], [s * 9 + dx, -3 - lift]], 9, L.top === '#f8f8fb' ? '#2c4a7a' : K().mix(L.fur, '#000000', 0.08), null, LW); shape(ctx, oval(s * 9 + dx + 2, -3 - lift, 8, 4.6, 0, 16), L.muzzle && L.stripes !== 'point' ? L.muzzle : L.fur, LW, { w: 0.8 }); }
-    }
-    // back arm
     const act = pose === 'act', wave = pose === 'wave';
     const sh = [[-BW * 0.66, by - BH * 0.82], [BW * 0.66, by - BH * 0.82]];
     const armSw = walk ? step * 6 : 0;
     const pawFur = L.stripes === 'point' ? L.point : (L.muzzle || L.fur);
-    limb(ctx, [sh[0], [-BW * 0.92 - armSw, by - BH * 0.35]], 9, L.topD || L.top, pawFur, LW);
-    // body
-    torso(ctx, L, id, 0, by, BW, BH, LW, t, sit);
-    // head
+    const Q = frameOf(t, L, mood, true); // V5-I: cached torso + head
+    const legsAndBackArm = g => {
+      const { oval } = K();
+      if (sit) {
+        for (const s of [-1, 1]) shape(g, oval(s * 10 + 6, -3, 9, 5, 0, 16), L.muzzle || L.fur, LW, { w: 0.8 });
+      } else {
+        for (const s of [-1, 1]) { const lift = walk ? Math.max(0, s * step) * 4 : 0, dx = walk ? s * step * 4 : 0; limb(g, [[s * 9, by - 4], [s * 9 + dx, -3 - lift]], 9, L.top === '#f8f8fb' ? '#2c4a7a' : K().mix(L.fur, '#000000', 0.08), null, LW); shape(g, oval(s * 9 + dx + 2, -3 - lift, 8, 4.6, 0, 16), L.muzzle && L.stripes !== 'point' ? L.muzzle : L.fur, LW, { w: 0.8 }); }
+      }
+      limb(g, [sh[0], [-BW * 0.92 - armSw, by - BH * 0.35]], 9, L.topD || L.top, pawFur, LW);
+    };
     const look = o.look ?? (walk ? 0.6 : Math.sin(t * 0.31 + L.height * 7) * 0.5);
-    head(ctx, L, id, hx, hy, R, LW, mood, t, look, true);
+    if (still) {
+      const key = `B|${id}|${sit ? 1 : 0}|${bob.toFixed(2)}|${id === 'hb_ye' ? Q.fl : ''}|${LW.toFixed(2)}`;
+      cached(ctx, key, -BW * 1.3 - 14, by - BH * 1.25 - 6, BW * 2.6 + 28, BH * 1.25 - by + 12, g => {
+        legsAndBackArm(g);
+        torso(g, L, id, 0, by, BW, BH, LW, Q, sit);
+        limb(g, [sh[1], [BW * 0.92, by - BH * 0.35]], 9, L.top, pawFur, LW); // the front arm at rest (clear of the head)
+      });
+      headC(ctx, L, id, hx, hy, R, LW, mood, Q, look);
+      ctx.restore();
+      return;
+    }
+    legsAndBackArm(ctx);
+    // body
+    torsoC(ctx, L, id, by, BW, BH, LW, Q, sit);
+    // head
+    headC(ctx, L, id, hx, hy, R, LW, mood, Q, look);
     // front arm + activity prop
     let paw;
     if (wave) { const a = Math.sin(t * 9) * 0.3; paw = [BW * 1.05 + Math.cos(-1.3 + a) * 6, by - BH * 1.25 + Math.sin(-1.3 + a) * 6]; }
@@ -438,7 +500,7 @@ const HarborCats = (() => {
     return u;
   }
 
-  return { draw, portrait, LOOKS, IDS, MOODS: ['neutral', 'happy', 'talk', 'sad', 'surprise'], SPECIAL: { hb_lang: 'proud', hb_yan: 'shy', hb_su: 'hungry', hb_ye: 'think', hb_fan: 'smug' } };
+  return { draw, portrait, LOOKS, IDS, stats: () => ({ cache: _bm.size, hits: _bmHit, miss: _bmMiss }), clearCache: () => _bm.clear(), MOODS: ['neutral', 'happy', 'talk', 'sad', 'surprise'], SPECIAL: { hb_lang: 'proud', hb_yan: 'shy', hb_su: 'hungry', hb_ye: 'think', hb_fan: 'smug' } };
 })();
 
 /* ---------- Portraits.svg learns the five neighbors (dialogue, gift picker, 委托板, town labels) ---------- */

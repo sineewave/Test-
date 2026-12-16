@@ -32,7 +32,11 @@
    ========================================================================== */
 const BL = { AWAKEN: 5, DIARY: 3, LV_MAX: 5, SIZE_PER_LV: 0.035,
   XP_FEED: 2, FEED_PER_DAY: 5, XP_PET: 1.5, PET_PER_DAY: 8, XP_HAPPY_DAY: 10, XP_EXHIBIT_DAY: 6,
-  SELL_MULT: 2, SHOW_BONUS: 8, APPEAL_MULT: 1.5, EXPO_MULT: 2 };
+  SELL_MULT: 2, SHOW_BONUS: 8, APPEAL_MULT: 1.5, EXPO_MULT: 2,
+  // V5-I: collectors pay the 觉醒 premium for the first few of a line; each one of the same line sold in the last
+  // SELL_WINDOW game days shrinks it (×2 → ×1.7 → ×1.49 → …). An awakened pair (or a 4th-gen × wild cross) breeds
+  // awakened babies every clutch, and selling them all at ×2 had become a third of a player's income.
+  SELL_DECAY: 0.7, SELL_WINDOW: 7 };
 
 const BL_STYLES = {
   dragon: { name: '龙鳞金辉', color: '#ffd36a', glow: 'rgba(255,200,90,1)',  desc: '鳞片变成一枚枚金色的龙鳞，游动时金光一路闪过去。' },
@@ -136,6 +140,29 @@ const Bloodline = {
     return `${FISH_TYPES[type]?.name || '鱼'}·${pat === '素' ? '素色' : pat}`;
   },
   lv(f) { return Math.max(1, Math.min(BL.LV_MAX, Math.round(Number(f && (f.level ?? f._src?.level)) || 1))); },
+
+  /* ---------- V5-I: the 觉醒 sale premium saturates per line ---------- */
+  _sold(gs = (typeof Game !== 'undefined' && Game.state)) {
+    const s = this.st(gs); if (!s) return null;
+    if (!s.sold || typeof s.sold !== 'object' || Array.isArray(s.sold)) s.sold = {};
+    const d = this._day();
+    for (const k of Object.keys(s.sold)) { const a = Array.isArray(s.sold[k]) ? s.sold[k].filter(x => Number.isFinite(x) && d - x < BL.SELL_WINDOW) : []; if (a.length) s.sold[k] = a; else delete s.sold[k]; }
+    return s.sold;
+  },
+  _batch: null, // Map line key → awakened fish of that line already priced in this sale (sell-all)
+  /** Sale multiplier of an awakened fish right now (1 for others). */
+  saleMult(f) {
+    if (!f || !this.awakened(f)) return 1;
+    const k = this.key(f), sold = this._sold();
+    const n = ((sold && sold[k]) || []).length + (this._batch ? this._batch.get(k) || 0 : 0);
+    return 1 + (BL.SELL_MULT - 1) * Math.pow(BL.SELL_DECAY, n);
+  },
+  /** An awakened fish was sold: it counts against its line's premium for SELL_WINDOW days. */
+  noteSale(f) {
+    if (!f || !this.awakened(f)) return;
+    const sold = this._sold(); if (!sold) return;
+    const k = this.key(f); (sold[k] = sold[k] || []).push(this._day());
+  },
 
   /* ---------- look: Fish 2.0 phenotype + cache signature (called from species2.js) ---------- */
   sig(f) {
@@ -735,11 +762,31 @@ const Bloodline = {
     if (lv >= BL.LV_MAX && !tr) Bloodline.crown(ctx, f, R, t, D);
   };
 
-  // awakened fish sell for ×2
+  // awakened fish sell for ×2 (V5-I: less for each one of the same line sold this week — Bloodline.saleMult)
   const origPrice = getSellPrice;
   getSellPrice = function (fish) { // eslint-disable-line no-global-assign
     const p = origPrice(fish);
-    try { return fish && Bloodline.awakened(fish) ? p * BL.SELL_MULT : p; } catch (e) { return p; }
+    try {
+      if (!fish || !Bloodline.awakened(fish)) return p;
+      const m = Bloodline.saleMult(fish);
+      if (Bloodline._batch) { const k = Bloodline.key(fish); Bloodline._batch.set(k, (Bloodline._batch.get(k) || 0) + 1); }
+      return Math.ceil(p * m);
+    } catch (e) { return p; }
+  };
+  // V5-I: record awakened sales (single sale / sell-all; the harbor stall records its own in js/harbor.js)
+  const origSell = Game.sellFish;
+  Game.sellFish = function (idx) {
+    const f = this.state && this.state.basket[idx], r = origSell.apply(this, arguments);
+    try { if (f && !this.state.basket.includes(f)) Bloodline.noteSale(f); } catch (e) { /* */ }
+    return r;
+  };
+  const origSellAll = Game.sellAllBasket;
+  Game.sellAllBasket = function () {
+    const fish = (this.state && this.state.basket.slice()) || [];
+    Bloodline._batch = new Map(); // each awakened fish of a line is priced after the ones before it in this sale
+    let r; try { r = origSellAll.apply(this, arguments); } finally { Bloodline._batch = null; }
+    try { if (this.state && !this.state.basket.length) for (const f of fish) Bloodline.noteSale(f); } catch (e) { /* */ }
+    return r;
   };
 
   // codex traits pass (every 5 s) → also look for new awakenings / the diary moment

@@ -320,13 +320,17 @@ const Harbor = {
     let base = 0, type = null;
     if (key[0] === 'b') { const f = gs.basket.find(x => String(x.id) === key.slice(1)); if (!f) return null; base = getSellPrice(f); type = f.type; }
     else { type = Number(key.slice(1)); if (!(gs.stacks?.[type] > 0)) return null; base = (FISH_TYPES[type]?.basePrice || 1) * SELL_PRICE_MULT; }
-    const mult = this.wanted().includes(type) ? HARBOR_MARKET.wantedMult : HARBOR_MARKET.buyMult;
-    return { price: Math.ceil(base * mult), base: Math.ceil(base), type, wanted: mult === HARBOR_MARKET.wantedMult };
+    const want = this.wanted().includes(type), mult = want ? HARBOR_MARKET.wantedMult : HARBOR_MARKET.buyMult;
+    // V5-I: the stall's premium multiplies the day's market price, but market × stall never passes HARBOR_MARKET.cap
+    // (a ×1.8 market day × 1.6 wanted was ×2.9). Stacks never carry the market factor, so they get the full premium.
+    const mf = key[0] === 'b' && typeof getMarketFactor === 'function' ? getMarketFactor(type) : 1;
+    const k = Math.max(1, Math.min(mult, (HARBOR_MARKET.cap || 99) / mf));
+    return { price: Math.ceil(base * k), base: Math.ceil(base), type, wanted: want };
   },
   sellFish(key) {
     const gs = this.gs(); if (!this.marketOpen()) return { ok: false, why: '集市还没开张' };
     const p = this.fishPrice(key, gs); if (!p) return { ok: false, why: '找不到这条鱼' };
-    if (key[0] === 'b') { const i = gs.basket.findIndex(x => String(x.id) === key.slice(1)); if (i < 0) return { ok: false }; if (gs.basket[i].nick) return { ok: false, why: '有名字的鱼舍不得卖' }; gs.basket.splice(i, 1); }
+    if (key[0] === 'b') { const i = gs.basket.findIndex(x => String(x.id) === key.slice(1)); if (i < 0) return { ok: false }; if (gs.basket[i].nick) return { ok: false, why: '有名字的鱼舍不得卖' }; const f = gs.basket.splice(i, 1)[0]; try { Bloodline.noteSale?.(f); } catch (e) { /* V5-I */ } }
     else gs.stacks[p.type]--;
     gs.coins += p.price;
     AudioManager.sfxSell?.(); UIManager.updateHUD?.(); UIManager.refresh?.('basket'); Game._requestAutosave?.();

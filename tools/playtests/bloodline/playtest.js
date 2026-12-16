@@ -221,7 +221,7 @@ async function run(b, phone) {
     GameBus.emit('day:end', {}); r.day = f.xp;
     f.xp = 0; f.mood = 30; Expo.ensure(gs); const e = gs.expo; if (!e.halls.length) e.halls.push(Expo._newHall(0)); const wasOpen = e.open; e.open = true; e.halls[0].fish = [f.id];
     GameBus.emit('day:end', {}); r.expo = f.xp; e.open = wasOpen; e.halls[0].fish = [];
-    f.level = 4; f.xp = 149; const notes = []; const on = Game.notify; Game.notify = (m, k) => { notes.push(m); return on.call(Game, m, k); };
+    f.level = 4; f.xp = FISH_XP_THRESHOLDS[3] - 1; /* V5-I: thresholds rescaled */ const notes = []; const on = Game.notify; Game.notify = (m, k) => { notes.push(m); return on.call(Game, m, k); };
     Bloodline.xp(f, 2); Game.notify = on; r.up = f.level; r.note = notes.find(m => /Lv\.5/.test(m)) || '';
     f.xp = 0; Bloodline.xp(f, 50); r.capped = f.level === 5 && f.xp === 0;
     return r;

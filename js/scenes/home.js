@@ -780,7 +780,10 @@ class HomeScene {
       this._drawVignette(ctx, left, right, top, bottom);
       return;
     }
-    const G = this._geo(), s = G.s, q = 0.125 * s, lw = Math.max(8, Math.ceil((right - left) * q)), lh = Math.max(8, Math.ceil((bottom - top) * q));
+    // V5-I: the map covers the room bounds snapped out to a 64-unit grid, so the camera's sub-pixel drift no longer
+    // changes its key (it was repainted on about every other frame at night)
+    const sx0 = Math.floor(left / 64) * 64, sy0 = Math.floor(top / 64) * 64, sx1 = Math.ceil(right / 64) * 64, sy1 = Math.ceil(bottom / 64) * 64;
+    const G = this._geo(), s = G.s, q = 0.125 * s, lw = Math.max(8, Math.ceil((sx1 - sx0) * q)), lh = Math.max(8, Math.ceil((sy1 - sy0) * q));
     const lm = this._lm || (this._lm = document.createElement('canvas'));
     if (lm.width !== lw || lm.height !== lh) { lm.width = lw; lm.height = lh; }
     const x = lm.getContext('2d');
@@ -790,13 +793,13 @@ class HomeScene {
     let lx = 0, ly = 0, la = 0;
     if (lit) { lx = LL.x; ly = LL.y; la = (sleep ? 0.55 : 0.95) * Math.min(1, k * 1.2); }
     // the map is only repainted when something in it moved (the lantern by a few units, the light level, the size)
-    const key = `${lw}|${lh}|${Math.round(left)}|${Math.round(top)}|${_hCss(L.amb)}|${Math.round(k * 40)}|${lit ? Math.round(lx / 6) + "," + Math.round(ly / 6) + ',' + Math.round(la * 40) : '-'}`;
+    const key = `${lw}|${lh}|${sx0}|${sy0}|${_hCss(L.amb)}|${Math.round(k * 40)}|${lit ? Math.round(lx / 6) + "," + Math.round(ly / 6) + ',' + Math.round(la * 40) : '-'}`;
     const pool = (px, py, r, a, col) => { if (a <= 0.004) return; x.globalAlpha = Math.min(1, a); x.drawImage(sprite(col), px - r, py - r, r * 2, r * 2); };
     if (this._lmKey !== key && Atmos.fx.on) {
     this._lmKey = key;
     x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
     x.fillStyle = _hCss(L.amb); x.fillRect(0, 0, lw, lh);
-    x.setTransform(q, 0, 0, q, -left * q, -top * q);
+    x.setTransform(q, 0, 0, q, -sx0 * q, -sy0 * q);
     x.globalCompositeOperation = 'lighter';
     if (k > 0.02) {
       pool(763, -92, 190, 0.3 * k, '255,190,120');      // nightstand lamp
@@ -812,7 +815,7 @@ class HomeScene {
     } // (the flame's flicker lives in Cat.glow's bloom, so a still cat costs no repaint here)
     this._lantern = lit ? { x: lx, y: ly, a: la } : null;
     ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.imageSmoothingQuality = 'low';
-    if (Atmos.fx.on) ctx.drawImage(lm, 0, 0, lw, lh, left, top, lw / q, lh / q);
+    if (Atmos.fx.on) ctx.drawImage(lm, 0, 0, lw, lh, sx0, sy0, lw / q, lh / q);
     else { // 低: a flat multiply (cheaper composite) and the lantern added back on top as light
       ctx.fillStyle = _hCss(L.amb); ctx.fillRect(left, top, right - left, bottom - top);
       if (lit) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(1, la * 0.42); ctx.drawImage(_hGlowSprite('255,186,104'), lx - 260, ly - 260, 520, 520); }
@@ -820,14 +823,29 @@ class HomeScene {
     ctx.restore();
     // bloom: soft additive halos on the light sources themselves
     if (k > 0.02) {
+      // V5-I: the lamp and string-light halos (19 sprites) are summed into one cached half-resolution layer that only
+      // changes with the lamp level / the room box; additive, so one 'lighter' blit adds the same light
+      const bq = 0.5 * s, bx0 = Math.max(sx0, 0), by0 = Math.max(sy0, -512), bx1 = Math.min(sx1, 1216), by1 = Math.min(sy1, 64);
+      const bw = Math.max(8, Math.ceil((bx1 - bx0) * bq)), bh = Math.max(8, Math.ceil((by1 - by0) * bq));
+      const bl = this._bloom || (this._bloom = document.createElement('canvas'));
+      const bkey = `${bw}|${bh}|${bx0}|${by0}|${Math.round(k * 40)}|${(this._stringLights || []).length}`;
+      if (bl.width !== bw || bl.height !== bh) { bl.width = bw; bl.height = bh; this._bloomKey = null; }
+      if (this._bloomKey !== bkey) {
+        this._bloomKey = bkey;
+        const b = bl.getContext('2d'), kk = Math.round(k * 40) / 40;
+        b.setTransform(1, 0, 0, 1, 0, 0); b.globalCompositeOperation = 'source-over'; b.globalAlpha = 1; b.clearRect(0, 0, bw, bh);
+        b.setTransform(bq, 0, 0, bq, -bx0 * bq, -by0 * bq); b.globalCompositeOperation = 'lighter';
+        const halo = (gx, gy, r, a, col = '255,196,120') => { b.globalAlpha = Math.min(1, a); b.drawImage(_hGlowSprite(col), gx - r, gy - r, r * 2, r * 2); };
+        halo(763, -92, 120, 0.24 * kk);
+        halo(412, -310, 150, 0.18 * kk);
+        halo(1016, -100, 140, 0.14 * kk, '95,190,210');
+        for (const [hx0, hy0] of this._stringLights || []) halo(hx0, hy0, 16, 0.4 * kk, '255,214,140');
+      }
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      ctx.drawImage(bl, 0, 0, bw, bh, bx0, by0, bw / bq, bh / bq);
       // V4-I: one cached sprite per colour (same linear falloff; alpha via globalAlpha) instead of ~25 radial gradients a frame
       const glow = (gx, gy, r, a, col = '255,196,120') => { ctx.globalAlpha = Math.min(1, a); ctx.drawImage(_hGlowSprite(col), gx - r, gy - r, r * 2, r * 2); ctx.globalAlpha = 1; };
-      glow(763, -92, 120, 0.24 * k);
-      glow(412, -310, 150, 0.18 * k);
-      glow(1016, -100, 140, 0.14 * k, '95,190,210');
-      for (const [sx, sy] of this._stringLights || []) glow(sx, sy, 16, 0.4 * k, '255,214,140');
-      // V5-V: the lantern's warm light catches the edges of nearby furniture (bounce highlights)
+      // V5-V: the lantern's warm light catches the edges of nearby furniture (bounce highlights) — live, it follows 团子
       if (lit && Atmos.fx.on) {
         const spots = [[490, -150, 30], [600, -66, 70], [716, -100, 26], [763, -58, 26], [411, -74, 40], [460, -54, 18], [274, -96, 60], [96, -120, 40], [866, -24, 50], [1016, -40, 40], [166, -40, 22]];
         for (const [fx0, fy0, fr] of spots) {

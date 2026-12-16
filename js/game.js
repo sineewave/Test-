@@ -163,7 +163,7 @@ const Game = {
       if(UIManager.active==='breed') UIManager.refresh('breed');
       UIManager._updateTimers();
       for(const f of this.state.tankFish){
-        if(f.gainXp(0.025)){
+        if(f.gainXp(typeof FISH_XP_PER_SEC==='number'?FISH_XP_PER_SEC:0.025)){ // V5-I: slower trickle (js/core/data.js)
           this.notify(`${f.def.name} 升到 Lv.${f.level}！ 💪`,'achievement');
           setTimeout(()=>AudioManager.sfxLevelUp?.(),100);
           this.tank._spawnLevelUpBurst(f.x, f.y, f.level);

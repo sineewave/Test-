@@ -2,6 +2,7 @@
 // iPhone 13 profile + CDP CPU throttling ×4. Sets up each heavy scene, then records requestAnimationFrame
 // intervals and main-thread time (CDP Performance metrics) for a few seconds.
 // Usage: node tools/perf_phone.js [--quality 高|中|低] [--secs 5] [--profile scene] [--only scene,scene] [--root dir] [--ops] [--json out]
+// V5-I: harbor / harbor_market scenes (the five neighbours).
 // V4-I: scenes for every voyage route (troll_atoll / troll_trench / troll_aurora, boat maxed) and the public aquarium
 // hall (expo). --ops counts 2D-canvas calls per frame instead of timing (deterministic, so it still means something
 // on a busy machine): draw calls (fill / stroke / fillRect / drawImage / text), gradients created, save/restore,
@@ -143,6 +144,32 @@ const SCENES = {
   },
   async home(page) {
     await page.evaluate(() => { const gs = Game.state; gs.clock.minute = 1290; Clock.hold('bench'); Game.switchScene('home'); });
+  },
+  // V5-I: 猫邻港湾 — the five neighbours out and about (10:30 on a weekday: whistling, painting, delivering, reading,
+  // playing), and the same at night with the lamps lit (most are home / asleep then, so the day is the heavy case)
+  async harbor(page) {
+    const ok = await page.evaluate(() => {
+      if (typeof Harbor === 'undefined' || typeof HarborScene === 'undefined') return false;
+      Harbor.debug.unlock(); const gs = Game.state; gs.clock.day = 3; gs.clock.minute = 630;
+      gs.clock.wx = { today: 'sunny', changeAt: null, changeTo: null, tomorrow: 'sunny' }; Clock.hold('bench');
+      for (const id of HARBOR_IDS) Harbor.c(id).met = true;
+      Game.switchScene('harbor');
+      return true;
+    });
+    if (!ok) throw new Error('no harbor in this build');
+    await page.waitForTimeout(800);
+  },
+  async harbor_market(page) {
+    const ok = await page.evaluate(() => {
+      if (typeof Harbor === 'undefined' || typeof HarborScene === 'undefined') return false;
+      Harbor.debug.unlock(); const gs = Game.state; gs.clock.day = 6; gs.clock.minute = 600; // 周六 10:00, all five at their stalls
+      gs.clock.wx = { today: 'sunny', changeAt: null, changeTo: null, tomorrow: 'sunny' }; Clock.hold('bench');
+      for (const id of HARBOR_IDS) Harbor.c(id).met = true;
+      Game.switchScene('harbor');
+      return true;
+    });
+    if (!ok) throw new Error('no harbor in this build');
+    await page.waitForTimeout(800);
   },
 };
 

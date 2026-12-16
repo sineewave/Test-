@@ -34,7 +34,12 @@ const TROLL_BITE = { base: 0.0095, sign: 6, window: 2.6, waitWindow: 3.4, shake:
  *   giant    always-boss giants (legendaries, 蓝鳍金枪鱼): the sonar's rare boost and the night lights only help up to
  *            these caps, and the boat's 'wary' bonus does not apply — the shadow is how the sonar finds giants
  *   perTrip  巨物 a trip (giants and trophy rolls stop once one has come for a lure; a sonar shadow still can) */
-const TROLL_GIANT = { shadow: [0, 0, 0.14, 0.2], trophy: 0.02, near: 0.025, giant: { rare: 1, night: 1.5 }, perTrip: 1 };
+const TROLL_GIANT = { shadow: [0, 0, 0.14, 0.2], trophy: 0.02, near: 0.025, giant: { rare: 1, night: 1.5 }, perTrip: 1,
+  // V5-I: 珊瑚环礁 / 火山海沟 have no always-boss giant (远洋 has 蓝鳍, 极光 睡鲨 + 蓝鳍): with a maxed boat a 巨物 came
+  // once per 6–7 trips there. These routes roll the sonar shadow and the trophy size more often (≈ 1 per 4–5 trips).
+  route: { atoll: { shadow: 2, trophy: 1.9 }, trench: { shadow: 1.4, trophy: 1.35 } } };
+/** V5-I: the route's multipliers for the shadow / trophy rolls (1 elsewhere). */
+const _trollGiantK = (rid, k) => ((TROLL_GIANT.route && TROLL_GIANT.route[rid]) || {})[k] || 1;
 const TROLL_LURES = [
   { id: 'feather', name: '羽毛拟饵', short: '羽毛', col: '#ff7fa0', col2: '#ffe3a3', dist: 0.3, depth: 0.16 },
   { id: 'jig', name: '铁板', short: '铁板', col: '#dfe7ee', col2: '#4a7ad8', dist: 0.56, depth: 0.44 },
@@ -148,7 +153,7 @@ class Trolling {
     if (typeof Clock !== 'undefined' && Clock.advance) Clock.advance(C.minutes);
     this.runRoute = R ? R.id : 'offshore'; this._fuelSec = C.fuelSec || TROLL_COST.fuelSec; this.hold = []; this.shadow = null; // V4-A
     // V4-I: at most one 巨物 shadow a trip, and only on some trips
-    this.nextShadow = Math.random() < (TROLL_GIANT.shadow[this.eff().sonar] || 0) ? 14 + Math.random() * Math.max(10, this._fuelSec * 0.6) : Infinity;
+    this.nextShadow = Math.random() < (TROLL_GIANT.shadow[this.eff().sonar] || 0) * _trollGiantK(this.runRoute, 'shadow') ? 14 + Math.random() * Math.max(10, this._fuelSec * 0.6) : Infinity; // V5-I: per route
     this.running = true; this.fuel = 1; this.nextSign = 4 + Math.random() * 4; this.signs = [];
     this.run = { strikes: 0, missed: 0, lost: 0, catches: [], haul: 0, route: this.runRoute };
     for (const r of this.rods) { r.st = 'reset'; r.t = 0; r.fish = null; r.cool = 1.5 + r.i * 1.2 + Math.random(); r.bend = 0; }
@@ -268,7 +273,7 @@ class Trolling {
     if (this.shadow && this.shadow.def && this.shadow.def.id === def.id && !this.shadow.taken) { f.birthScale = 0.86 + Math.random() * 0.09; this.shadow.taken = true; f._shadow = true; } // V4-A: the sonar's 巨物
     else if (typeof BOSS_LIST !== 'undefined' && BOSS_LIST[def.id] && BOSS_LIST[def.id].trophy) { // V4-I: trophy size is a rare roll, not one big fish in four
       const spent = this.run && (this.run.giants || 0) >= TROLL_GIANT.perTrip;
-      f.birthScale = !spent && Math.random() < TROLL_GIANT.trophy + (near ? TROLL_GIANT.near : 0) ? 0.8 + Math.random() * 0.13 : Math.min(f.birthScale, 0.62 + Math.random() * 0.16);
+      f.birthScale = !spent && Math.random() < (TROLL_GIANT.trophy + (near ? TROLL_GIANT.near : 0)) * _trollGiantK(this.runRoute, 'trophy') ? 0.8 + Math.random() * 0.13 : Math.min(f.birthScale, 0.62 + Math.random() * 0.16); // V5-I: per route
     }
     if (this.run && typeof BossFight !== 'undefined' && BossFight.isBoss(def, f)) this.run.giants = (this.run.giants || 0) + 1; // V4-I
     f._prof = fishFightProfile(def);

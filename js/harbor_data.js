@@ -11,7 +11,9 @@
      → closing lines → rewards ({tip}, {recipe}, {wear}, {decor}, {item, n}, {coins}, {pearls}).
    ========================================================================== */
 const HARBOR_IDS = ['hb_lang', 'hb_yan', 'hb_su', 'hb_ye', 'hb_fan'];
-const HARBOR_HEART_PTS = [0, 6, 14, 24, 36, 50, 66, 84, 104, 126, 150]; // points for 0..10 hearts
+// points for 0..10 hearts. V5-I: flatter above 3♥ (was 36/50/66/84/104/126/150): a player who drops by most days,
+// chats and gives a couple of small gifts heard the 2nd / 3rd heart events ~17 and ~22 days apart; now ~12 and ~15
+const HARBOR_HEART_PTS = [0, 6, 14, 24, 34, 44, 56, 68, 82, 96, 112];
 const HARBOR_GIFT_PTS = { love: 8, like: 5, ok: 2, dislike: -3 };
 const HARBOR_TALK_PTS = 2;
 const HARBOR_EVENT_HEARTS = [3, 6, 9];
@@ -600,6 +602,7 @@ const HARBOR_MARKET = {
     hb_fan: { title: '小帆的收鱼摊', buys: true },
   },
   buyMult: 1.25, wantedMult: 1.6,
+  cap: 2.0, // V5-I: market factor × stall premium never above ×2.0 (js/harbor.js fishPrice)
 };
 /** Harbor-only items (names / caps / prices for V3H.reward and the UI). */
 const HARBOR_ITEMS = {
