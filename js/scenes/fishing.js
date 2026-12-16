@@ -206,7 +206,8 @@ class FishingScene {
   _geo() {
     const W = this.W, H = this.H, L = FishingEnv.layout(W, H);
     const boat = !!(FISH_ZONE_ENV[this.zone.id] || {}).boat;
-    const dockW0 = Math.round(Math.max(74, Math.min(170, W * 0.14)));
+    const tab = W >= 741 && W <= 1100 && H > W; // V5-Q: portrait tablets — a roomier dock so 团子 is not tiny on an iPad
+    const dockW0 = Math.round(Math.max(74, Math.min(170, W * (tab ? 0.175 : 0.14))));
     const dockW = dockW0 + (W < 560 ? 26 : 0); // V5-V: phones get a longer dock so 团子's tail + lantern clear the left edge
     const deckY = L.waterY - (boat ? 14 : 9);
     const butt = { x: dockW * 0.66, y: deckY - 12 };
