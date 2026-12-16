@@ -73,6 +73,12 @@ async function t1(p, K) {
   await p.screenshot({ path: OUT + K + '_1_market_chip.png' });
   await E(p, () => document.getElementById('evg-banner').click()); await W(p, 200);
   ok(await E(p, () => !document.getElementById('evg-banner').classList.contains('v5q-chip')), `${K} 1: tapping the chip unfolds the full news line`);
+  // a banner with a call to action (夏日祭 去捞金鱼) never folds its button away — also when it follows a folding one
+  await W(p, 4400);
+  await E(p, () => GameEvents.showBanner({ title: '夏日祭 · 第 1/3 天', sub: '镇上的小摊开张了', act: { label: '去捞金鱼', fn: 'void 0' }, life: 9000 }));
+  await W(p, 4800);
+  ok(await E(p, () => { const b = document.querySelector('#evg-banner .evg-b-act'); return !!b && b.getClientRects().length > 0 && !document.getElementById('evg-banner').classList.contains('v5q-chip'); }), `${K} 1: an action banner keeps its 去捞金鱼 button (no fold, no stale fold timer)`);
+  await E(p, () => GameEvents.hideBanner());
   // the harbor header
   await clean(p);
   await E(p, () => { Harbor.debug.unlock(); const h = Harbor.ensure(); h.intro = 1; h.seen.firstVisit = 1; Game.switchScene('harbor'); });

@@ -490,11 +490,11 @@ const GameEvents = {
     this._bannerT = setTimeout(() => this.hideBanner(), b.life || 9000);
     // V5-Q: the banner keeps off headers / NPC cards / sheets, and after a few seconds folds into a compact chip
     // (tap it to read the whole line again) so a long-lived announcement never parks on someone's dialogue.
-    el.classList.remove('v5q-chip'); el.setAttribute('aria-expanded', 'true');
+    clearTimeout(this._chipT); el.classList.remove('v5q-chip'); el.setAttribute('aria-expanded', 'true');
     const place = () => { if (el.classList.contains('show') && typeof UIManager !== 'undefined' && UIManager.v5qPlace) UIManager.v5qPlace(el, { minH: 40 }); };
     const fold = ms => { clearTimeout(this._chipT); this._chipT = setTimeout(() => { el.classList.add('v5q-chip'); el.setAttribute('aria-expanded', 'false'); place(); UIManager.placeToasts?.(); }, ms); };
     el.onclick = e => { if (!el.classList.contains('v5q-chip') || e.target.closest('.evg-b-x, .evg-b-act')) return; el.classList.remove('v5q-chip'); el.setAttribute('aria-expanded', 'true'); place(); clearTimeout(this._bannerT); this._bannerT = setTimeout(() => this.hideBanner(), 6000); fold(4000); };
-    fold(b.chipAfter || 4200);
+    if (!b.act) fold(b.chipAfter || 4200); // a banner with a call to action (去捞金鱼) stays whole until it times out
     place(); clearInterval(this._placeT); this._placeT = setInterval(place, 500);
     UIManager.placeToasts?.();
   },
