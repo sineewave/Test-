@@ -47,5 +47,6 @@ run click-ipad    node tools/click_audit.js --ipad
 run polish5       node tools/playtests/polish5/playtest.js
 run guide         node tools/playtests/guide/playtest.js # V6-E
 run exploit       node tools/playtests/exploit/playtest.js # V6-N
+run ux6           node tools/playtests/ux6/playtest.js
 echo; [ $fail = 0 ] && echo "ALL TESTS PASSED" || echo "SOME TESTS FAILED"
 exit $fail
