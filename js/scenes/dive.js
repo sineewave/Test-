@@ -53,6 +53,13 @@ function diveData(gs = Game.state) {
   d.dives = d.dives || 0; d.best = d.best || 0;
   return d;
 }
+/** V6-N: treasure coins still to be found today (chests + clams; gs.today is saved with the day, so reloads keep the count). */
+function diveTreasureLeft(gs = Game.state) {
+  const cap = (typeof DIVE_LOOT !== 'undefined' && DIVE_LOOT.dayCoinCap) || Infinity, td = gs && gs.today;
+  if (!td) return cap;
+  return Math.max(0, cap - (td.treasure || 0));
+}
+function diveTreasureAdd(gs, n) { const td = gs && gs.today; if (td && n > 0) td.treasure = (td.treasure || 0) + n; }
 /** Best owned suit tier → oxygen / depth; net capacity; lamp. */
 function diveGear(gs = Game.state) {
   const inv = (gs && gs.inventory) || {};
@@ -301,7 +308,8 @@ class DiveScene {
     UIManager._updateStaminaBar?.(gs); UIManager.updateHUD();
     const d = diveData(gs); d.dives++; this.stats.dives++;
     if (gs.today) gs.today.dives = (gs.today.dives || 0) + 1;
-    this.charged = true; this.underT = 0; this.photosThisDive = new Set();
+    this.charged = true; this._capNoted = false; this.underT = 0; // V6-N: cap line once per dive
+    this.photosThisDive = new Set();
     this._palsCharge?.();
     this.o2Max = this.gear.o2; this.o2 = Math.max(this.o2, this.o2Max * 0.999);
     Clock.release('dive');
@@ -823,12 +831,21 @@ class DiveScene {
       if (near && this.charged) {
         this._grabChest = c;
         c.prog += dt / 0.55;
+        if (c.prog >= 1 && c.kind !== 'tin' && diveTreasureLeft(this.gs) <= 0) { c.prog = 0; this._treasureCapped(c); continue; } // V6-N: today's treasure is used up
         if (c.prog >= 1) this._openChest(c);
       } else c.prog = Math.max(0, c.prog - dt * 2);
     }
   }
+  /** V6-N: the chest / clam stays shut — today's treasure coins are used up (one friendly line per dive, a nudge per chest). */
+  _treasureCapped(c) {
+    const now = this.t || 0;
+    if (c._capT != null && now - c._capT < 2.5) return; c._capT = now;
+    this._floater('宝箱都翻遍啦，明天再来', c.x, c.y - 56, '#ffe3a3', 15, 2.4, true);
+    if (!this._capNoted) { this._capNoted = true; Game.notify?.('今天的宝箱都被你翻遍啦，明天再来（每天的宝藏金币有上限）', 'info'); GameBus.emit('dive:treasure-cap'); }
+  }
   _openChest(c) {
     const gs = this.gs, d = diveData(gs), day = Clock.state().day, inv = gs.inventory || (gs.inventory = {});
+    if (c.kind !== 'tin' && diveTreasureLeft(gs) <= 0) { this._treasureCapped?.(c); return false; } // V6-N: daily treasure cap (also guards direct calls)
     c.open = 1; c.anim = 0; c.prog = 0; d.opened[c.key] = day; this.stats.chests++;
     this.cat.act = { k: 'hug', t: 0, dur: 1.9, item: c.kind }; this.cat.expr = { k: 'happy', t: 1.9 }; this.cat.vy = -150; this.cat.vx *= 0.3; DiveSfx.hug?.(); // grab-and-hug
     const depthK = 1 + c.y / DIVE_LOOT.chestDepth, zi = Math.max(0, FISHING_ZONES.findIndex(z => z.id === this.world.zone));
@@ -838,7 +855,7 @@ class DiveScene {
     } else if (c.kind === 'clam') {
       if (Math.random() < 0.38) loot.push({ pearls: 1 }); else loot.push({ coins: Math.round((8 + Math.random() * 18) * depthK) });
     } else {
-      loot.push({ coins: Math.round((25 + Math.random() * 45) * depthK * (1 + zi * DIVE_LOOT.chestZone)) });
+      loot.push({ coins: Math.round((DIVE_LOOT.coinMin + Math.random() * (DIVE_LOOT.coinMax - DIVE_LOOT.coinMin)) * depthK * (1 + zi * DIVE_LOOT.chestZone)) }); // V6-N: was 25–70 (coinMin–coinMax)
       const r = Math.random();
       if (r < 0.2) loot.push({ pearls: 1 + (Math.random() < 0.25 ? 1 : 0) });
       else if (r < 0.36) {
@@ -849,6 +866,7 @@ class DiveScene {
       else if (r < 0.68) loot.push({ item: SHOP_ITEMS.find(i => i.id === 'energy_bar') });
     }
     let y = c.y - 50;
+    if (c.kind !== 'tin') for (const L of loot) if (L.coins) { L.coins = Math.min(L.coins, diveTreasureLeft(gs)); diveTreasureAdd(gs, L.coins); } // V6-N: today's cap
     for (const L of loot) {
       if (L.coins) { gs.coins += L.coins; this._floater(`+${L.coins} 金币`, c.x, y, '#ffb86b', 18, 1.8, true); }
       if (L.pearls) { gs.pearls = (gs.pearls || 0) + L.pearls; this._floater(`+${L.pearls} 珍珠`, c.x, y, '#f4e8ff', 18, 1.8, true); }

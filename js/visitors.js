@@ -185,8 +185,8 @@ const ExpoView = {
       <div class="vx-open-hero">${icon('tank', 30)}<div><b>水族馆开张计划</b><small>把外公的鱼缸变成全镇的公共水族馆：主厅 + 主题展区，游客买票参观、留下点评，口碑越好客人越多。每年秋天还有「年度评展会」。</small></div></div>
       <ul class="vx-req">${req.map(r => `<li class="${r.ok ? 'ok' : ''}">${icon(r.ok ? 'check' : 'lock', 15)}<span>${_esc(r.label)}</span><small>${_esc(r.cur)}</small></li>`).join('')}</ul>
       <button class="btn btn-primary vx-open-btn" data-act="open" ${ok ? '' : 'disabled'}>${icon('sparkle', 16)}开张大吉（${EXPO.OPEN_COST} 金币）</button>
-      <div class="vx-note">开张后，小鱼缸的门票收入会并入水族馆。还没开张时，鱼缸每天的门票最多 ${EXPO.PRIVATE_CAP} 金币。</div>
-    </div>`;
+      <div class="vx-note">开张后，小鱼缸的门票收入会并入水族馆。还没开张时，鱼缸每天的门票最多 ${typeof V6N !== 'undefined' ? `${V6N.homeTicketCap(gs)} 金币（星级越高上限越高）` : `${EXPO.PRIVATE_CAP} 金币`}。</div>
+    </div>`; // V6-N: the home tank's cap goes by stars
   },
   _gradeChip(g, big) { return `<span class="vx-g g-${g}${big ? ' big' : ''}">${g}</span>`; },
   _hallsHTML(gs) {

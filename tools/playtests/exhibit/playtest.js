@@ -75,8 +75,8 @@ async function run(b, phone) {
   ok(api.fitRiver === 1 && api.fitReef === 0 && api.fitDeep === 1, `${tag}: species fit (锦鲤 → 河川 1 / 珊瑚 0, 鮟鱇 → 深海 1)`);
 
   // --- before opening: the old tank tickets are capped ---
-  const cap = await p.evaluate(() => { const td = Aquarium.today(); td.tickets = 5000; td.credited = 0; const c0 = Game.state.coins; Aquarium.payTickets(); const paid = Game.state.coins - c0; td.tickets = td.credited = 0; td.capped = false; return paid; });
-  ok(cap === 1200, `${tag}: before opening the home tank's tickets are capped at 1200/day (paid ${cap})`);
+  const cap = await p.evaluate(() => { const td = Aquarium.today(); td.tickets = 5000; td.credited = 0; const c0 = Game.state.coins; Aquarium.payTickets(); const paid = Game.state.coins - c0; td.tickets = td.credited = 0; td.capped = false; td.v6nCap = 0; return { paid, want: typeof V6N !== 'undefined' ? V6N.homeTicketCap() : 1200 }; }); // V6-N: the cap goes by stars
+  ok(cap.paid === cap.want && cap.want <= 1200, `${tag}: before opening the home tank's tickets are capped at ${cap.want}/day by stars (paid ${cap.paid})`);
 
   // --- the tank tool bar button opens the hall (pre-open card) ---
   await p.evaluate(() => { Game.switchScene('tank'); UIManager.updateHUD(); }); await W(p, 500);

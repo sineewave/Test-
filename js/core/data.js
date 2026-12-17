@@ -132,7 +132,9 @@ const SELL_PRICE_MULT = 2;
 // show) takes ~3 weeks, an ordinary tank fish 4–7 weeks. The trickle is FISH_XP_PER_SEC (js/game.js; was 0.025).
 const FISH_XP_THRESHOLDS = [40, 120, 280, 600];
 const FISH_XP_PER_SEC = 0.008;
-const FISH_LEVEL_MULT = [1.0, 1.3, 1.7, 2.2, 3.0]; // sell price multiplier per level
+// V6-N: Lv2–5 sell for ×1.2 / 1.45 / 1.75 / 2.2 (was 1.3 / 1.7 / 2.2 / 3.0): levels were the biggest single sale extra
+// (~260k coins over 100 days, more than all dive income), and every bred / awakened / grown fish carried it.
+const FISH_LEVEL_MULT = [1.0, 1.2, 1.45, 1.75, 2.2]; // sell price multiplier per level
 function getSellPrice(fish) {
   const stage = getGrowthStage(fish.age || 0);
   const bs = fish.birthScale || 0.6;

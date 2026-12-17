@@ -4572,3 +4572,19 @@ img.portrait.hb-portrait { display: block; object-fit: contain; -webkit-user-dra
   max-width: min(92vw, 560px); padding: 10px 14px; border-radius: 12px; background: rgba(120, 30, 30, 0.95); color: #fff;
   font: 600 13px/1.45 system-ui, sans-serif; box-shadow: 0 6px 20px rgba(0,0,0,.35); word-break: break-all; }
 /* ===== END compat ===== */
+
+/* V6-N: the sleep confirm previews tomorrow; the quest log's 季节限定 countdown */
+.v6n-tmr{margin-top:10px;padding:8px 10px;border-radius:10px;background:rgba(120,170,200,.12);text-align:left;font-size:13px;line-height:1.45}
+.v6n-th{font-weight:700;margin-bottom:3px}
+.v6n-tl{display:flex;gap:6px;align-items:flex-start}
+.v6n-tl svg{flex:none;margin-top:2px;opacity:.8}
+.v6n-leaving,.v6n-season{color:#ffcf8a}
+.v6n-miss{margin-top:4px;color:#ff9c8a}
+.v6n-season{padding:6px 10px 8px;border-radius:10px;background:rgba(120,170,200,.10);margin:4px 0 10px}
+.v6n-season.soon{background:rgba(255,190,120,.16)}
+.v6n-sn{font-size:12px;opacity:.85;margin-bottom:5px}
+.v6n-sps{display:flex;flex-wrap:wrap;gap:5px}
+.v6n-sp{font-size:12px;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14)}
+.v6n-sp i{font-style:normal;font-size:10px;margin-left:4px;color:#ffcf8a}
+.v6n-sp.got{opacity:.7}
+.v6n-left.soon{color:#ffcf8a;font-weight:700}

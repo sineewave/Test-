@@ -603,6 +603,7 @@ const HARBOR_MARKET = {
   },
   buyMult: 1.25, wantedMult: 1.6,
   cap: 2.0, // V5-I: market factor × stall premium never above ×2.0 (js/harbor.js fishPrice)
+  stallCap: 10, // V6-N: 小帆 takes at most 10 fish (or stacks) per market day (js/v6n_economy.js)
 };
 /** Harbor-only items (names / caps / prices for V3H.reward and the UI). */
 const HARBOR_ITEMS = {
