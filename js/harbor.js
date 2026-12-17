@@ -167,7 +167,7 @@ const Harbor = {
   giftOptions(gs = this.gs()) {
     const out = [];
     for (const f of gs.basket || []) out.push({ key: `b${f.id}`, val: f.type, name: fishDisplayName(f), sub: UI_RARITY_LABEL[f.def.rarity] || '', fish: f });
-    for (const [t, n] of Object.entries(gs.stacks || {})) if (n > 0 && FISH_TYPES[t]) out.push({ key: `s${t}`, val: Number(t), name: FISH_TYPES[t].name, sub: `鱼篓 ×${n}` });
+    // V6-T: no fish stacks any more (old saves convert them on load, js/keepall.js)
     for (const it of ['hb_flower', 'energy_bar']) if ((gs.inventory?.[it] || 0) > 0) out.push({ key: `i${it}`, val: it, name: V3H.itemName(it), sub: `×${gs.inventory[it]}`, item: it });
     return out;
   },
@@ -259,7 +259,7 @@ const Harbor = {
     const R = HARBOR_RECIPES[rid]; if (!R) return null;
     const pool = [];
     for (const f of gs.basket || []) if (!f.nick) pool.push({ key: `b${f.id}`, type: f.type, rarity: f.def.rarity, price: f.def.basePrice || 5 });
-    for (const [t, n] of Object.entries(gs.stacks || {})) for (let i = 0; i < Math.min(n, 4); i++) if (FISH_TYPES[t]) pool.push({ key: `s${t}`, type: Number(t), rarity: FISH_TYPES[t].rarity, price: FISH_TYPES[t].basePrice || 5 });
+    // V6-T: (stack fish removed)
     pool.sort((a, b) => a.price - b.price);
     if (R.need.distinct) { const out = [], seen = new Set(); for (const p of pool) if (!seen.has(p.type)) { seen.add(p.type); out.push(p); if (out.length >= R.need.distinct) break; } return out.length >= R.need.distinct ? out : null; }
     const ok = pool.filter(p => R.need.rarity.includes(p.rarity)).slice(0, R.need.n);

@@ -64,7 +64,7 @@ ok(ids.filter(id => id > 30 && FT[id].catchable && id !== 80).every(id => pooled
   const names = ids.map(id => FT[id].name);
   ok(new Set(names).size === names.length, 'no duplicate species names');
   ok(FT[80].rarity === 'legendary' && FI[80].story === 10 && !ROUTES.find(R => R.id === 'aurora').pool[80], '鲸歌鱼: chapter-10 legend, not in the aurora pool before the story adds it');
-  ok(nw.every(id => !FT[id].tankable || FT[id].rarity !== 'legendary'), 'V4-C legends are not tankable (no pearl-stall legends)');
+  ok(nw.every(id => FT[id].rarity !== 'legendary' || FT[id].habitat === 'big'), 'V4-C legends live in the big tank (no pearl-stall legends)'); // V6-T: every species is tankable now
 }
 ok(ids.filter(id => id > 30 && FT[id].catchable).every(id => FT[id].catchRate > 0), 'catchable new species have a catch rate');
 // classic 30 untouched by the gates (availability = economy unchanged)
@@ -82,7 +82,8 @@ ok(avail(51, { zone: 'ocean', season: 'summer', timeOfDay: 'morning', weather: '
 const meas = get('fishInfoMeasure');
 const m0 = meas(53, 0, () => 0.5), m1 = meas(53, 1, () => 0.5);
 ok(m0.cm >= 140 && m1.cm <= 320 && m1.kg > m0.kg, `size from FISH_INFO: 蓝鳍 ${m0.cm}cm/${m0.kg}kg … ${m1.cm}cm/${m1.kg}kg`);
-for (const id of [38, 53, 54, 55, 58, 60]) ok(!FT[id].tankable, `${FT[id].name} not tankable`);
+for (const id of [38, 53, 54, 55, 58, 60]) ok(FT[id].habitat === 'big', `${FT[id].name} needs the big tank`); // V6-T (was: not tankable)
+ok(Object.values(FT).every(d => d.tankable && (d.habitat === 'home' || d.habitat === 'big')), 'V6-T: every species can be kept (habitat home / big)');
 
 // ── 2. render ──
 (async () => {

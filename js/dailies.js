@@ -146,7 +146,7 @@ const Dailies = {
   fishKey(type, gs = this.gs()) {
     const b = (gs.basket || []).filter(f => f.type === type).sort((a, c) => (a.nick ? 1 : 0) - (c.nick ? 1 : 0) || (a.level || 1) - (c.level || 1));
     if (b.length && !b[0].nick) return `b${b[0].id}`;
-    if ((gs.stacks?.[type] || 0) > 0) return `s${type}`;
+    // V6-T: (stack fish removed)
     return b.length ? `b${b[0].id}` : null;
   },
   pending() { return this.list().filter(r => !r.done).length; },

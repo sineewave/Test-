@@ -64,7 +64,7 @@ const Lab = {
   /** One commission of a tier. `used` keeps the three of a week on different species. */
   generate(tier, rnd, gs, used = new Set(), id) {
     const pick = a => a[Math.floor(rnd() * a.length)];
-    const tankable = Object.values(FISH_TYPES).filter(d => d.tankable && d.rarity !== 'legendary');
+    const tankable = Object.values(FISH_TYPES).filter(d => fishHabitat(d) === 'home' && d.rarity !== 'legendary'); // V6-T: was d.tankable (now every species)
     const owned = tankable.filter(d => gs.collection && gs.collection[d.id]);
     let pool = (rnd() < 0.8 && owned.length ? owned : tankable).filter(d => !used.has(d.id));
     if (tier === 1) { const easy = pool.filter(d => d.rarity === 'common' || d.rarity === 'uncommon'); if (easy.length) pool = easy; }

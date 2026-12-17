@@ -189,7 +189,8 @@ const UIManager = {
     if(typeof Game==='undefined' || Game._uiWrapped) return;
     Game._uiWrapped=true;
     Game.notify=(msg,type)=>this.toast(msg,type);
-    const ACTIONS=['toTank','sellFish','release','fromTank','sellAllBasket','releaseAllBasket','sellStack','convertStack',
+    const ACTIONS=['toTank','sellFish','release','fromTank','sellAllBasket','releaseAllBasket','sellCommonBasket', // V6-T: was sellStack / convertStack
+     
       'feedFry','returnFromBreedRoom','buyFish','buyShopItem','buyShopItemPearl','buyPearlFish',
       'claimBounty','acceptBounty','cancelBounty','claimFlashBounty','save','saveNamed','delSave'];
     for(const name of ACTIONS){
@@ -641,42 +642,20 @@ const UIManager = {
   // ── Basket ────────────────────────────────────────────────
   _basket(gs){
     const el=this._c('basket');
-    const stacks=gs.stacks||{};
-    const stackEntries=Object.entries(stacks).filter(([,c])=>c>0);
-    if(!stackEntries.length&&!gs.basket.length){
+    // V6-T: the stack (功能鱼) warehouse is gone — every fish is a real fish in the basket. Quick sell + holding pool:
+    const pool=typeof Keep!=='undefined'?Keep.pool(gs):[];
+    if(!gs.basket.length&&!pool.length){
       el.innerHTML=_empty('basket','鱼篮是空的，去「捕捞」场景钓几条鱼吧');
       return;
     }
     let html='';
-    if(stackEntries.length){
-      const total=stackEntries.reduce((s,[,c])=>s+c,0);
-      html+=`<div class="section-head">${icon('fish',16)}功能鱼仓库<span class="count">${total} 条</span></div>`;
-      for(const [typeId,cnt] of stackEntries){
-        const def=FISH_TYPES[typeId]; if(!def) continue;
-        const totalCoins=cnt*def.basePrice*SELL_PRICE_MULT;
-        const convertBatches=def.scoreConvert?Math.floor(cnt/10):0;
-        const convertBtn=def.scoreConvert&&convertBatches>0
-          ?`<button class="btn btn-sm" onclick="Game.convertStack(${typeId})">${icon('star',14)}换 ${convertBatches*5} 分</button>`:'';
-        html+=`<div class="stack-card r-${def.rarity}">
-          <div class="stack-thumb">${this._fishThumb(typeId)}<span class="stack-count">×${cnt}</span></div>
-          <div class="stack-info">
-            <div class="stack-name">${def.name}<span class="stack-tag">${def.scoreConvert?'积分鱼':'金钱鱼'}</span></div>
-            <div class="stack-hint">单条 ${_coin(def.basePrice*SELL_PRICE_MULT,13)}${def.scoreConvert?' · 每 10 条换 5 分':''}</div>
-          </div>
-          <div class="stack-actions">
-            <button class="btn btn-sm btn-gold" onclick="Game.sellStack(${typeId})">全部卖 ${icon('coin',14)}${totalCoins}</button>
-            ${convertBtn}
-          </div>
-        </div>`;
-      }
-    }
+    if(pool.length) html+=`<button class="v6t-poolbar" onclick="Keep.openView('pool')">${icon('wave',16)}<span><b>暂养池 ${pool.length}/${Keep.poolCap(gs)}</b><small>大鱼在这里等水族馆的大展缸（开放海域缸 · 深海巨缸 · 超大巨型缸）</small></span>${icon('arrow-right',16)}</button>`;
     if(gs.basket.length){
       html+=`<div class="section-head">${icon('basket',16)}鱼篮<span class="count">${gs.basket.length} 条</span></div><div class="fish-list">`;
       html+=gs.basket.map((f,i)=>{
         const stage=getGrowthStage(f.age||0), price=getSellPrice(f);
-        const tankBtn=f.def.tankable
-          ?`<button class="btn btn-sm btn-primary" onclick="UIManager.fishAct('toTank',${f.id},this)">${icon('tank',16)}放入鱼缸</button>`
-          :`<span class="income-hint">仅可出售</span>`;
+        const tankBtn=typeof Keep!=='undefined'?Keep.keepBtnHTML(gs,f) // V6-T: 放入鱼缸 / 送去远洋大缸 / 送去暂养池
+          :`<button class="btn btn-sm btn-primary" onclick="UIManager.fishAct('toTank',${f.id},this)">${icon('tank',16)}放入鱼缸</button>`;
         return `<div class="fish-row r-${f.def.rarity}">
           <div class="fish-thumb">${this._fishThumbOf(f)}</div>
           <div class="fish-main">
@@ -693,7 +672,8 @@ const UIManager = {
         </div>`;
       }).join('');
       html+='</div>';
-      html+=`<div class="lib-bulk"><button class="btn btn-sm btn-gold" onclick="UIManager.bulkAct('sell',this)">${icon('coin',16)}全部卖出</button><button class="btn btn-sm" onclick="UIManager.bulkAct('release',this)">${icon('wave',16)}全部放生</button></div>`;
+      const qs=typeof Keep!=='undefined'?Keep.quickSellInfo(gs):{n:0,coins:0}; // V6-T: 一键卖出普通鱼
+      html+=`<div class="lib-bulk">${qs.n?`<button class="btn btn-sm btn-gold v6t-qsell" onclick="UIManager.act(()=>Game.sellCommonBasket())" title="卖掉鱼篮里没起名、没特殊花色的普通鱼">${icon('coin',16)}一键卖出普通鱼 ×${qs.n} · ${qs.coins}</button>`:''}<button class="btn btn-sm${qs.n?'':' btn-gold'}" onclick="UIManager.bulkAct('sell',this)">${icon('coin',16)}全部卖出</button><button class="btn btn-sm" onclick="UIManager.bulkAct('release',this)">${icon('wave',16)}全部放生</button></div>`;
     }
     el.innerHTML=html;
   },
@@ -760,7 +740,7 @@ const UIManager = {
         gs.inventory?.brine_shrimp||0].join('|');
     }
     const M=GROWTH_STAGES[1].minAge;
-    const tankable=gs.tankFish.filter(f=>f.def.tankable);
+    const tankable=typeof Keep!=='undefined'?Keep.breedList(gs):gs.tankFish.filter(f=>f.def.tankable); // V6-T
     return ['sel',tankable.map(f=>`${f.id}${(f.age||0)<M?'i':''}${gh(f)}${f.nick||''}`).join(','),
       this._selectedBreed.a,this._selectedBreed.b].join('|');
   },
@@ -834,10 +814,10 @@ const UIManager = {
       html+=`<button class="btn btn-primary btn-lg btn-block" onclick="Game.switchScene('breed')">进入繁育室${icon('arrow-right',18)}</button>`;
       html+='</div>';
     } else {
-      const tankable=gs.tankFish.filter(f=>f.def.tankable);
+      const tankable=typeof Keep!=='undefined'?Keep.breedList(gs):gs.tankFish.filter(f=>f.def.tankable); // V6-T: home tank + big tank
       if(tankable.length<2){ html+=_empty('breed','鱼缸里至少要有 2 条可繁育的鱼'); }
       else{
-        html+='<div class="breed-header">从鱼缸里选两条鱼送入繁育室</div><div class="breed-select">';
+        html+=`<div class="breed-header">${typeof Keep!=='undefined'&&Keep.bigBuilt(gs)?'从鱼缸和水族馆大展缸里选两条鱼送入繁育室':'从鱼缸里选两条鱼送入繁育室'}</div><div class="breed-select">`; // V6-T
         ['a','b'].forEach(col=>{
           html+=`<div class="breed-col" data-col="${col}"><div class="breed-col-title">鱼 ${col.toUpperCase()}</div>`;
           html+=tankable.map((f,i)=>{
@@ -846,7 +826,7 @@ const UIManager = {
             return `<div class="breed-fish-option r-${f.def.rarity}${isImmature?' is-immature':''}" data-bcol="${col}" data-bidx="${i}" ${clickAttr}>
               <div class="bf-thumb">${this._fishThumbOf(f)}</div>
               <div class="bf-main">
-                <div class="bf-top"><span class="bf-name">${_esc(f.nick||f.def.name)}${this._genderBadge(f.gender)}</span><span class="bf-tags">${isImmature?'<span class="tag tag-immature">幼鱼</span>':this._lineageChips(f)}<span class="rarity-dot" title="${UI_RARITY_LABEL[f.def.rarity]}"></span></span></div>
+                <div class="bf-top"><span class="bf-name">${_esc(f.nick||f.def.name)}${this._genderBadge(f.gender)}${typeof Keep!=='undefined'&&Keep.isBigFish(gs,f)?`<span class="tag v6t-bigtag">${Keep.tankName(Keep.tankOf(f))}</span>`:''}</span><span class="bf-tags">${isImmature?'<span class="tag tag-immature">幼鱼</span>':this._lineageChips(f)}<span class="rarity-dot" title="${UI_RARITY_LABEL[f.def.rarity]}"></span></span></div>
                 <div class="g2-opt-strain">${_esc(fishStrainName(f))}</div>
               </div></div>`;
           }).join('');
@@ -864,6 +844,9 @@ const UIManager = {
             <span class="bcl">${compat.label}</span>
             <span class="bcm">${icon(season,14)}${sc.name}季 · 约 ${approxMin} 分钟/窝</span>
           </div>`;
+          const v6tWhy=typeof Keep!=='undefined'?Keep.pairBlock(fA,fB,gs):null; // V6-T: home × big-tank pairs, slow legends
+          if(v6tWhy) html+=`<div class="note-warn">${icon('warning',14)}${_esc(v6tWhy)}</div>`;
+          else if(typeof Keep!=='undefined'){ const n=Keep.pairNote(fA,fB); if(n) html+=`<div class="v6t-breednote">${icon('info',14)}${_esc(n)}</div>`; }
           html+=this._genePairHTML(fA,fB);
           html+=this._oddsHTML(fA,fB);
           const st=this._offspringSamples(fA,fB);
@@ -1167,7 +1150,7 @@ const UIManager = {
         if(loc==='tank'){
           acts+=`<button class="btn btn-sm" onclick="UIManager.fishAct('fromTank',${f.id},this)">${icon('basket',16)}移到鱼篮</button>`;
         } else {
-          if(f.def.tankable) acts+=`<button class="btn btn-sm btn-primary" onclick="UIManager.fishAct('toTank',${f.id},this)">${icon('tank',16)}入缸</button>`;
+          acts+=typeof Keep!=='undefined'?Keep.keepBtnHTML(gs,f,true):`<button class="btn btn-sm btn-primary" onclick="UIManager.fishAct('toTank',${f.id},this)">${icon('tank',16)}入缸</button>`; // V6-T
           acts+=`<button class="btn btn-sm btn-gold" onclick="UIManager.fishAct('sell',${f.id},this)">卖出</button>`;
           acts+=`<button class="btn btn-sm" onclick="UIManager.fishAct('release',${f.id},this)">放生</button>`;
         }
@@ -1218,8 +1201,7 @@ const UIManager = {
     const gs=Game.state; if(!gs)return;
     const set=(id,v)=>{ const e=document.getElementById(id); if(e && e.textContent!==String(v)) e.textContent=v; };
     set('hud-fish-count',gs.tankFish.length);
-    const stackTotal=Object.values(gs.stacks||{}).reduce((s,c)=>s+c,0);
-    const basketN=gs.basket.length+stackTotal;
+    const basketN=gs.basket.length; // V6-T: no stacks any more
     set('hud-basket-count',basketN>0?(basketN>99?'99+':basketN):'');
     set('hud-collection',`${Object.keys(gs.collection).length}/${Object.keys(FISH_TYPES).length}`);
     set('hud-coins',gs.coins>=100000?(Math.floor(gs.coins/1000)/10)+'万':gs.coins); // phase 9C: 5 digits max on phones

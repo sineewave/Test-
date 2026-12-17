@@ -274,7 +274,7 @@ const NpcArcs = {
     if (!gs) return null;
     const b = (gs.basket || []).filter(f => types.includes(f.type)).sort((a, b2) => (a.nick ? 1 : 0) - (b2.nick ? 1 : 0));
     if (b.length) return `b${b[0].id}`;
-    for (const t of types) if ((gs.stacks?.[t] || 0) > 0) return `s${t}`;
+    // V6-T: (stack fish removed)
     return null;
   },
   _take(key, gs = Game.state) {

@@ -22,7 +22,7 @@ class GameState {
     this.lastLoginDate=null;
     this.loginStreak=0;
     this.flashBounty = null;
-    this.stacks={};  // typeId → count, for stackable fish
+    this.stacks={};  // V6-T: always empty (the stack fish system is gone; old saves convert, js/keepall.js)
     this.stamina=100; this.maxStamina=100;
     this.napUsedThisTrip=false; // transient: 💤 小憩 once per fishing trip (not saved)
   }

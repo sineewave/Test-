@@ -247,23 +247,8 @@ const Game = {
     this.state.tankFish.push(f); this.state.addCollection(typeId, f.colorVariant||'normal');
   },
 
-  sellStack(typeId){
-    const stacks=this.state.stacks||{}; const cnt=stacks[typeId]||0; if(!cnt)return;
-    const def=FISH_TYPES[typeId]; const total=cnt*(def?.basePrice||1)*SELL_PRICE_MULT;
-    this.state.coins+=total; stacks[typeId]=0;
-    this._requestAutosave();
-    AudioManager.sfxSell();
-    this.notify(`卖出 ${def?.name} ×${cnt}，+${total}🪙`,'success');
-    UIManager.refresh('basket'); UIManager.updateHUD();
-  },
-  convertStack(typeId){
-    const stacks=this.state.stacks||{}; const cnt=stacks[typeId]||0; if(cnt<10)return;
-    const batches=Math.floor(cnt/10); const scoreGain=batches*5;
-    stacks[typeId]=cnt-batches*10;
-    this.notify(`${FISH_TYPES[typeId]?.name} ×${batches*10} 换得 ${scoreGain} 积分！`,'success');
-    this._addScore(scoreGain);
-    UIManager.refresh('basket'); UIManager.updateHUD();
-  },
+  // V6-T: sellStack / convertStack are gone with the stack (功能鱼) system; old stacks are converted on load
+  // (js/keepall.js) and the basket has 「一键卖出普通鱼」 (Game.sellCommonBasket) instead.
   toTank(idx){
     const f=this.state.basket[idx]; if(!f)return;
     // phase 7: 10 + 2 per aquarium star + tank upgrades (Aquarium.capacity)
@@ -644,10 +629,12 @@ const Game = {
   },
 
   moveToBreedRoom(colA_idx, colB_idx){
-    const tankable = this.state.tankFish.filter(f=>f.def.tankable);
+    // V6-T: the candidates are the home tank + the big tank (once built), see Keep.breedList (js/keepall.js)
+    const tankable = typeof Keep!=='undefined' ? Keep.breedList(this.state) : this.state.tankFish.filter(f=>f.def.tankable);
     const fA = tankable[colA_idx], fB = tankable[colB_idx];
     if(!fA||!fB){ this.notify('请选择两条鱼','warning'); return; }
     if(fA===fB){ this.notify('不能选同一条鱼','warning'); return; }
+    if(typeof Keep!=='undefined'){ const why=Keep.pairBlock(fA,fB,this.state); if(why){ this.notify(why,'warning'); return; } } // V6-T
     if((fA.gender||'M')===(fB.gender||'M')){ this.notify('需要一雄(♂)一雌(♀)','warning'); return; }
     const MATURE_AGE = GROWTH_STAGES[1].minAge; // 300s = 小鱼阶段
     if((fA.age||0)<MATURE_AGE||(fB.age||0)<MATURE_AGE){
@@ -668,6 +655,7 @@ const Game = {
     br.lastEggTime = 0; br.eggRoll = 0;
     // Don't clear existing eggs — they keep hatching
     this.state.tankFish = this.state.tankFish.filter(f=>f!==fA&&f!==fB);
+    if(typeof Keep!=='undefined') Keep.detach(this.state, [fA, fB]); // V6-T: big-tank parents leave the big tank
     UIManager._selectedBreed={a:null,b:null};
     this.notify(`${fA.def.name} 和 ${fB.def.name} 已送入繁育室 🌿`, 'success');
     UIManager.closePanel();
@@ -690,9 +678,9 @@ const Game = {
     if(Number.isFinite(data.mood)) f.mood=Math.max(data.mood, 60); // the cozy breed room cheers them up
     f.colorVariant=genomeVariant(genomeOf(f));
     f.x=120+Math.random()*480; f.baseY=100+Math.random()*220; f.y=f.baseY;
-    this.state.tankFish.push(f);
+    const where = typeof Keep!=='undefined' ? Keep.returnHome(this.state, f) : (this.state.tankFish.push(f), '鱼缸'); // V6-T: big fish go back to the big tank
     if(which==='a') br.fishA=null; else br.fishB=null;
-    this.notify(`${FISH_TYPES[data.type]?.name} 已放回鱼缸`, 'info');
+    this.notify(`${FISH_TYPES[data.type]?.name} 已放回${where}`, 'info');
     UIManager.updateHUD();
     if(this.scene==='breed') UIManager.refresh('breed');
   },
@@ -772,7 +760,8 @@ const Game = {
     if(!(br.eggRoll>0)) br.eggRoll = 1.4 + Math.random()*0.6;
     const sc=SEASON_CONFIG[getCurrentSeason()], compat=getSpeciesCompatibility(br.fishA.type, br.fishB.type);
     const boost=(this.state.inventory?.breed_boost||0) > 0; // 繁育催化剂: halves the next egg interval
-    const days=Math.max(1, Math.min(5, Math.round(br.eggRoll * sc.intervalMult * compat.intervalMult * (boost?0.5:1))));
+    const bk=typeof Keep!=='undefined' ? Keep.breedK(br) : { interval:1, maxDays:5 }; // V6-T: legends / giants lay slowly
+    const days=Math.max(1, Math.min(bk.maxDays, Math.round(br.eggRoll * sc.intervalMult * compat.intervalMult * bk.interval * (boost?0.5:1))));
     return this._morningMs(this._breedDay(br.lastEggTime || br.since || this._breedNow()) + days);
   },
 
@@ -780,7 +769,7 @@ const Game = {
   _revealCarriers(snap, allele){
     if(!snap||!Number.isInteger(snap.id)) return;
     const br=this.state.breedRoom;
-    for(const f of [br.fishA, br.fishB, ...this.state.tankFish, ...this.state.basket]){
+    for(const f of [br.fishA, br.fishB, ...this.state.tankFish, ...this.state.basket, ...(typeof Keep!=='undefined'?Keep.allKept(this.state):[])]){ // V6-T
       if(f && f.id===snap.id && genomeOf(f).SP.includes(allele)) f.revealed=Object.assign({}, f.revealed, { [allele]:true });
     }
   },
@@ -807,7 +796,8 @@ const Game = {
         } else {
           // phase 7: a happy pair lays more (Aquarium.breedMult: 0.7–1.3 from the pair's mood)
           const moodMult = typeof Aquarium!=='undefined' ? Aquarium.breedMult(br) : 1;
-          const count = Math.min(Math.round((sc.eggMin + Math.floor(Math.random()*(sc.eggMax - sc.eggMin + 1))) * moodMult), 10 - pending);
+          const clutchCap = typeof Keep!=='undefined' ? Keep.breedK(br).clutch : 10; // V6-T: small clutches for legends / giants
+          const count = Math.min(Math.round((sc.eggMin + Math.floor(Math.random()*(sc.eggMax - sc.eggMin + 1))) * moodMult), 10 - pending, clutchCap);
           if(count === 0){
             say(`${sc.icon} ${sc.name}季繁育不活跃，这次没有产卵`, 'info');
           } else {

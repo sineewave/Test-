@@ -1037,7 +1037,7 @@ const TrollHud = {
   const origResolve = P._resolveReveal, origReveal = P._drawReveal;
   const holdCase = sc => {
     if (!sc._trollMode() || !sc._troll || !sc._troll.run) return false;
-    const f = sc.hooked; return !!(f && !f.def.stackable && sc.gs.basket.length >= _FISHING_BASKET_CAP && sc._troll.holdSpace() > 0);
+    const f = sc.hooked; return !!(f && sc.gs.basket.length >= _FISHING_BASKET_CAP && sc._troll.holdSpace() > 0);
   };
   P._resolveReveal = function (keep) {
     if (keep && (this.state === 'reveal' || this.state === 'land') && holdCase(this)) {

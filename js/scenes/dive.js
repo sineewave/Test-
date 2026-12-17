@@ -334,7 +334,7 @@ class DiveScene {
     let kept = 0, freed = 0;
     for (const f of this.bag) {
       const info = FishingScene.prototype._commitCatch.call({ gs, _fightGrade: 'dive' }, f);
-      if (f.def.stackable) { gs.stacks = gs.stacks || {}; gs.stacks[f.type] = (gs.stacks[f.type] || 0) + 1; kept++; continue; }
+      // V6-T: (stack fish removed — 鲤鱼 / 鳕鱼 go into the basket like every fish)
       if (gs.basket.length >= _FISHING_BASKET_CAP) { freed++; gs.stats.released = (gs.stats.released || 0) + 1; continue; }
       f.scene = 'basket'; f.age = 0; f.captured = false; f._rot = 0; f.x = 200; f.y = 200;
       gs.basket.push(f); kept++;

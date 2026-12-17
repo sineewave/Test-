@@ -611,26 +611,24 @@ class FishingScene {
     const isSpecial = fish.colorVariant && fish.colorVariant !== 'normal' && fish.colorVariant !== 'stripe' && fish.colorVariant !== 'spot';
     const labels = { albino: '白化个体', melanistic: '黑化个体', gradient: '渐变花纹', sparkle: '闪光花纹', iridescent: '虹彩花纹', skeleton: '透骨花纹', stripe: '条纹', spot: '斑点' };
     const vl = fish.colorVariant && fish.colorVariant !== 'normal' ? (labels[fish.colorVariant] || '特殊花纹') : null;
-    return { isNew, isSpecial: !!isSpecial, variantLabel: vl, stackable: !!def.stackable, grade: this._fightGrade };
+    return { isNew, isSpecial: !!isSpecial, variantLabel: vl, grade: this._fightGrade }; // V6-T: no stackable flag
   }
 
   _resolveReveal(keep) {
     if (this.state !== 'reveal' && this.state !== 'land') return;
     const f = this.hooked, gs = this.gs; if (!f) { this._setState('idle'); return; }
-    if (keep && !f.def.stackable && gs.basket.length >= _FISHING_BASKET_CAP) { Game.notify('鱼篮已满！只能放生', 'warning'); keep = false; }
-    if (keep) {
-      if (f.def.stackable) {
-        if (!gs.stacks) gs.stacks = {};
-        gs.stacks[f.type] = (gs.stacks[f.type] || 0) + 1;
-        Game.notify(`${f.def.name} 收进鱼篓 ×${gs.stacks[f.type]}`, 'success');
-      } else {
-        f.scene = 'basket'; f.age = 0; f.captured = false; f._rot = 0;
-        delete f._st; delete f._prof;
-        gs.basket.push(f);
-        Game.notify(`${f.def.name} 放进了鱼篮`, 'success');
-      }
+    // V6-T: basket full + a plain common fish → the keep button sells it on the spot (the old stack fish never filled
+    // the basket; now 鲤鱼 / 鳕鱼 are real fish, so a quick sale keeps dock fishing flowing)
+    const quick = keep && gs.basket.length >= _FISHING_BASKET_CAP && typeof Keep !== 'undefined' && Keep.quickSellable(f);
+    if (quick) { const p = Keep.sellLoose(gs, f); Game.notify(`鱼篮满了：${f.def.name} 直接卖掉 +${p}🪙`, 'success'); AudioManager.sfxSell?.(); }
+    else if (keep && gs.basket.length >= _FISHING_BASKET_CAP) { Game.notify('鱼篮已满！只能放生', 'warning'); keep = false; }
+    if (keep && !quick) {
+      f.scene = 'basket'; f.age = 0; f.captured = false; f._rot = 0;
+      delete f._st; delete f._prof;
+      gs.basket.push(f);
+      Game.notify(`${f.def.name} 放进了鱼篮`, 'success');
       AudioManager.sfxCoin?.();
-    } else {
+    } else if (!quick) { // V6-T
       gs.stats.released = (gs.stats.released || 0) + 1;
       Game.notify(`放生了 ${f.def.name}，它开心地游走了`, 'info');
       // swims away under the dock: a little goodbye
@@ -1279,9 +1277,11 @@ class FishingScene {
     const wt = f.weightKg >= 1 ? `${f.weightKg.toFixed(2)} kg` : `${Math.round(f.weightKg * 1000)} g`;
     this._text(ctx, `长度 ${f.lengthCm.toFixed(1)} cm   ·   重量 ${wt}`, cx, ty, 14, '#9fbac2', 'center', false, '600');
     // buttons
-    const full = !def.stackable && this.gs.basket.length >= _FISHING_BASKET_CAP;
+    // V6-T: no stack fish; a full basket still takes a plain common fish as a quick sale
+    const quick = this.gs.basket.length >= _FISHING_BASKET_CAP && typeof Keep !== 'undefined' && Keep.quickSellable(f);
+    const full = this.gs.basket.length >= _FISHING_BASKET_CAP && !quick;
     const bh = 44, gap = 12, bw2 = (cw - 32 - gap) / 2, byy = y0 + ch - bh - 16;
-    const keepLabel = def.stackable ? '收进鱼篓' : full ? '鱼篮已满' : '放入鱼篮';
+    const keepLabel = quick ? `直接卖掉 +${Keep.loosePrice(f)}` : full ? '鱼篮已满' : '放入鱼篮';
     R.buttons = [
       { x: x0 + 16, y: byy, w: bw2, h: bh, keep: true, enabled: !full },
       { x: x0 + 16 + bw2 + gap, y: byy, w: bw2, h: bh, keep: false },
