@@ -94,6 +94,8 @@ const V6U1 = {
     if (Game.scene !== 'home' || Game._sleeping || Game._p5Busy || UIManager.active) return false;
     if (typeof Story !== 'undefined' && Story.active && Story.active()) return false;
     if (document.querySelector('#p5-modal:not(.hidden), .aqw-confirm, #p9-talk:not(.hidden), #p9-cine:not(.hidden)')) return false;
+    // V6 merge: let V6-E's furniture tour (相机 → 衣柜 → 相册) finish first, so the two first-visit tips never overlap
+    if (typeof V6ETour !== 'undefined') { try { if (V6ETour.run || V6ETour.due()) return false; } catch (e) { /* tour optional */ } }
     return true;
   },
   _tipTick() {

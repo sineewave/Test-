@@ -144,7 +144,9 @@ async function t2(p, K) {
   }
   // the one-time tip
   await fresh(p, 'home');
-  await p.waitForFunction(() => !!document.getElementById('v6u1-navtip'), null, { timeout: 6000 }).catch(() => {});
+  // the nav tip waits for V6-E's furniture tour; the tour's own suite covers it, so finish it here
+  await E(p, () => { if (typeof V6ETour !== 'undefined') { V6ETour.skip(); if (typeof Story !== 'undefined' && Story.hideGuide) Story.hideGuide(); } });
+  await p.waitForFunction(() => !!document.getElementById('v6u1-navtip'), null, { timeout: 8000 }).catch(() => {});
   await W(p, 300);
   const tip = await E(p, () => { const t = document.getElementById('v6u1-navtip'); if (!t) return null; const a = t.querySelector('.v6u1-tip-top').getBoundingClientRect(), b = t.querySelector('.v6u1-tip-bot').getBoundingClientRect(), tb = document.getElementById('console-top').getBoundingClientRect(), mb = document.getElementById('menu-bar').getBoundingClientRect(); return { txt: t.innerText, pe: getComputedStyle(t).pointerEvents, topOk: a.top >= tb.bottom && a.top - tb.bottom < 30, botOk: b.bottom <= mb.top && mb.top - b.bottom < 30, saved: Game.state.v6u1.tips.nav === 1 }; });
   ok(tip && /上面是「去哪里」/.test(tip.txt) && /下面是「打开背包 \/ 功能」/.test(tip.txt), `${K} 2: the one-time tip explains 上面去哪里 / 下面背包与功能`);
