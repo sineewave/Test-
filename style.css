@@ -4566,3 +4566,9 @@ img.portrait.hb-portrait { display: block; object-fit: contain; -webkit-user-dra
   .aqua-floor { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
 }
 /* ===== END V5-Q ===== */
+
+/* ===== compat: player-visible error note (js/compat.js) ===== */
+.aqw-err-note { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 64px); transform: translateX(-50%); z-index: 99999;
+  max-width: min(92vw, 560px); padding: 10px 14px; border-radius: 12px; background: rgba(120, 30, 30, 0.95); color: #fff;
+  font: 600 13px/1.45 system-ui, sans-serif; box-shadow: 0 6px 20px rgba(0,0,0,.35); word-break: break-all; }
+/* ===== END compat ===== */
