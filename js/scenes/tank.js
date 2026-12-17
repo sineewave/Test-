@@ -651,7 +651,7 @@ class TankScene {
 
       // B1: chase the nearest pellet — capped speed, steer depth (baseY) as well as x.
       let target=null, td=Infinity;
-      if(!f.fleeTimer){
+      if(!f.fleeTimer && !(this._u2Wants && !this._u2Wants(f))){ // V6-U2: sated fish / eat cooldown → ignore food
         for(const p of this._foodParticles){
           if(p.eaten) continue;
           const d=Math.hypot(p.x-f.x, p.y-f.y);
@@ -659,7 +659,7 @@ class TankScene {
         }
       }
       if(target){
-        const dx=target.x-f.x, maxV=cruise*TANK_CHASE_MULT;
+        const dx=target.x-f.x, maxV=this._u2ChaseV ? this._u2ChaseV(f, cruise) : cruise*TANK_CHASE_MULT; // V6-U2: slow fish get a fair chase, fast fish no zoom
         const dir=Math.abs(dx)>6 ? (dx>0?1:-1) : (f.vx>=0?1:-1);
         f.vx+=dir*cruise*dt*12;
         f.vx=Math.max(-maxV, Math.min(maxV, f.vx));
@@ -708,24 +708,31 @@ class TankScene {
         if(p.y>=restY){ p.y=restY; p.vy=0; p.restT=0; }
       } else {
         p.restT+=dt;
-        if(p.restT>PELLET_REST_S) p.alpha=Math.max(0, 1-(p.restT-PELLET_REST_S)/PELLET_FADE_S);
+        const restS=p.restS ?? PELLET_REST_S; // V6-U2: pinch flakes lie a little longer
+        if(p.restT>restS) p.alpha=Math.max(0, 1-(p.restT-restS)/PELLET_FADE_S);
+        if(p.alpha<=0 && !p.eaten && !p._rot){ p._rot=true; this._u2Rot?.(p); } // V6-U2: uneaten food → dirt
       }
       if(p.age>40) p.alpha=Math.max(0,p.alpha-dt); // safety net
       p.x=Math.max(8,Math.min(W-8,p.x));
       if(p.eaten) continue;
+      // V6-U2: of the fish in reach that still want food, the hungriest eats (not just the first in the list)
+      let eater=null;
       for(const f of this.gs.tankFish){
-        if(Math.hypot(p.x-f.x, p.y-f.y)<TANK_EAT_RADIUS){
-          // eat it
-          p.eaten=true;
-          f.tameness=Math.min(100,(f.tameness||0)+18);
-          if(typeof Aquarium!=='undefined') Aquarium.ate(f);
-          for(let i=0;i<4;i++) this.clickBubbles.push({
-            x:p.x+(Math.random()-0.5)*14, y:p.y+(Math.random()-0.5)*8,
-            r:1+Math.random()*2, vy:0.8+Math.random()*0.6,
-            drift:(Math.random()-0.5)*1.5, alpha:0.8, life:1,
-          });
-          break;
-        }
+        if(Math.hypot(p.x-f.x, p.y-f.y)>=TANK_EAT_RADIUS) continue;
+        if(this._u2Wants && !this._u2Wants(f)) continue;
+        if(!eater || (f.hunger??0)>(eater.hunger??0)) eater=f;
+      }
+      if(eater){
+        const f=eater;
+        // eat it
+        p.eaten=true;
+        f.tameness=Math.min(100,(f.tameness||0)+18);
+        if(this._u2Eat) this._u2Eat(f,p); else if(typeof Aquarium!=='undefined') Aquarium.ate(f);
+        for(let i=0;i<4;i++) this.clickBubbles.push({
+          x:p.x+(Math.random()-0.5)*14, y:p.y+(Math.random()-0.5)*8,
+          r:1+Math.random()*2, vy:0.8+Math.random()*0.6,
+          drift:(Math.random()-0.5)*1.5, alpha:0.8, life:1,
+        });
       }
     }
     this._p7Update?.(dt);
