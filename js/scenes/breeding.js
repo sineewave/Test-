@@ -736,7 +736,7 @@ class BreedingScene {
       ctx.fillStyle='#88d8ff'; ctx.font='12px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
       ctx.fillText('繁育室空置', W/2, H/2-10);
       ctx.fillStyle='#60b8e0'; ctx.font='10px sans-serif';
-      ctx.fillText('点击菜单 🧬 送入鱼', W/2, H/2+12);
+      ctx.fillText('点下面的「配对」送入两条鱼', W/2, H/2+12); // V6-U1: the bottom 繁育 button is now 配对
       ctx.restore();
     }
   }
