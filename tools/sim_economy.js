@@ -293,15 +293,16 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew }) {
   }
   /** V6-T: a big fish — into the big tank (evicting a worse one), else the holding pool while the big tank is planned, else sold. */
   function placeBig(f) {
-    const k = Keep.ensure(gs), cap = Keep.bigCap(gs);
-    if (Keep.bigBuilt(gs)) {
-      if (k.bigFish.length < cap) { Keep._prep(f, 'big'); k.bigFish.push(f); v6t.kept++; return; }
-      const cand = k.bigFish.filter(x => !breedStock.has(x.id)).sort((a, b) => keepScore(a) - keepScore(b));
-      if (cand.length && keepScore(f) > keepScore(cand[0]) * 1.05) { k.bigFish.splice(k.bigFish.indexOf(cand[0]), 1); sellFish(cand[0]); Keep._prep(f, 'big'); k.bigFish.push(f); v6t.kept++; return; }
+    const k = Keep.ensure(gs), id = Keep.tankOf(f), L = k.tanks[id].fish, cap = Keep.cap(gs, id);
+    if (Keep.built(gs, id)) {
+      if (L.length < cap) { Keep._prep(f, 'big'); L.push(f); v6t.kept++; return; }
+      const cand = L.filter(x => !breedStock.has(x.id)).sort((a, b) => keepScore(a) - keepScore(b));
+      if (cand.length && keepScore(f) > keepScore(cand[0]) * 1.05) { L.splice(L.indexOf(cand[0]), 1); sellFish(cand[0]); Keep._prep(f, 'big'); L.push(f); v6t.kept++; return; }
       sellFish(f); return;
     }
-    // before the big tank: a player who has opened the aquarium keeps the best few in the pool
-    if (typeof Expo !== 'undefined' && Expo.isOpen(gs) && k.pool.length < KEEP.POOL_CAP && f.def.rarity !== 'common') { Keep._prep(f, 'pool'); k.pool.push(f); v6t.pooled++; return; }
+    // before its tank: a player who has opened the aquarium keeps the best few in the pool
+    // (only fish whose tank can be built next — a pool full of whale sharks would block the first tank)
+    if (typeof Expo !== 'undefined' && Expo.isOpen(gs) && k.pool.length < KEEP.POOL_CAP && f.def.rarity !== 'common' && !Keep.lockWhy(gs, id)) { Keep._prep(f, 'pool'); k.pool.push(f); v6t.pooled++; return; }
     sellFish(f);
   }
   function emptyBasket() { const b = gs.basket.splice(0); for (const f of b) place(f); }
@@ -324,15 +325,16 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew }) {
       gs.tankFish.splice(gs.tankFish.indexOf(f), 1); sellFish(f); n++;
     }
     // V6-T: grown big-tank fish are cashed the same way once the tank is full (keeps room for new catches / fry)
-    if (typeof Keep !== 'undefined' && Keep.bigBuilt(gs)) {
-      const k = Keep.ensure(gs);
-      for (const f of k.bigFish.slice()) {
-        if (k.bigFish.length < Keep.bigCap(gs) - 1) break;
+    if (typeof Keep !== 'undefined') for (const id of Object.keys(KEEP_TANKS)) {
+      if (!Keep.built(gs, id)) continue;
+      const L = Keep.fishIn(gs, id);
+      for (const f of L.slice()) {
+        if (L.length < Keep.cap(gs, id) - 1) break;
         if (breedStock.has(f.id) || (f.age || 0) < GROWTH_STAGES[3].minAge) continue;
         const eff = getMarketFactor(f.type);
         f._simGrownDay = f._simGrownDay || gs.clock.day;
         if (!NONEW && eff < 1.2 && gs.clock.day - f._simGrownDay < 7) continue;
-        k.bigFish.splice(k.bigFish.indexOf(f), 1); sellFish(f); v6t.bigSold++;
+        L.splice(L.indexOf(f), 1); sellFish(f); v6t.bigSold++;
       }
     }
   }
@@ -397,7 +399,11 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew }) {
       e.halls.forEach((h, i) => { const c = Expo.setCost(h); if (c != null && h.fish.length >= 3) opts.push({ cost: c, go: () => Expo.buySet(i, gs), name: '布景' }); });
       for (const kind of ['shop', 'cafe']) { const c = Expo.upCost(kind, gs); if (c != null) opts.push({ cost: c, go: () => Expo.buyUp(kind, gs), name: kind === 'shop' ? '纪念品店' : '咖啡馆' }); }
       const rn = Expo.nextReno && Expo.nextReno(gs); if (rn && rn.ready) opts.push({ cost: rn.cost, go: () => Expo.buyReno(gs), name: '装修' + rn.name }); // V4-I
-      if (typeof Keep !== 'undefined') { const bc = Keep.nextCost(gs); if (bc != null && (Keep.bigBuilt(gs) ? Keep.bigFish(gs).length >= Keep.bigCap(gs) - 1 : Keep.pool(gs).length >= 2)) opts.push({ cost: bc, go: () => { Keep.build(gs); if (!v6t.builtDay) v6t.builtDay = gs.clock.day; }, name: '远洋大缸' }); } // V6-T
+      if (typeof Keep !== 'undefined') for (const id of Object.keys(KEEP_TANKS)) { // V6-T: a big tank once fish wait for it (or it is nearly full)
+        const bc = Keep.nextCost(gs, id); if (bc == null || Keep.lockWhy(gs, id)) continue;
+        const waiting = Keep.pool(gs).filter(f => Keep.tankOf(f) === id).length;
+        if (Keep.built(gs, id) ? Keep.fishIn(gs, id).length >= Keep.cap(gs, id) - 1 : waiting >= 1) opts.push({ cost: bc, go: () => { Keep.build(gs, id); v6t.built = v6t.built || {}; if (!v6t.built[id]) v6t.built[id] = gs.clock.day; if (!v6t.builtDay) v6t.builtDay = gs.clock.day; }, name: KEEP_TANKS[id].name });
+      }
       opts.sort((a, b) => a.cost - b.cost);
       const o = opts[0]; if (!o || gs.coins - o.cost < reserve + 1500) break;
       if (o.cost >= 20000 && gs.coins < o.cost * 1.3 + 3000) break; // V4-I: the late big-ticket items only when comfortably flush
@@ -1170,7 +1176,7 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew }) {
   }
   v5.awakeFirst = gs.bloodline ? Math.min(999, ...Object.values(gs.bloodline.awakened || {}).map(a => a.day || 999)) : 999;
   v5.awakeSeen = gs.bloodline ? (gs.bloodline.seen || []).length : 0;
-  if (typeof Keep !== 'undefined') { const k = Keep.ensure(gs); Object.assign(v6t, { lvl: k.big.lvl, inBig: k.bigFish.length, inPool: k.pool.length, score: Keep.bigScore(gs).total, bredSpecies: Object.keys(k.bred).length }); }
+  if (typeof Keep !== 'undefined') { const k = Keep.ensure(gs); Object.assign(v6t, { lvl: Object.keys(KEEP_TANKS).map(id => k.tanks[id].lvl).join('-'), inBig: Keep.bigFish(gs).length, inPool: k.pool.length, score: Keep.bigScore(gs).total, bredSpecies: Object.keys(k.bred).length }); }
   return { rows, stats, diveStats, firsts, v5, v6t, exploits: exploitChecks() };
 
 /** Money-loop checks on the real formulas: aqua-market flips, drops, invaders, bounties, the pass-out fine. */
@@ -1291,7 +1297,7 @@ function v5Report(all, sumCat) {
   console.log('  levels: tank avg Lv d20/d50/d80', [20, 50, 80].map(d => d <= DAYS ? avg(r => r.rows[d - 1].lvAvg).toFixed(2) : '—').join(' / '), '· favourites', [20, 50, 80].map(d => d <= DAYS ? avg(r => r.rows[d - 1].favLv).toFixed(2) : '—').join(' / '),
     '· Lv5 in tank (end)', all.map(r => `${last(r).lv5}/${last(r).tank}`).join(' '), '· days a favourite took to Lv5:', all.map(r => Object.values(r.v5.lv5Day).join(',') || '—').join(' | '));
   console.log('  bloodlines: deepest pure line (end)', all.map(r => last(r).pureMax).join('/'), '· first awakening day', all.map(r => r.v5.awakeFirst < 999 ? r.v5.awakeFirst : '—').join('/'), '· awakened fish seen', all.map(r => r.v5.awakeSeen).join('/'), '· sold', all.map(r => r.v5.awakeSold).join('/'), '· in tank (end)', all.map(r => last(r).awake).join('/'));
-  if (all[0].v6t) console.log('  V6-T big tank: built day', all.map(r => r.v6t.builtDay || '—').join('/'), '· Lv / fish / pool (end)', all.map(r => `${r.v6t.lvl}/${r.v6t.inBig}/${r.v6t.inPool}`).join(' | '), '· score', all.map(r => r.v6t.score).join('/'), '· big fish kept / pooled / grown-sold', all.map(r => `${r.v6t.kept}/${r.v6t.pooled}/${r.v6t.bigSold}`).join(' | '), '· first-bred species', all.map(r => r.v6t.bredSpecies).join('/'));
+  if (all[0].v6t) console.log('  V6-T big tanks: built day (ocean/deep/giant)', all.map(r => ['ocean', 'deep', 'giant'].map(id => (r.v6t.built || {})[id] || '—').join('/')).join(' | '), '· Lv / fish / pool (end)', all.map(r => `${r.v6t.lvl}/${r.v6t.inBig}/${r.v6t.inPool}`).join(' | '), '· score', all.map(r => r.v6t.score).join('/'), '· big fish kept / pooled / grown-sold', all.map(r => `${r.v6t.kept}/${r.v6t.pooled}/${r.v6t.bigSold}`).join(' | '), '· first-bred species', all.map(r => r.v6t.bredSpecies).join('/'));
   console.log('  max stamina (end)', all.map(r => last(r).maxSt).join('/'), '· ch10 fight tries', all.map(r => r.rows.filter(x => x.ch10Try).map(x => `d${x.day}:${x.ch10Try}`).join(',') || '—').join(' | '));
 }
 

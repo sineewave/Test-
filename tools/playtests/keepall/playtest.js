@@ -33,10 +33,13 @@ async function boot(p) {
         Game.moveToBreedRoom(L.indexOf(a), L.indexOf(b));
         const br = gs.breedRoom; if (!br.fishA) return { eggs: -1 };
         Game._quietBreed = true;
-        br.since = Game._morningMs(Game._breedDay(Game._breedNow()) - 20); br.eggRoll = 1.4; br.lastEggTime = 0;
-        Game._checkBreedRoom(); const eggs = br.eggs.length;
-        for (const e of br.eggs) e.hatchAt = 1;
-        Game._checkBreedRoom(); const fry = br.fry.length;
+        let eggs = 0, fry = 0;
+        for (let k = 0; k < 6 && !br.fry.some(f => f.type === a.type); k++) { // a rare clutch is all mutants: lay again
+          br.since = Game._morningMs(Game._breedDay(Game._breedNow()) - 20); br.eggRoll = 1.4; br.lastEggTime = 0;
+          Game._checkBreedRoom(); eggs = Math.max(eggs, br.eggs.length);
+          for (const e of br.eggs) e.hatchAt = 1;
+          Game._checkBreedRoom(); fry = br.fry.length;
+        }
         gs.inventory.brine_shrimp = 40; const n0 = gs.basket.length;
         const fi = Math.max(0, br.fry.findIndex(f => f.type === a.type)); // a rare mutation fry may be another species
         if (br.fry.length) for (let i = 0; i < 5; i++) Game.feedFry(fi);
@@ -46,7 +49,7 @@ async function boot(p) {
       clearRoom() { const br = Game.state.breedRoom; if (br.fishA) Game.returnFromBreedRoom('a'); if (br.fishB) Game.returnFromBreedRoom('b'); br.eggs = []; br.fry = []; },
       openExpo() {
         const gs = Game.state, st = gs.story; for (const k of ['ch2', 'ch3', 'ch4', 'ch5', 'ch6', 'ch7', 'ch8']) st[k] = { stage: 'done', day: 1 };
-        gs.tank.stars = 4; return Expo.openAquarium(gs);
+        gs.tank.stars = 4; gs.coins = Math.max(gs.coins, 200000); return Expo.openAquarium(gs);
       },
     };
   });
@@ -62,7 +65,7 @@ async function run(b, mode) {
   const p = await ctx.newPage(); const errs = [];
   p.on('pageerror', e => errs.push(e.message));
   p.on('console', m => { if (m.type() === 'error' && !/ERR_FILE_NOT_FOUND|Failed to load resource/.test(m.text())) errs.push(m.text()); });
-  const shot = async (name, showcase) => { await p.screenshot({ path: OUT + P + name + '.png' }); if (SHOTS && showcase) await p.screenshot({ path: SHOTS + P + name + '.png' }); };
+  const shot = async (name, showcase) => { await p.evaluate(() => { const a = document.getElementById('notification-area'); if (a) a.innerHTML = ''; if (UIManager._toastQ) UIManager._toastQ.length = 0; }); await p.screenshot({ path: OUT + P + name + '.png' }); if (SHOTS && showcase) await p.screenshot({ path: SHOTS + P + name + '.png' }); };
   const E = (fn, a) => p.evaluate(fn, a);
   try {
     await boot(p);
@@ -78,6 +81,9 @@ async function run(b, mode) {
     ok(!cls.bad.length && cls.home.length + cls.big.length === cls.n, `every species can be kept somewhere: ${cls.home.length} home + ${cls.big.length} big = ${cls.n} ${cls.bad.join(',')}`);
     ok([26, 47, 48, 29, 35, 33, 50, 56, 23, 69, 49, 14, 25].every(id => cls.home.includes(id)), 'home tank: 比目鱼 真鲷 大黄鱼 鲑鱼 虹鳟 鲈鱼 秋刀鱼 鲭鱼 海参 银斧鱼 带鱼 鲤鱼 鳕鱼');
     ok([21, 52, 53, 30, 55, 68, 54, 74, 79, 22, 60, 58, 38, 59, 64, 65, 80].every(id => cls.big.includes(id)) && cls.big.length === 17, 'big tank: tunas, billfish, sharks, 蝠鲼, 鲸鲨, 皇带鱼, 中华鲟, 腔棘鱼, 珍鲹, 大魣, 鲸歌鱼');
+    const tt = await E(() => { const o = {}; for (const id of [53, 21, 54, 64, 60, 22, 58, 79, 59, 74, 26, 47, 1, 14, 2, 43, 23, 57, 51]) o[id] = fishTankType(FISH_TYPES[id]); o.bad = Object.values(FISH_TYPES).filter(d => !FISH_TANK_TYPES[d.tankType] || (d.habitat === 'big' && !KEEP_TANKS[d.tankType])).map(d => d.name); return o; });
+    ok(!tt.bad.length && [53, 21, 54, 64].every(id => tt[id] === 'ocean') && [60, 22, 58, 79].every(id => tt[id] === 'giant') && [59, 74].every(id => tt[id] === 'deep'), `big fish → 开放海域缸 (tunas, 锤头鲨, 珍鲹) · 超大巨型缸 (鲸鲨, 蝠鲼, 皇带鱼, 睡鲨) · 深海巨缸 (腔棘鱼, 皱鳃鲨) ${tt.bad}`);
+    ok(tt[26] === 'coast' && tt[47] === 'coast' && tt[1] === 'fresh' && tt[14] === 'fresh' && tt[2] === 'reef' && tt[43] === 'reef' && tt[23] === 'deep' && tt[51] === 'ocean', 'home fish have a tank type too (淡水 / 珊瑚礁 / 近海 / 深海 / 远洋)');
     ok(cls.fallback.join() === 'home,big,big', `species without a habitat fall back to size (${cls.fallback})`);
     ok(!cls.stack.length, 'no stackable / scoreConvert species left');
 
@@ -149,36 +155,58 @@ async function run(b, mode) {
       Keep.closeView(); const gs = Game.state;
       for (const t of [1, 2, 4, 5]) T.keep(t, { age: 9000 });
       const open = T.openExpo(), r0 = Expo.report(gs).visitors, c0 = gs.coins;
-      const ok1 = Keep.build(gs);
-      const r = { open, ok1, cost: c0 - gs.coins, big: Keep.bigFish(gs).map(f => f.type), pool: Keep.pool(gs).length, cap: Keep.bigCap(gs) };
+      const lockGiant = Keep.lockWhy(gs, 'giant'), lockOcean0 = Keep.lockWhy(gs, 'ocean');
+      const ok1 = Keep.build(gs, 'ocean');
+      const r = { open, ok1, cost: c0 - gs.coins, big: Keep.fishIn(gs, 'ocean').map(f => f.type), pool: Keep.pool(gs).length, lockGiant, lockOcean0 };
       const ray = gs.basket.find(f => f.type === 22); Game.toTank(gs.basket.indexOf(ray));
-      r.cap1 = Keep.bigCap(gs); Keep.build(gs); r.cap2 = Keep.bigCap(gs); // Lv2
+      r.rayPool = Keep.pool(gs).some(f => f.type === 22); r.rayNeed = Keep.needText(ray);
+      const c1 = gs.coins; r.okGiant = Keep.build(gs, 'giant'); r.giantCost = c1 - gs.coins; r.rayIn = Keep.fishIn(gs, 'giant').map(f => f.type).join();
+      r.cap1 = Keep.cap(gs, 'ocean'); Keep.build(gs, 'ocean'); r.cap2 = Keep.cap(gs, 'ocean'); // Lv2
       for (const t of [53, 60]) T.keep(t, { age: 9000 });
+      r.ocean = Keep.fishIn(gs, 'ocean').map(f => f.type); r.giant = Keep.fishIn(gs, 'giant').map(f => f.type);
       r.after = Keep.bigFish(gs).map(f => f.type); r.v0 = r0; r.v1 = Expo.report(gs).visitors; r.score = Keep.bigScore(gs).total;
       r.list = Keep.breedList(gs).filter(f => Keep.isBigSpecies(f)).length;
       return r;
     });
-    ok(built.open && built.ok1 && built.cost === 15000 && built.pool === 0 && built.big.join() === '21,21,54', `远洋大缸 built (${built.cost}): the pool fish move in (${built.big})`);
-    ok(built.after.includes(22) && built.after.includes(53) && built.after.includes(60) && built.cap2 > built.cap1, `tuna, shark, ray, 鲸鲨 live in the big tank (${built.after}; Lv2 cap ${built.cap1} → ${built.cap2})`);
+    ok(/先建好开放海域缸/.test(built.lockGiant) && !built.lockOcean0, `tank types unlock in order: 超大巨型缸 「${built.lockGiant}」`);
+    ok(built.open && built.ok1 && built.cost === 15000 && built.pool === 0 && built.big.join() === '21,21,54', `开放海域缸 built (${built.cost}): tuna + shark move in from the pool (${built.big})`);
+    ok(built.rayPool && /蝠鲼需要超大巨型缸/.test(built.rayNeed), `「${built.rayNeed}」 — no mixing: the ray waits in the pool`);
+    ok(built.okGiant && built.giantCost === 45000 && built.rayIn === '22', `超大巨型缸 built (${built.giantCost}): the ray moves in`);
+    ok(built.ocean.includes(53) && built.ocean.includes(21) && built.ocean.includes(54) && built.giant.includes(22) && built.giant.includes(60) && built.cap2 > built.cap1, `开放海域缸 ${built.ocean} · 超大巨型缸 ${built.giant} (Lv2 cap ${built.cap1} → ${built.cap2})`);
     ok(built.v1 > built.v0 && built.score > 50, `the big tank brings visitors: ${built.v0} → ${built.v1}/day (score ${built.score})`);
     ok(built.list === built.after.length, 'big-tank fish are breeding candidates once it exists');
-    await E(() => Keep.openView('big')); await W(p, 1800);
+    await E(() => Keep.openView('ocean')); await W(p, 1800);
     await shot('big_tank', true);
+    await E(() => Keep.openView('giant')); await W(p, 1500);
+    const wide = await E(() => { const sc = document.querySelector('#v6t-keep .v6t-scroll'), cv = sc.querySelector('canvas'); return { cw: cv.getBoundingClientRect().width, vw: sc.clientWidth }; });
+    ok(phone ? wide.cw > wide.vw * 2 : wide.cw >= wide.vw - 1, `超大巨型缸 is wide (canvas ${Math.round(wide.cw)} px in a ${wide.vw} px stage${phone ? ', scrolls sideways' : ''})`);
+    await shot('giant_tank', true);
+    if (phone) { await E(() => { const sc = document.querySelector('#v6t-keep .v6t-scroll'); sc.scrollLeft = sc.scrollWidth; }); await W(p, 500); await shot('giant_tank_scrolled', true); }
     await E(() => Keep.closeView());
+    // exhibit halls only take fish that fit (水草缸 / 珊瑚礁缸 …)
+    const hall = await E(() => {
+      const gs = Game.state, e = Expo.ensure(gs); e.halls[0].theme = 'reef'; e.halls[0].fish = [];
+      const gold = gs.tankFish.find(f => f.type === 1); let msg = ''; const n0 = Game.notify; Game.notify = m => { msg = m; };
+      const r1 = Expo.toggleFish(0, gold.id, gs); Game.notify = n0;
+      const blue = gs.tankFish.find(f => f.type === 4); const r2 = Expo.toggleFish(0, blue.id, gs);
+      return { r1, r2, msg };
+    });
+    ok(!hall.r1 && hall.r2 && /金鱼是淡水鱼，适合水草缸/.test(hall.msg) && /河川四季/.test(hall.msg), `hall compatibility: 「${hall.msg}」; a reef fish goes in`);
     // breeding: big pair slow, legends slower, home × big refused
     const bb = await E(() => {
       const gs = Game.state, tu = Keep.bigFish(gs).filter(f => f.type === 21), home = gs.tankFish.find(f => f.type === 26);
-      const block = Keep.pairBlock(tu[0], home, gs);
+      const block = Keep.pairBlock(tu[0], home, gs), cross = Keep.pairBlock(tu[0], Keep.fishIn(gs, 'giant')[0], gs);
       const L = Keep.breedList(gs); const n0 = Keep.bigFish(gs).length;
       Game.moveToBreedRoom(L.indexOf(tu[0]), L.indexOf(home)); const refused = !gs.breedRoom.fishA;
       const r = T.breed(tu[0], tu[1]);
       const k = Keep.breedK(gs.breedRoom), mid = Keep.bigFish(gs).length;
       T.clearRoom();
-      return { block, refused, eggs: r.eggs, k, baby: r.baby && r.baby.type, out: n0 - mid, back: Keep.bigFish(gs).length,
+      return { block, cross, refused, eggs: r.eggs, k, baby: r.baby && r.baby.type, out: n0 - mid, back: Keep.bigFish(gs).length,
         legend: Keep.breedK({ fishA: { type: 59 }, fishB: { type: 59 } }), oldLegend: Keep.breedK({ fishA: { type: 20 }, fishB: { type: 20 } }),
         note: Keep.pairNote(tu[0], tu[1]) };
     });
     ok(/体型差/.test(bb.block) && bb.refused, `home × big pair refused: 「${bb.block}」`);
+    ok(/水域不同/.test(bb.cross || ''), `cross-tank pair refused: 「${bb.cross}」`);
     ok(bb.eggs >= 1 && bb.eggs <= 2 && bb.k.interval === 1.5 && bb.k.clutch === 2 && bb.baby === 21, `金枪鱼 pair breeds slowly: ${bb.eggs} egg(s), interval ×${bb.k.interval}, clutch ≤${bb.k.clutch}`);
     ok(bb.out === 2 && bb.back === bb.out + (bb.back - bb.out), 'big parents leave the big tank and come back to it');
     ok(bb.legend.interval === 3 && bb.legend.clutch === 1 && bb.oldLegend.clutch === 10, 'big legends: ×3 interval, 1 egg (幻彩鱼 / 翻车鱼 unchanged)');
@@ -188,7 +216,7 @@ async function run(b, mode) {
     /* ---------- 5. quick sell ---------- */
     const qs = await E(() => {
       const gs = Game.state; gs.basket = [];
-      const plain = [14, 25, 13].map(t => { const f = T.toBasket(t, { age: 0 }); const g = f.genes; g.SP = ['0', '0']; f.genes = Genetics2.sanitize(g); return f; });
+      const plain = [14, 25, 13].map(t => { let f; for (let i = 0; i < 50 && !(f && Keep.quickSellable(f)); i++) f = T.fish(t, { age: 0 }); gs.basket.push(f); return f; });
       const named = T.toBasket(14); named.nick = '小鲤'; const rare = T.toBasket(9); const bred = T.toBasket(1); bred.generation = 3;
       const info = Keep.quickSellInfo(gs), c0 = gs.coins;
       const cb = UIManager.confirmBig; let asked = 0;
@@ -197,12 +225,12 @@ async function run(b, mode) {
       if (cb) UIManager.confirmBig = cb;
       return { n: info.n, expect: info.coins, got: gs.coins - c0, left: gs.basket.map(f => f.type), asked, hasCb: !!cb, sellStack: typeof Game.sellStack, convert: typeof Game.convertStack, stacks: JSON.stringify(gs.stacks) };
     });
-    ok(qs.n >= 2 && qs.got === qs.expect && qs.left.includes(14) && qs.left.includes(9) && qs.left.includes(1), `一键卖出普通鱼: ${qs.n} plain fish → +${qs.got}; named / rare / bred kept (${qs.left})`);
+    ok(qs.n === 3 && qs.got === qs.expect && qs.left.includes(14) && qs.left.includes(9) && qs.left.includes(1), `一键卖出普通鱼: ${qs.n} plain fish → +${qs.got}; named / rare / bred kept (${qs.left})`);
     ok(!qs.hasCb || qs.asked === 1, 'quick sell asks first (confirmBig when present)');
     ok(qs.sellStack === 'undefined' && qs.convert === 'undefined' && qs.stacks === '{}', 'stack actions gone, gs.stacks empty');
     const full = await E(() => {
       const gs = Game.state; while (gs.basket.length < 8) T.toBasket(4);
-      const carp = new Fish(14, 'wild'); const g = carp.genes; g.SP = ['0', '0']; carp.genes = Genetics2.sanitize(g);
+      let carp; for (let i = 0; i < 50 && !(carp && Keep.quickSellable(carp)); i++) carp = new Fish(14, 'wild'); // a plain one (not a pretty variant)
       const fsc = Game.fishing, c0 = gs.coins; fsc.hooked = carp; fsc.state = 'reveal'; fsc._resolveReveal(true);
       return { coins: gs.coins - c0, basket: gs.basket.length, q: Keep.quickSellable(carp) };
     });
@@ -235,13 +263,16 @@ async function run(b, mode) {
     await E(() => { UIManager.p5CloseModal(true); Game.state.collection[26] = 1; Game.state.collection[53] = 1; document.querySelector('.menu-btn[data-panel="codex"]')?.click(); });
     await W(p, 800);
     const cx = await E(async () => {
+      Game.state.collection[60] = 1;
+      UIManager._codexDetail(60); await new Promise(r => setTimeout(r, 300));
+      const giant = document.querySelector('#panel-codex .v6t-cxc')?.textContent || '';
       UIManager._codexDetail(53); await new Promise(r => setTimeout(r, 300));
       const big = document.querySelector('#panel-codex .v6t-cxc')?.textContent || '';
       UIManager._codexDetail(26); await new Promise(r => setTimeout(r, 300));
       const home = document.querySelector('#panel-codex .v6t-cxc')?.textContent || '';
-      return { big, home };
+      return { big, home, giant };
     });
-    ok(/需大型展缸/.test(cx.big) && /可养殖/.test(cx.home) && /沙底/.test(cx.home), `codex: 比目鱼「${cx.home.trim()}」 · 蓝鳍金枪鱼「${cx.big.trim()}」`);
+    ok(/需开放海域缸/.test(cx.big) && /需超大巨型缸/.test(cx.giant) && /可养殖/.test(cx.home) && /近海缸/.test(cx.home) && /沙底/.test(cx.home), `codex: 比目鱼「${cx.home.trim()}」 · 蓝鳍金枪鱼「${cx.big.trim()}」 · 鲸鲨「${cx.giant.trim()}」`);
     await W(p, 500);
     await E(() => { const pc = document.querySelector('#panel-codex .panel-content, #panel-codex [class*=content]'); const t = document.querySelector('#panel-codex .v6t-cxc'); t && t.scrollIntoView({ block: 'center' }); });
     await W(p, 300);
@@ -251,15 +282,17 @@ async function run(b, mode) {
     /* ---------- 8. save / load ---------- */
     const sl = await E(() => {
       const gs = Game.state, k = Keep.ensure(gs); gs.coins = 90000;
-      if (!k.big.built) { T.openExpo(); Keep.build(gs); }
-      for (const t of [21, 54]) { const f = T.fish(t, { age: 9000 }); Keep._prep(f, 'big'); gs.keep.bigFish.push(f); }
+      if (!Keep.built(gs, 'ocean')) { T.openExpo(); Keep.build(gs, 'ocean'); }
+      if (!Keep.built(gs, 'giant')) Keep.build(gs, 'giant');
+      for (const t of [21, 54]) { const f = T.fish(t, { age: 9000 }); Keep._prep(f, 'big'); k.tanks.ocean.fish.push(f); }
+      { const f = T.fish(60, { age: 9000 }); Keep._prep(f, 'big'); k.tanks.giant.fish.push(f); }
       const big0 = Keep.bigFish(gs).map(f => `${f.type}:${f.id}:${Math.round(f.age)}`).join(','); const pf = T.fish(65); gs.keep.pool.push(pf); Keep._prep(pf, 'pool');
-      gs.keep.bred[47] = 1; const lvl = gs.keep.big.lvl;
+      gs.keep.bred[47] = 1; const lvl = `${k.tanks.ocean.lvl}/${k.tanks.giant.lvl}`;
       Game.save(3); Game.loadSave(3);
       const g = Game.state;
-      return { big: Keep.bigFish(g).map(f => `${f.type}:${f.id}:${Math.round(f.age)}`).join(','), big0, pool: Keep.pool(g).map(f => f.type).join(), lvl: g.keep.big.lvl, lvl0: lvl, bred: !!g.keep.bred[47], fishId: _fishId >= Math.max(...Keep.allKept(g).map(f => f.id)), genes: Keep.bigFish(g).every(f => isGenome2(f.genes)) };
+      return { big: Keep.bigFish(g).map(f => `${f.type}:${f.id}:${Math.round(f.age)}`).join(','), big0, pool: Keep.pool(g).map(f => f.type).join(), lvl: `${g.keep.tanks.ocean.lvl}/${g.keep.tanks.giant.lvl}`, lvl0: lvl, giant: Keep.fishIn(g, 'giant').some(f => f.type === 60), bred: !!g.keep.bred[47], fishId: _fishId >= Math.max(...Keep.allKept(g).map(f => f.id)), genes: Keep.bigFish(g).every(f => isGenome2(f.genes)) };
     });
-    ok(sl.big === sl.big0 && sl.pool.includes('65') && sl.lvl === sl.lvl0 && sl.bred && sl.fishId && sl.genes, `save / load keeps the big tank (${sl.big.split(',').length} fish, Lv${sl.lvl}), the pool and the bred record`);
+    ok(sl.big === sl.big0 && sl.giant && sl.pool.includes('65') && sl.lvl === sl.lvl0 && sl.bred && sl.fishId && sl.genes, `save / load keeps the big tanks (${sl.big.split(',').length} fish, Lv ${sl.lvl}), the pool and the bred record`);
     // growth on the clock
     const grow = await E(() => { const f = Keep.bigFish()[0], a0 = f.age; Keep.tick(60); return f.age - a0; });
     ok(grow > 8, `big-tank fish grow on the game clock (+${Math.round(grow)} s / hour)`);
@@ -270,7 +303,7 @@ async function run(b, mode) {
       for (const el of document.querySelectorAll('#v6t-keep button')) {
         const r = el.getBoundingClientRect(); if (r.width < 4 || el.disabled) continue;
         if (r.bottom < 0 || r.top > innerHeight) continue;
-        const body = el.closest('.v6t-body'); if (body) { const br = body.getBoundingClientRect(); if (r.top + r.height / 2 > br.bottom || r.top + r.height / 2 < br.top) continue; }
+        const body = el.closest('.v6t-body, .v6t-tabs'); if (body) { const br = body.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2; if (cy > br.bottom || cy < br.top || cx < br.left || cx > br.right) continue; }
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
         if (hit && !el.contains(hit) && !hit.closest('.notification, .toast')) out.push(el.textContent.trim().slice(0, 12));
         if (r.height < 36) out.push('small:' + (el.textContent.trim() || el.className).slice(0, 24) + ':' + Math.round(r.height));

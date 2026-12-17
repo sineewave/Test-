@@ -594,7 +594,7 @@ const UIManager = {
       return;
     }
     let html='';
-    if(pool.length) html+=`<button class="v6t-poolbar" onclick="Keep.openView('pool')">${icon('wave',16)}<span><b>暂养池 ${pool.length}/${Keep.poolCap(gs)}</b><small>${Keep.bigBuilt(gs)?'大鱼可以搬进远洋大缸了':'大鱼在这里等远洋大缸建好'}</small></span>${icon('arrow-right',16)}</button>`;
+    if(pool.length) html+=`<button class="v6t-poolbar" onclick="Keep.openView('pool')">${icon('wave',16)}<span><b>暂养池 ${pool.length}/${Keep.poolCap(gs)}</b><small>大鱼在这里等水族馆的大展缸（开放海域缸 · 深海巨缸 · 超大巨型缸）</small></span>${icon('arrow-right',16)}</button>`;
     if(gs.basket.length){
       html+=`<div class="section-head">${icon('basket',16)}鱼篮<span class="count">${gs.basket.length} 条</span></div><div class="fish-list">`;
       html+=gs.basket.map((f,i)=>{
@@ -762,7 +762,7 @@ const UIManager = {
       const tankable=typeof Keep!=='undefined'?Keep.breedList(gs):gs.tankFish.filter(f=>f.def.tankable); // V6-T: home tank + big tank
       if(tankable.length<2){ html+=_empty('breed','鱼缸里至少要有 2 条可繁育的鱼'); }
       else{
-        html+=`<div class="breed-header">${typeof Keep!=='undefined'&&Keep.bigBuilt(gs)?'从鱼缸和远洋大缸里选两条鱼送入繁育室':'从鱼缸里选两条鱼送入繁育室'}</div><div class="breed-select">`; // V6-T
+        html+=`<div class="breed-header">${typeof Keep!=='undefined'&&Keep.bigBuilt(gs)?'从鱼缸和水族馆大展缸里选两条鱼送入繁育室':'从鱼缸里选两条鱼送入繁育室'}</div><div class="breed-select">`; // V6-T
         ['a','b'].forEach(col=>{
           html+=`<div class="breed-col" data-col="${col}"><div class="breed-col-title">鱼 ${col.toUpperCase()}</div>`;
           html+=tankable.map((f,i)=>{
@@ -771,7 +771,7 @@ const UIManager = {
             return `<div class="breed-fish-option r-${f.def.rarity}${isImmature?' is-immature':''}" data-bcol="${col}" data-bidx="${i}" ${clickAttr}>
               <div class="bf-thumb">${this._fishThumbOf(f)}</div>
               <div class="bf-main">
-                <div class="bf-top"><span class="bf-name">${_esc(f.nick||f.def.name)}${this._genderBadge(f.gender)}${typeof Keep!=='undefined'&&Keep.isBigFish(gs,f)?'<span class="tag v6t-bigtag">大缸</span>':''}</span><span class="bf-tags">${isImmature?'<span class="tag tag-immature">幼鱼</span>':this._lineageChips(f)}<span class="rarity-dot" title="${UI_RARITY_LABEL[f.def.rarity]}"></span></span></div>
+                <div class="bf-top"><span class="bf-name">${_esc(f.nick||f.def.name)}${this._genderBadge(f.gender)}${typeof Keep!=='undefined'&&Keep.isBigFish(gs,f)?`<span class="tag v6t-bigtag">${Keep.tankName(Keep.tankOf(f))}</span>`:''}</span><span class="bf-tags">${isImmature?'<span class="tag tag-immature">幼鱼</span>':this._lineageChips(f)}<span class="rarity-dot" title="${UI_RARITY_LABEL[f.def.rarity]}"></span></span></div>
                 <div class="g2-opt-strain">${_esc(fishStrainName(f))}</div>
               </div></div>`;
           }).join('');

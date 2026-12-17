@@ -4624,6 +4624,14 @@ img.portrait.hb-portrait { display: block; object-fit: contain; -webkit-user-dra
 .v6t-mig-tip { font-size: 12px; opacity: .85; line-height: 1.55; }
 @media (max-width: 560px) {
   .v6t-keep { padding: 6px; }
-  .v6t-tab { padding: 6px 10px; font-size: 13px; }
+  .v6t-tab { padding: 6px 9px; font-size: 13px; gap: 2px; }
+  .v6t-tab svg { width: 14px; height: 14px; }
 }
+.v6t-tabs { overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; flex: 1; min-width: 0; }
+.v6t-tab { flex: 0 0 auto; white-space: nowrap; }
+.v6t-tab.locked { opacity: .6; }
+.v6t-scroll { position: absolute; inset: 0; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; }
+.v6t-scroll .v6t-cv { width: 100%; height: 100%; }
+.v6t-keep.is-wide .v6t-scroll { scrollbar-width: thin; }
+.v6t-locked { opacity: .75; }
 /* ===== END V6-T ===== */
