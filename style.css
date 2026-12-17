@@ -4634,4 +4634,11 @@ img.portrait.hb-portrait { display: block; object-fit: contain; -webkit-user-dra
 .v6t-scroll .v6t-cv { width: 100%; height: 100%; }
 .v6t-keep.is-wide .v6t-scroll { scrollbar-width: thin; }
 .v6t-locked { opacity: .75; }
+/* tank screens: full screen inside the portrait tank view, a tab row on top */
+.v6t-keep { padding: 0; background: var(--bg-deep, #06090f); align-items: stretch; }
+.v6t-keep .v6t-sheet { width: 100%; max-width: none; height: 100%; max-height: none; border-radius: 0; border: 0; box-shadow: none; }
+.v6t-keep .v6t-stage { flex: 0 0 auto; height: clamp(200px, 44%, 520px); touch-action: pan-x pan-y; }
+.v6t-keep.is-pool .v6t-stage { height: clamp(160px, 30%, 300px); }
+.v6t-hometab { border-style: dashed; }
+.v6t-candh { margin-top: 6px; }
 /* ===== END V6-T ===== */

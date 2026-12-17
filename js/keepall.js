@@ -24,9 +24,12 @@
 const KEEP = { // V6-T balance constants (reconcile with V6-N at merge)
   POOL_CAP: 3,                    // 暂养池 slots (free, fish don't grow there)
   BIG_UPKEEP: 60,                 // coins per big-tank fish per day (staff + food), paid at day end
-  BIG_GROW: 0.2,                  // big fish grow slowly: × the home tank's growth speed (成鱼 after ~6 game days, 精品 after ~4 weeks)
+  BIG_GROW: 0.15,                 // big fish grow slowly: × the home tank's growth speed (成鱼 after ~8 game days, 精品 after ~5 weeks)
   BIG_MOOD: [0, 66, 74, 82],      // the mood the staff keeps by tank level (unpaid upkeep: −25)
-  BIG_WEIGHT: 0.4,                // each big tank's score weight in Expo visitors (a theme hall = 1, 主厅 = 1.5)
+  BIG_WEIGHT: 0.3,                // each big tank's score weight in Expo visitors (a theme hall = 1, 主厅 = 1.5)
+  SMALL_UPKEEP: 15,               // coins per fish per day in the 水草缸 / 珊瑚礁缸 (small fish eat little)
+  SMALL_GROW: 0.6,                // small public tanks: × the home tank's growth speed
+  SMALL_WEIGHT: 0.15,             // each small public tank's score weight in Expo visitors (once the aquarium is open)
   BIG_INTERVAL: 1.5, BIG_MAXDAYS: 8, BIG_CLUTCH: 2,         // big species in the breeding room
   LEGEND_INTERVAL: 3, LEGEND_MAXDAYS: 12, LEGEND_CLUTCH: 1, // big legends (中华鲟, 皇带鱼, 腔棘鱼, 鲸鲨, …)
   MIG_FISH_PER_TYPE: 4,           // old stacks → at most this many real fish per species into the basket
@@ -34,9 +37,15 @@ const KEEP = { // V6-T balance constants (reconcile with V6-N at merge)
   QUICK_VM_MAX: 1.35,             // 一键卖出 skips fish whose genes are worth more than this (×value) or show a fancy variant
   FIRST_BREED_SCORE: 5,           // 探索分 for raising the first fry of a species (replaces cod's 10 → 5 换积分)
 };
-/** The public aquarium's big tanks (expansions, need the aquarium open). Big species go to the tank of their tankType.
+/** The public aquarium's tanks. 水草缸 / 珊瑚礁缸 (small) are cheap and early and take home fish of that tankType; the big
+ *  ones need the aquarium open and take the big species of their tankType. The home tank keeps mixing anything small.
  *  wide: the stage is this many screens wide on a phone (it scrolls sideways). */
 const KEEP_TANKS = {
+  // small public tanks: cheap and early (no need to open the aquarium first); home fish of the matching tankType
+  fresh: { name: '水草缸', icon: 'plant', color: '#6cc07a', small: true, cost: 1200, upCost: [3000, 6000], cap: [0, 6, 9, 12], needs: null, wide: 1,
+    desc: '淡水小鱼：金鱼、锦鲤、七彩神仙、霓虹灯鱼……', water: ['#3f8a6a', '#24604a', '#123828'] },
+  reef: { name: '珊瑚礁缸', icon: 'coral', color: '#ff9c86', small: true, cost: 2500, upCost: [4000, 8000], cap: [0, 6, 9, 12], needs: 'fresh', wide: 1,
+    desc: '珊瑚礁小鱼：小丑鱼、蓝唐鱼、皇帝神仙……', water: ['#2a9fc0', '#1a6f96', '#0c3f62'] },
   ocean: { name: '开放海域缸', icon: 'wave', color: '#4f8fd8', cost: 15000, upCost: [22000, 45000], cap: [0, 4, 6, 8], needs: null, wide: 1,
     desc: '金枪鱼、旗鱼、剑鱼、锤头鲨、珍鲹这些远洋快手', water: ['#1e5f9a', '#123d6e', '#0a2347'] },
   deep: { name: '深海巨缸', icon: 'bulb', color: '#8a8fe8', cost: 24000, upCost: [36000], cap: [0, 3, 5], needs: 'ocean', wide: 1,
@@ -71,19 +80,25 @@ const Keep = {
   isBigSpecies(f) { return this.habitat(f) === 'big'; },
   tankType(f) { return fishTankType(this._def(f)); },
   /** Which public big tank a big species needs (null for home fish). */
-  tankOf(f) { if (!this.isBigSpecies(f)) return null; const t = this.tankType(f); return KEEP_TANKS[t] ? t : 'ocean'; },
+  tankOf(f) { if (!this.isBigSpecies(f)) return null; const t = this.tankType(f); return KEEP_TANKS[t] && !KEEP_TANKS[t].small ? t : 'ocean'; },
+  /** The small public tank a home fish may move into (水草缸 / 珊瑚礁缸), or null. */
+  smallTankOf(f) { if (this.isBigSpecies(f)) return null; const t = this.tankType(f); return KEEP_TANKS[t] && KEEP_TANKS[t].small ? t : null; },
+  bigIds() { return Object.keys(KEEP_TANKS).filter(id => !KEEP_TANKS[id].small); },
   tankName(id) { return (KEEP_TANKS[id] || FISH_TANK_TYPES[id] || { name: '鱼缸' }).name; },
   tank(gs, id) { const k = this.ensure(gs); return k && k.tanks[id]; },
   built(gs, id) { const t = gs && gs.keep && gs.keep.tanks && gs.keep.tanks[id]; return !!(t && t.built); },
-  anyBuilt(gs = this.gs()) { return Object.keys(KEEP_TANKS).some(id => this.built(gs, id)); },
+  anyBuilt(gs = this.gs()) { return this.bigIds().some(id => this.built(gs, id)); },
   bigBuilt(gs = this.gs()) { return this.anyBuilt(gs); }, // (V6-T first pass name)
   cap(gs, id) { const t = this.tank(gs, id); return t ? KEEP_TANKS[id].cap[t.lvl] || 0 : 0; },
   fishIn(gs, id) { const t = gs && gs.keep && gs.keep.tanks && gs.keep.tanks[id]; return (t && t.fish) || []; },
   poolCap() { return KEEP.POOL_CAP; },
-  bigFish(gs = this.gs()) { const out = []; for (const id of Object.keys(KEEP_TANKS)) out.push(...this.fishIn(gs, id)); return out; },
+  bigFish(gs = this.gs()) { const out = []; for (const id of this.bigIds()) out.push(...this.fishIn(gs, id)); return out; },
+  /** Every fish in a public tank (small + big). */
+  publicFish(gs = this.gs()) { const out = []; for (const id of Object.keys(KEEP_TANKS)) out.push(...this.fishIn(gs, id)); return out; },
   pool(gs = this.gs()) { return (gs && gs.keep && gs.keep.pool) || []; },
-  allKept(gs = this.gs()) { return [...this.bigFish(gs), ...this.pool(gs)]; },
-  isBigFish(gs, f) { return this.bigFish(gs).includes(f); },
+  allKept(gs = this.gs()) { return [...this.publicFish(gs), ...this.pool(gs)]; },
+  isBigFish(gs, f) { return this.publicFish(gs).includes(f); },
+  tankIdOfFish(gs, f) { return Object.keys(KEEP_TANKS).find(id => this.fishIn(gs, id).includes(f)) || null; },
   _mood(gs, id) { const k = this.ensure(gs), t = k.tanks[id]; return Math.max(30, (KEEP.BIG_MOOD[t.lvl] || 60) - (k.upkeep.unpaid ? 25 : 0)); },
   /** 「蓝鳍金枪鱼需要开放海域缸」 */
   needText(f) { const d = this._def(f); return this.isBigSpecies(f) ? `${d.name}需要${this.tankName(this.tankOf(f))}` : `${d.name}是${FISH_TANK_TYPES[this.tankType(f)].kind}，适合${FISH_TANK_TYPES[this.tankType(f)].name}`; },
@@ -191,7 +206,7 @@ const Keep = {
   /* ---------- breeding ---------- */
   breedList(gs = this.gs()) {
     if (!gs) return [];
-    return [...gs.tankFish.filter(f => f.def && f.def.tankable !== false), ...this.bigFish(gs)];
+    return [...gs.tankFish.filter(f => f.def && f.def.tankable !== false), ...this.publicFish(gs)];
   },
   /** Why this pair cannot go to the breeding room (null = fine). */
   pairBlock(a, b, gs = this.gs()) {
@@ -232,6 +247,11 @@ const Keep = {
   /** null = can build now, else why not. */
   lockWhy(gs, id) {
     const T = KEEP_TANKS[id]; if (!T) return '没有这种展缸';
+    if (T.small) {
+      if (gs && gs.story && gs.story.done === false) return '先跟外公学会养鱼';
+      if (T.needs && !this.built(gs, T.needs)) return `先建好${this.tankName(T.needs)}`;
+      return null;
+    }
     if (typeof Expo === 'undefined' || !Expo.isOpen(gs)) return '水族馆开张后可以扩建';
     if (T.needs && !this.built(gs, T.needs)) return `先建好${this.tankName(T.needs)}`;
     return null;
@@ -244,13 +264,46 @@ const Keep = {
     const k = this.ensure(gs), t = k && k.tanks[id], T = KEEP_TANKS[id]; if (!t) return false;
     const why = this.lockWhy(gs, id); if (why) { Game.notify(`${T.name}：${why}`, 'warning'); return false; }
     const cost = this.nextCost(gs, id); if (cost == null) return false;
-    if (!Expo.spend(gs, cost, t.built ? `升级${T.name}` : T.name)) return false;
+    if (!this._spend(gs, cost, t.built ? `升级${T.name}` : T.name)) return false;
     if (!t.built) { t.built = true; t.lvl = 1; t.day = gs.clock?.day || 1; Game.notify(`🐋 ${T.name}落成！${T.desc}终于有家了（${this.cap(gs, id)} 条）`, 'achievement'); }
     else { t.lvl++; Game.notify(`${T.name}升到 Lv${t.lvl}：能住 ${this.cap(gs, id)} 条`, 'success'); }
     // waiting fish of this tank move in by themselves
     for (const f of k.pool.slice()) { if (t.fish.length >= this.cap(gs, id)) break; if (this.tankOf(f) !== id) continue; k.pool.splice(k.pool.indexOf(f), 1); this._prep(f, 'big'); t.fish.push(f); }
     if (typeof Expo !== 'undefined') Expo._rate = null;
     Game._requestAutosave?.(); this.renderView();
+    return true;
+  },
+  _spend(gs, cost, what) {
+    if (typeof Expo !== 'undefined' && Expo.spend) return Expo.spend(gs, cost, what);
+    if ((gs.coins || 0) < cost) { Game.notify(`金币不够：${what}需要 ${cost} 金币`, 'warning'); return false; }
+    gs.coins -= cost; UIManager.updateHUD?.(); return true;
+  },
+  /** Home tank / basket → a small public tank (水草缸 / 珊瑚礁缸). */
+  toSmall(fid, gs = this.gs()) {
+    let L = gs.tankFish, i = L.findIndex(f => f.id === fid);
+    if (i < 0) { L = gs.basket; i = L.findIndex(f => f.id === fid); }
+    if (i < 0) return false;
+    const f = L[i], id = this.smallTankOf(f);
+    if (!id) { Game.notify(`${this.needText(f)}，水族馆还没有它的展缸——就住家里的鱼缸吧`, 'info'); return false; }
+    if (!this.built(gs, id)) { Game.notify(`${this.needText(f)}：先建好${this.tankName(id)}`, 'warning'); return false; }
+    if (this.fishIn(gs, id).length >= this.cap(gs, id)) { Game.notify(`${this.tankName(id)}满了（${this.cap(gs, id)} 条）`, 'warning'); return false; }
+    L.splice(i, 1);
+    try { for (const h of gs.expo?.halls || []) h.fish = h.fish.filter(x => x !== fid); } catch (e) { /* */ }
+    this._prep(f, 'big'); gs.keep.tanks[id].fish.push(f);
+    Game.notify(`${f.def.name} 搬进了${this.tankName(id)}`, 'success');
+    Game._requestAutosave?.(); UIManager.updateHUD?.(); this.renderView();
+    return true;
+  },
+  /** Small public tank → home tank. */
+  toHome(fid, gs = this.gs()) {
+    const L = this._listOf(gs, fid); if (!L) return false;
+    const cap = Game.tankCapacity ? Game.tankCapacity() : 12;
+    if (gs.tankFish.length >= cap) { Game.notify(`家里的鱼缸满了（${cap} 条）`, 'warning'); return false; }
+    const f = L.splice(L.findIndex(x => x.id === fid), 1)[0]; f.moveTo('tank');
+    if (typeof Aquarium !== 'undefined') { Aquarium.ensureFish(f); f.hunger = Math.min(f.hunger, 30); }
+    gs.tankFish.push(f);
+    Game.notify(`${f.def.name} 回到了家里的鱼缸`, 'info');
+    Game._requestAutosave?.(); UIManager.updateHUD?.(); this.renderView();
     return true;
   },
   /** One big tank's exhibit score 0–100 (same parts as an Expo hall: 契合 30 · 多样 20 · 珍稀 20 · 布景 15 · 照料 15). */
@@ -275,7 +328,8 @@ const Keep = {
   /** All big tanks: { total (Σ), n, tanks:{id:score} } */
   bigScore(gs = this.gs()) {
     const out = { total: 0, n: 0, tanks: {} };
-    for (const id of Object.keys(KEEP_TANKS)) { const s = this.tankScore(gs, id); out.tanks[id] = s; out.total += s.total; out.n += s.n; }
+    out.weighted = 0;
+    for (const id of Object.keys(KEEP_TANKS)) { const s = this.tankScore(gs, id); out.tanks[id] = s; out.total += s.total; out.n += s.n; out.weighted += s.total * (KEEP_TANKS[id].small ? KEEP.SMALL_WEIGHT : KEEP.BIG_WEIGHT); }
     return out;
   },
   /** Game clock: big-tank fish grow slowly (fed by the staff); the pool is cramped (no growth, mood stays low). */
@@ -288,15 +342,16 @@ const Keep = {
       for (const f of t.fish) {
         if (!Number.isFinite(f.mood)) f.mood = 65;
         f.mood += (target - f.mood) * kk;
-        f.age = (f.age || 0) + (typeof AQ !== 'undefined' ? AQ.GROW_PER_MIN : 1) * KEEP.BIG_GROW * moved * (0.6 + 0.8 * f.mood / 100);
+        f.age = (f.age || 0) + (typeof AQ !== 'undefined' ? AQ.GROW_PER_MIN : 1) * (KEEP_TANKS[id].small ? KEEP.SMALL_GROW : KEEP.BIG_GROW) * moved * (0.6 + 0.8 * f.mood / 100);
       }
     }
     for (const f of k.pool) { if (!Number.isFinite(f.mood)) f.mood = 50; f.mood += (45 - f.mood) * kk; }
   },
   /** Day end (inside Expo.endDay): pay the staff. Unpaid upkeep makes the big fish sad tomorrow. */
   payUpkeep(gs = this.gs()) {
-    const k = this.ensure(gs); if (!k || !this.anyBuilt(gs)) return 0;
-    const due = KEEP.BIG_UPKEEP * this.bigFish(gs).length, paid = Math.min(due, Math.max(0, Math.floor(gs.coins || 0)));
+    const k = this.ensure(gs); if (!k) return 0;
+    const due = KEEP.BIG_UPKEEP * this.bigFish(gs).length + KEEP.SMALL_UPKEEP * (this.publicFish(gs).length - this.bigFish(gs).length); if (!due) return 0;
+    const paid = Math.min(due, Math.max(0, Math.floor(gs.coins || 0)));
     gs.coins -= paid;
     k.upkeep = { day: gs.clock?.day || 0, paid, due, unpaid: paid < due };
     if (due) GameBus.emit?.('keep:upkeep', { due, paid });
@@ -383,7 +438,7 @@ const Keep = {
   openView(mode) {
     const gs = this.gs(); if (!gs) return;
     const V = this.view;
-    if (!mode || mode === 'big') mode = Object.keys(KEEP_TANKS).find(id => this.built(gs, id)) || (this.pool(gs).length ? 'pool' : 'ocean');
+    if (!mode || mode === 'big') mode = this.bigIds().find(id => this.built(gs, id)) || Object.keys(KEEP_TANKS).find(id => this.built(gs, id)) || (this.pool(gs).length ? 'pool' : 'fresh');
     V.mode = mode;
     if (!V.el || !V.el.isConnected) this._buildView();
     V.el.classList.remove('hidden');
@@ -399,11 +454,19 @@ const Keep = {
     };
     V.raf = requestAnimationFrame(step);
   },
+  tabIds() { return ['home', ...Object.keys(KEEP_TANKS), 'pool']; },
+  switchTo(m) {
+    const V = this.view;
+    if (m === 'home') { this.closeView(); if (typeof Game !== 'undefined' && Game.scene !== 'tank') Game.switchScene('tank'); return; }
+    V.mode = m; this.renderView();
+    const b = V.el && V.el.querySelector(`.v6t-tab[data-m="${m}"]`); if (b && b.scrollIntoView) try { b.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch (e) { /* old Safari */ }
+  },
+  switchBy(d) { const L = this.tabIds(), i = L.indexOf(this.view.mode); const j = Math.max(0, Math.min(L.length - 1, i + d)); if (j !== i) this.switchTo(L[j]); },
   closeView() { const V = this.view; if (V.el) V.el.classList.add('hidden'); cancelAnimationFrame(V.raf); V.raf = 0; },
   _buildView() {
     const V = this.view, el = document.createElement('div');
     el.id = 'v6t-keep'; el.className = 'v6t-keep hidden'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', '水族馆大型展缸与暂养池');
-    const tabs = Object.entries(KEEP_TANKS).map(([id, T]) => `<button class="v6t-tab" data-m="${id}" role="tab">${icon(T.icon, 16)}${T.name}</button>`).join('');
+    const tabs = `<button class="v6t-tab v6t-hometab" data-m="home" role="tab">${icon('home', 16)}家里鱼缸</button>` + Object.entries(KEEP_TANKS).map(([id, T]) => `<button class="v6t-tab" data-m="${id}" role="tab">${icon(T.icon, 16)}${T.name}</button>`).join('');
     el.innerHTML = `<div class="v6t-sheet">
       <div class="v6t-head"><div class="v6t-tabs" role="tablist">${tabs}<button class="v6t-tab" data-m="pool" role="tab">${icon('fish', 16)}暂养池</button></div>
         <button class="btn btn-sm btn-ghost btn-icon v6t-x" aria-label="关闭">${icon('close', 20)}</button></div>
@@ -413,7 +476,19 @@ const Keep = {
     V.el = el; V.cv = el.querySelector('.v6t-cv'); V.ctx = V.cv.getContext('2d'); V.sc = el.querySelector('.v6t-scroll');
     el.querySelector('.v6t-x').onclick = () => this.closeView();
     el.onclick = e => { if (e.target === el) this.closeView(); };
-    el.querySelectorAll('.v6t-tab').forEach(b => { b.onclick = () => { V.mode = b.dataset.m; this.renderView(); }; });
+    el.querySelectorAll('.v6t-tab').forEach(b => { b.onclick = () => this.switchTo(b.dataset.m); });
+    // swipe left / right on the stage switches tanks; inside a wide tank a drag pans (mouse too), the edges switch
+    const st = el.querySelector('.v6t-stage');
+    st.addEventListener('pointerdown', e => { V._sw = { x: e.clientX, y: e.clientY, sl: V.sc.scrollLeft, t: performance.now(), mouse: e.pointerType === 'mouse' }; });
+    st.addEventListener('pointermove', e => { const w = V._sw; if (w && w.mouse && e.buttons && V.sc.scrollWidth > V.sc.clientWidth + 4) V.sc.scrollLeft = w.sl - (e.clientX - w.x); });
+    const end = e => {
+      const w = V._sw; V._sw = null; if (!w) return;
+      const dx = e.clientX - w.x, dy = e.clientY - w.y; if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx) * 0.7) return;
+      const wide = V.sc.scrollWidth > V.sc.clientWidth + 4;
+      if (wide) { const atL = w.sl <= 2, atR = w.sl >= V.sc.scrollWidth - V.sc.clientWidth - 2; if (!(dx > 0 && atL) && !(dx < 0 && atR)) return; }
+      this.switchBy(dx < 0 ? 1 : -1);
+    };
+    st.addEventListener('pointerup', end); st.addEventListener('pointercancel', () => { V._sw = null; });
     window.addEventListener('resize', () => { if (V.el && !V.el.classList.contains('hidden')) this._resizeView(); });
   },
   /** The giant tank is several screens wide on a narrow stage (scrolls sideways). */
@@ -434,7 +509,7 @@ const Keep = {
     V.el.classList.toggle('is-pool', pool);
     V.el.querySelectorAll('.v6t-tab').forEach(b => { const on = b.dataset.m === V.mode; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); b.classList.toggle('locked', !!KEEP_TANKS[b.dataset.m] && !this.built(gs, b.dataset.m)); });
     if (V._sized !== V.mode) { this._resizeView(); if (V.sc) V.sc.scrollLeft = 0; V._pan = true; }
-    const L = pool ? k.pool : k.tanks[id].fish, built = !pool && this.built(gs, id);
+    const L = pool ? k.pool : k.tanks[id].fish, built = !pool && this.built(gs, id), small = !!(T && T.small);
     const cap = V.el.querySelector('.v6t-cap');
     if (!pool) {
       const s = this.tankScore(gs, id);
@@ -448,22 +523,29 @@ const Keep = {
       html += `<div class="v6t-empty">${icon('lock', 22)}<div><b>还没有${T.name}</b><small>${_esc(T.desc)}需要一个大大的展缸。${why ? _esc(why) + '。' : ''}</small></div>
         ${!why ? `<button class="btn btn-sm btn-primary" data-k="build" ${gs.coins >= T.cost ? '' : 'disabled'}>${icon('coin', 13)}${T.cost} 修建</button>` : ''}</div>`;
     }
-    if (!L.length && (built || pool)) html += `<div class="v6t-empty">${icon('fish', 22)}<div><b>${pool ? '暂养池空着' : `${T.name}还空着`}</b><small>钓到大型鱼后，在鱼篮里点「${pool ? '送去暂养池' : `送去${T.name}`}」。</small></div></div>`;
+    if (!L.length && (built || pool)) html += `<div class="v6t-empty">${icon('fish', 22)}<div><b>${pool ? '暂养池空着' : `${T.name}还空着`}</b><small>${small ? `把家里鱼缸或鱼篮里的${FISH_TANK_TYPES[id].kind}搬进来吧。` : `钓到大型鱼后，在鱼篮里点「${pool ? '送去暂养池' : `送去${T.name}`}」。`}</small></div></div>`;
     html += L.map(f => {
       const stage = getGrowthStage(f.age || 0), price = getSellPrice(f), tid = this.tankOf(f);
       const acts = [];
       if (pool) acts.push(`<button class="btn btn-sm btn-primary" data-k="tobig" data-id="${f.id}" ${this.built(gs, tid) && this.fishIn(gs, tid).length < this.cap(gs, tid) ? '' : 'disabled'}>${icon(KEEP_TANKS[tid].icon, 14)}进${this.tankName(tid)}</button>`);
+      if (small) acts.push(`<button class="btn btn-sm" data-k="home" data-id="${f.id}">${icon('home', 14)}回家里</button>`);
       acts.push(`<button class="btn btn-sm btn-gold" data-k="sell" data-id="${f.id}">卖出 ${price}</button>`);
-      acts.push(`<button class="btn btn-sm" data-k="basket" data-id="${f.id}">${icon('basket', 14)}鱼篮</button>`);
+      if (!small) acts.push(`<button class="btn btn-sm" data-k="basket" data-id="${f.id}">${icon('basket', 14)}鱼篮</button>`);
       acts.push(`<button class="btn btn-sm" data-k="release" data-id="${f.id}">放生</button>`);
       return `<div class="fish-row r-${f.def.rarity}"><div class="fish-thumb">${UIManager._fishThumbOf(f)}</div>
         <div class="fish-main"><div class="fish-title">${UIManager._fishNameHTML ? UIManager._fishNameHTML(f) : _esc(fishDisplayName(f))}${UIManager._genderBadge(f.gender)}${_rarityChip(f.def.rarity)}</div>
         <div class="fish-meta"><span class="m">${stage.label}</span>${(f.generation || 1) > 1 ? `<span class="m">第${f.generation}代</span>` : ''}<span class="m">心情 ${Math.round(f.mood ?? 60)}</span>${pool ? `<span class="m">要住${this.tankName(tid)}</span>` : ''}</div></div>
         <div class="fish-actions">${acts.join('')}</div></div>`;
     }).join('');
+    if (built && small) { // fish from home / the basket that belong here
+      const cand = [...gs.tankFish, ...gs.basket].filter(f => this.smallTankOf(f) === id);
+      if (cand.length) html += `<div class="section-head v6t-candh">${icon('plus', 16)}可以搬进来的${FISH_TANK_TYPES[id].kind}<span class="count">${cand.length} 条</span></div>` + cand.map(f => `<div class="fish-row r-${f.def.rarity} v6t-cand"><div class="fish-thumb">${UIManager._fishThumbOf(f)}</div>
+        <div class="fish-main"><div class="fish-title">${UIManager._fishNameHTML ? UIManager._fishNameHTML(f) : _esc(fishDisplayName(f))}${UIManager._genderBadge(f.gender)}</div><div class="fish-meta"><span class="m">${gs.tankFish.includes(f) ? '在家里鱼缸' : '在鱼篮'}</span></div></div>
+        <div class="fish-actions"><button class="btn btn-sm btn-primary" data-k="tosmall" data-id="${f.id}" ${L.length < this.cap(gs, id) ? '' : 'disabled'}>${icon(T.icon, 14)}搬进来</button></div></div>`).join('');
+    }
     if (built) {
       const c = this.nextCost(gs, id);
-      html += `<div class="v6t-note">${icon('info', 14)}展缸里的鱼由水族馆员工喂养（每条每天 ${KEEP.BIG_UPKEEP} 金币，打烊时结算${k.upkeep.unpaid ? '——<b>昨天钱不够，鱼有点不开心</b>' : ''}），也能在繁育室配对。每个大展缸都会吸引游客（算小半个展区）。大鱼长得慢：大约一周长成成鱼，一个月才是精品。</div>`;
+      html += small ? `<div class="v6t-note">${icon('info', 14)}${T.name}只住${FISH_TANK_TYPES[id].kind}，不能混养（家里的鱼缸什么小鱼都能住）。员工每天喂食（每条 ${KEEP.SMALL_UPKEEP} 金币），鱼会慢慢长大，也能在繁育室配对；水族馆开张后还会吸引游客。</div>` : `<div class="v6t-note">${icon('info', 14)}展缸里的鱼由水族馆员工喂养（每条每天 ${KEEP.BIG_UPKEEP} 金币，打烊时结算${k.upkeep.unpaid ? '——<b>昨天钱不够，鱼有点不开心</b>' : ''}），也能在繁育室配对。每个大展缸都会吸引游客（算小半个展区）。大鱼长得慢：一周多长成成鱼，一个多月才是精品。</div>`;
       if (c != null) html += `<button class="btn btn-sm btn-primary v6t-up" data-k="build" ${gs.coins >= c ? '' : 'disabled'}>${icon('plus', 14)}升级到 Lv${k.tanks[id].lvl + 1}（${T.cap[k.tanks[id].lvl + 1]} 条）· ${c}</button>`;
     }
     body.innerHTML = html; body.scrollTop = keepScroll;
@@ -475,6 +557,8 @@ const Keep = {
         else if (a === 'sell') this.sellKept(fid, false);
         else if (a === 'release') this.sellKept(fid, true);
         else if (a === 'basket') this.toBasket(fid);
+        else if (a === 'home') this.toHome(fid);
+        else if (a === 'tosmall') this.toSmall(fid);
         this.renderView();
       };
     });
@@ -522,7 +606,8 @@ const Keep = {
     const maxW = Math.max(120, ...L.map(f => f.def.size.w));
     // big fish art is authored at ~1000 px wide; fit the longest fish into ~55 % of the visible stage
     const vis = Math.min(W, (V.sc && V.sc.clientWidth) || W);
-    const k = Math.max(0.28, Math.min(1, (vis * (pool ? 0.42 : 0.55)) / maxW, H / (pool ? 260 : 380)));
+    const small = !pool && KEEP_TANKS[V.mode] && KEEP_TANKS[V.mode].small; // small fish are drawn a little larger in their own tank
+    const k = Math.max(0.28, Math.min(small ? 1.5 : 1, (vis * (pool ? 0.42 : small ? 0.3 : 0.55)) / maxW, H / (pool ? 260 : small ? 240 : 380)));
     const floor = pool ? H - 18 : H * 0.86;
     for (const f of L) {
       let s = f._v6t;
@@ -681,7 +766,10 @@ GameBus.on('clock:minute', (c, moved) => { try { Keep.tick(moved); } catch (e) {
       pool: Keep._sanitizeList(raw.pool, legacy),
     };
     // a big fish saved in the wrong tank (data changed) waits in the pool
-    for (const id of Object.keys(tanks)) for (const f of tanks[id].fish.slice()) if (Keep.tankOf(f) !== id) { tanks[id].fish.splice(tanks[id].fish.indexOf(f), 1); k.pool.push(f); }
+    for (const id of Object.keys(tanks)) for (const f of tanks[id].fish.slice()) {
+      const want = KEEP_TANKS[id].small ? Keep.smallTankOf(f) : Keep.tankOf(f);
+      if (want !== id) { tanks[id].fish.splice(tanks[id].fish.indexOf(f), 1); (Keep.isBigSpecies(f) ? k.pool : d.tankFish).push(f); }
+    }
     // unique ids across tank, basket, big tanks and pool
     let maxId = 0; const seen = new Set();
     const all = [...d.tankFish, ...d.basket, ...Object.values(tanks).flatMap(t => t.fish), ...k.pool];
@@ -706,7 +794,7 @@ GameBus.on('clock:minute', (c, moved) => { try { Keep.tick(moved); } catch (e) {
       const r = origReport.call(this, gs); if (!r) return r;
       const b = Keep.bigScore(gs); r.big = b;
       if (b.total > 0) {
-        r.sum += KEEP.BIG_WEIGHT * b.total;
+        r.sum += b.weighted;
         const P = EXPO.PRICES[r.e.price];
         r.visitors = Math.round(EXPO.VISIT_K * r.sum * this.repMult(r.e.rep) * this.dayMult(gs) * P.visit);
         r.income = Math.round(r.visitors * r.perHead);
@@ -725,6 +813,20 @@ GameBus.on('clock:minute', (c, moved) => { try { Keep.tick(moved); } catch (e) {
       if (h && f && h.theme && !h.fish.includes(fishId) && !Keep.hallFits(h.theme, f)) { Game.notify?.(Keep.hallRefusal(h.theme, f), 'warning'); return false; }
       return origToggle.call(this, i, fishId, gs);
     };
+  }
+
+  // 展缸 button in the tank tool bar: opens the tank screens (tabs 家里鱼缸 / 水草缸 / 珊瑚礁缸 / 开放海域缸 / …)
+  {
+    const btnHTML = () => `<button class="tt-btn tt-v6t" data-tool="tanks" type="button" onclick="Keep.openView()" title="水族馆的展缸"><span class="tt-ic">${icon('wave', 22)}</span><span class="tt-l">展缸</span></button>`;
+    const sync = () => {
+      const bar = document.getElementById('tank-tools'), gs = Game.state; if (!bar || !gs) return;
+      let b = bar.querySelector('.tt-v6t');
+      if (!b) { bar.insertAdjacentHTML('beforeend', btnHTML()); b = bar.querySelector('.tt-v6t'); }
+      const show = !(gs.story && gs.story.done === false) || Keep.allKept(gs).length > 0;
+      b.classList.toggle('hidden', !show);
+    };
+    const origHUD = UIManager.updateHUD;
+    UIManager.updateHUD = function (...a) { const r = origHUD.apply(this, a); try { sync(); } catch (e) { /* */ } return r; };
   }
 
   // Expo panel: a card per big tank (展区 tab) and build rows (扩建 tab)

@@ -276,6 +276,11 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew }) {
   function place(f) {
     if (typeof Keep !== 'undefined' && Keep.isBigSpecies(f)) { placeBig(f); return; } // V6-T: big tank / holding pool
     if (!f.def.tankable) { sellFish(f); return; }
+    // V6-T: home tank full → a fish that belongs in a built 水草缸 / 珊瑚礁缸 with room moves in there
+    if (gs.tankFish.length >= tankCap() && typeof Keep !== 'undefined') {
+      const sid = Keep.smallTankOf(f);
+      if (sid && Keep.built(gs, sid) && Keep.fishIn(gs, sid).length < Keep.cap(gs, sid)) { Keep._prep(f, 'big'); gs.keep.tanks[sid].fish.push(f); v6t.small = (v6t.small || 0) + 1; return; }
+    }
     if (gs.tankFish.length < tankCap()) {
       // room in the tank: keep the first few, then only fish at least as good as the tank's median
       const ks = gs.tankFish.map(keepScore).sort((a, b) => a - b), med = ks[Math.floor(ks.length / 2)] || 0;
@@ -400,6 +405,7 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew }) {
       for (const kind of ['shop', 'cafe']) { const c = Expo.upCost(kind, gs); if (c != null) opts.push({ cost: c, go: () => Expo.buyUp(kind, gs), name: kind === 'shop' ? '纪念品店' : '咖啡馆' }); }
       const rn = Expo.nextReno && Expo.nextReno(gs); if (rn && rn.ready) opts.push({ cost: rn.cost, go: () => Expo.buyReno(gs), name: '装修' + rn.name }); // V4-I
       if (typeof Keep !== 'undefined') for (const id of Object.keys(KEEP_TANKS)) { // V6-T: a big tank once fish wait for it (or it is nearly full)
+        if (KEEP_TANKS[id].small) continue; // (smallTanks() handles 水草缸 / 珊瑚礁缸)
         const bc = Keep.nextCost(gs, id); if (bc == null || Keep.lockWhy(gs, id)) continue;
         const waiting = Keep.pool(gs).filter(f => Keep.tankOf(f) === id).length;
         if (Keep.built(gs, id) ? Keep.fishIn(gs, id).length >= Keep.cap(gs, id) - 1 : waiting >= 1) opts.push({ cost: bc, go: () => { Keep.build(gs, id); v6t.built = v6t.built || {}; if (!v6t.built[id]) v6t.built[id] = gs.clock.day; if (!v6t.builtDay) v6t.builtDay = gs.clock.day; }, name: KEEP_TANKS[id].name });
@@ -410,6 +416,15 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew }) {
       as('expo', () => o.go()); day.bought.push(o.name);
     }
     Expo.autoArrange(gs, { keepThemes: true });
+  }
+  /** V6-T: 水草缸 / 珊瑚礁缸 — cheap early tanks, built (and upgraded) once the home tank is full and the money is there. */
+  function smallTanks(reserve) {
+    if (typeof Keep === 'undefined' || !gs.story?.done) return;
+    for (const id of Object.keys(KEEP_TANKS).filter(i => KEEP_TANKS[i].small)) {
+      const c = Keep.nextCost(gs, id); if (c == null || Keep.lockWhy(gs, id)) continue;
+      const want = Keep.built(gs, id) ? Keep.fishIn(gs, id).length >= Keep.cap(gs, id) : gs.tankFish.length >= tankCap() - 1;
+      if (want && gs.coins - c >= reserve + 300) { as('expo', () => Keep.build(gs, id)); v6t.built = v6t.built || {}; if (!v6t.built[id]) v6t.built[id] = gs.clock.day; day.bought.push(KEEP_TANKS[id].name); }
+    }
   }
   function fishShow() {
     if (typeof FishShow === 'undefined') return;
@@ -1130,7 +1145,7 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew }) {
     const c7s = gs.story?.ch7; if (c7s && c7s.stage === 'quest' && !c7s.prog.supply) reserve = Math.max(reserve, CH7_CFG.supplyCoins + 240); // saving up for 小鲸号's supplies
     shop(reserve);
     boatShop(); // V4-A
-    expoPlay(reserve); fishShow();
+    smallTanks(reserve); expoPlay(reserve); fishShow();
     ch10Sail(); // V5-I
     advance(Math.max(0, 1200 - minute()));
     tankChores(); watchTank(TANK_VIEW_S * 0.6); manageBreeding(); emptyBasket();
@@ -1297,7 +1312,7 @@ function v5Report(all, sumCat) {
   console.log('  levels: tank avg Lv d20/d50/d80', [20, 50, 80].map(d => d <= DAYS ? avg(r => r.rows[d - 1].lvAvg).toFixed(2) : '—').join(' / '), '· favourites', [20, 50, 80].map(d => d <= DAYS ? avg(r => r.rows[d - 1].favLv).toFixed(2) : '—').join(' / '),
     '· Lv5 in tank (end)', all.map(r => `${last(r).lv5}/${last(r).tank}`).join(' '), '· days a favourite took to Lv5:', all.map(r => Object.values(r.v5.lv5Day).join(',') || '—').join(' | '));
   console.log('  bloodlines: deepest pure line (end)', all.map(r => last(r).pureMax).join('/'), '· first awakening day', all.map(r => r.v5.awakeFirst < 999 ? r.v5.awakeFirst : '—').join('/'), '· awakened fish seen', all.map(r => r.v5.awakeSeen).join('/'), '· sold', all.map(r => r.v5.awakeSold).join('/'), '· in tank (end)', all.map(r => last(r).awake).join('/'));
-  if (all[0].v6t) console.log('  V6-T big tanks: built day (ocean/deep/giant)', all.map(r => ['ocean', 'deep', 'giant'].map(id => (r.v6t.built || {})[id] || '—').join('/')).join(' | '), '· Lv / fish / pool (end)', all.map(r => `${r.v6t.lvl}/${r.v6t.inBig}/${r.v6t.inPool}`).join(' | '), '· score', all.map(r => r.v6t.score).join('/'), '· big fish kept / pooled / grown-sold', all.map(r => `${r.v6t.kept}/${r.v6t.pooled}/${r.v6t.bigSold}`).join(' | '), '· first-bred species', all.map(r => r.v6t.bredSpecies).join('/'));
+  if (all[0].v6t) console.log('  V6-T public tanks: built day (fresh/reef/ocean/deep/giant)', all.map(r => ['fresh', 'reef', 'ocean', 'deep', 'giant'].map(id => (r.v6t.built || {})[id] || '—').join('/')).join(' | '), '· Lv / fish / pool (end)', all.map(r => `${r.v6t.lvl}/${r.v6t.inBig}/${r.v6t.inPool}`).join(' | '), '· score', all.map(r => r.v6t.score).join('/'), '· big fish kept / pooled / grown-sold / small-tank moves', all.map(r => `${r.v6t.kept}/${r.v6t.pooled}/${r.v6t.bigSold}/${r.v6t.small || 0}`).join(' | '), '· first-bred species', all.map(r => r.v6t.bredSpecies).join('/'));
   console.log('  max stamina (end)', all.map(r => last(r).maxSt).join('/'), '· ch10 fight tries', all.map(r => r.rows.filter(x => x.ch10Try).map(x => `d${x.day}:${x.ch10Try}`).join(',') || '—').join(' | '));
 }
 

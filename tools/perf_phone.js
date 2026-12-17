@@ -46,13 +46,13 @@ const SCENES = {
     });
     await page.waitForTimeout(600);
   },
-  async bigtank(page) { // V6-T: the 远洋大缸 view (its own canvas over the tank) with a full Lv3 tank
+  async bigtank(page) { // V6-T: the 开放海域缸 screen (its own canvas over the tank) with a full Lv3 tank
     const ok = await page.evaluate(() => {
       if (typeof Keep === 'undefined') return false;
       const gs = Game.state; Game.switchScene('tank'); Clock.hold('bench');
-      const k = Keep.ensure(gs); k.big.built = true; k.big.lvl = 3;
-      for (const t of [21, 52, 53, 54, 22, 60, 30, 58]) { const f = new Fish(t, 'big'); f.age = 5000; Keep._prep(f, 'big'); k.bigFish.push(f); }
-      Keep.openView('big'); return true;
+      const k = Keep.ensure(gs); k.tanks.ocean.built = true; k.tanks.ocean.lvl = 3;
+      for (const t of [21, 52, 53, 54, 30, 55, 64, 68]) { const f = new Fish(t, 'big'); f.age = 5000; Keep._prep(f, 'big'); k.tanks.ocean.fish.push(f); }
+      Keep.openView('ocean'); return true;
     });
     if (!ok) throw new Error('no big tank in this build');
     await page.waitForTimeout(600);
