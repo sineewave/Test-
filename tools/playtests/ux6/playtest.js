@@ -95,6 +95,13 @@ async function t1(p, K) {
   ok(await tap(p, '.menu-btn[data-panel="quest"]'), `${K} 1: 任务 button still reachable`);
   await W(p, 500);
   ok(await E(p, () => UIManager.active === 'quest' && /修好外公的小鲸号/.test(document.getElementById('panel-quest').innerText) && !!document.querySelector('#panel-quest .v6u1-qc-seg')), `${K} 1: the quest is in the 任务 panel (with the 任务卡 switch)`);
+  // the dock header keeps its small 任务 pill (opens the log, folded or not)
+  await E(p, () => { UIManager.closePanel(); V6U1.setQc('fold'); Game.switchScene('zones'); }); await W(p, 900); await clean(p);
+  await E(p, () => { try { StoryTalk.close(false); } catch (e) { /* */ } QuestCard.update(true); }); await W(p, 300);
+  const mini = await rect(p, '#p9-quest-card .qc-mini');
+  ok(!!mini, `${K} 1: the dock header shows the small quest pill`);
+  if (mini) { await p.mouse.click(mini.l + mini.w / 2, mini.t + mini.h / 2); await W(p, 400); }
+  ok(await E(p, () => UIManager.active === 'quest'), `${K} 1: the dock-header quest pill still opens 任务 (even when the home card is folded)`);
   await E(p, () => { UIManager.closePanel(); V6U1.setQc('open'); });
 }
 

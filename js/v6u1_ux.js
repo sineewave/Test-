@@ -55,8 +55,9 @@ const V6U1 = {
   qcTap(e) {
     const t = e && e.target;
     if (t && t.closest && t.closest('.qc-act')) return;
-    if (t && t.closest && t.closest('.v6u1-qc-fold')) { e.stopPropagation(); this.setQc('fold'); return; }
-    if (this.qcMode() === 'fold') { this.setQc('open'); return; }
+    const home = (document.getElementById('p9-quest-card') || {}).dataset?.where === 'home';
+    if (home && t && t.closest && t.closest('.v6u1-qc-fold')) { e.stopPropagation(); this.setQc('fold'); return; }
+    if (home && this.qcMode() === 'fold') { this.setQc('open'); return; }
     UIManager.openPanel('quest');
   },
   _qcDecorate(qc) {
