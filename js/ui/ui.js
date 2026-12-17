@@ -252,20 +252,75 @@ const UIManager = {
   },
   _disarm(btn){ clearTimeout(btn._t); if(btn.classList.contains('confirming')){ btn.classList.remove('confirming'); if(btn._label!=null) btn.innerHTML=btn._label; } },
   /** Fish actions from basket/library. Fish are addressed by id, not by (possibly stale) index. */
+  // ── Big-decision confirm dialog (V6) ──────────────────────
+  /** A real 「确定吗？」 dialog for choices that lose something you can't get back (release all, delete a save…).
+   *  opts: { title, body (html), ok, cancel, danger } — onOk runs only after the player taps the confirm button. */
+  confirmBig(opts, onOk){
+    document.getElementById('aqw-confirm')?.remove();
+    const o=Object.assign({ title:'确定吗？', body:'', ok:'确定', cancel:'再想想', danger:true }, opts||{});
+    const el=document.createElement('div'); el.id='aqw-confirm'; el.className='aqw-confirm';
+    el.innerHTML=`<div class="aqw-confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="aqw-confirm-t">
+      <div class="aqw-confirm-ic">${icon(o.danger?'warning':'info',26)}</div>
+      <h3 id="aqw-confirm-t">${_esc(o.title)}</h3><div class="aqw-confirm-body">${o.body}</div>
+      <div class="aqw-confirm-btns"><button type="button" class="btn aqw-confirm-no">${_esc(o.cancel)}</button>
+      <button type="button" class="btn ${o.danger?'btn-danger':'btn-primary'} aqw-confirm-yes">${_esc(o.ok)}</button></div></div>`;
+    const close=()=>{ el.remove(); document.removeEventListener('keydown',key,true); };
+    const key=e=>{ if(e.key==='Escape'){ e.stopPropagation(); close(); } };
+    el.addEventListener('click',e=>{ if(e.target===el) close(); });
+    el.querySelector('.aqw-confirm-no').onclick=close;
+    el.querySelector('.aqw-confirm-yes').onclick=()=>{ close(); try{ onOk&&onOk(); }catch(err){ console.error(err); } };
+    document.addEventListener('keydown',key,true);
+    document.body.appendChild(el);
+    el.querySelector('.aqw-confirm-no').focus();
+  },
+  /** Fish worth a dialog before selling/releasing: rare+, bred, named, levelled or awakened. */
+  _precious(f){
+    if(!f) return false;
+    return this._needsConfirm(f) || !!f.nick || (f.level||1)>=3 || (typeof Bloodline!=='undefined' && Bloodline.awakened?.(f));
+  },
+  _fishLabel(f){ return _esc((f.nick?f.nick+'·':'')+f.def.name); },
+  /** Fish actions from basket/library. Fish are addressed by id, not by (possibly stale) index. */
   fishAct(action, fishId, btn){
     if(this._touchMoved) return;
     const gs=Game.state; if(!gs) return;
     const list=action==='fromTank'?gs.tankFish:gs.basket;
     const idx=list.findIndex(f=>f.id===fishId);
     if(idx<0){ this.toast('这条鱼已经不在这里了','warning'); this.refreshActive(); return; }
-    if((action==='sell'||action==='release') && this._needsConfirm(list[idx]) && !this._armed(btn)) return;
     const m={sell:'sellFish',release:'release',toTank:'toTank',fromTank:'fromTank'}[action];
+    const f=list[idx];
+    if((action==='sell'||action==='release') && this._precious(f)){ // V6: a real dialog instead of a second tap
+      const verb=action==='sell'?'卖掉':'放生';
+      const why=[f.def.rarity==='legendary'?'传说鱼':f.def.rarity==='rare'?'稀有鱼':'', (f.generation||1)>1?`第 ${f.generation} 代繁育鱼`:'', f.nick?'你起过名字':'', (f.level||1)>=3?`Lv${f.level}`:'',
+        (typeof Bloodline!=='undefined'&&Bloodline.awakened?.(f))?'觉醒血脉':''].filter(Boolean).join(' · ');
+      this.confirmBig({ title:`确定要${verb}「${this._fishLabel(f)}」吗？`, body:`<p>${why}</p><p>${verb}之后就找不回来了。</p>`, ok:`确定${verb}` },
+        ()=>{ const i=(action==='fromTank'?gs.tankFish:gs.basket).findIndex(x=>x.id===fishId); if(i>=0) this.act(()=>Game[m](i)); });
+      return;
+    }
     this.act(()=>Game[m](idx));
   },
   bulkAct(action, btn){
     const gs=Game.state; if(!gs) return;
-    if(gs.basket.some(f=>this._needsConfirm(f)) && !this._armed(btn,'含稀有/繁育鱼，再点确认')) return;
-    this.act(()=>action==='sell'?Game.sellAllBasket():Game.releaseAllBasket());
+    if(!gs.basket.length){ this.act(()=>action==='sell'?Game.sellAllBasket():Game.releaseAllBasket()); return; }
+    // V6: always ask before 全部卖出 / 全部放生 — show how many, what it's worth, and which precious fish are in there.
+    const n=gs.basket.length, total=gs.basket.reduce((s,f)=>s+(typeof getSellPrice==='function'?getSellPrice(f):0),0);
+    const prec=gs.basket.filter(f=>this._precious(f));
+    const verb=action==='sell'?'卖出':'放生';
+    const list=prec.length?`<p class="aqw-confirm-warn">其中有 ${prec.length} 条珍贵的鱼：${prec.slice(0,4).map(f=>this._fishLabel(f)).join('、')}${prec.length>4?' 等':''}</p>`:'';
+    const body=action==='sell'?`<p>鱼篮里 ${n} 条鱼，一共能卖 ${_coin(total,14)}。</p>${list}`:`<p>鱼篮里的 ${n} 条鱼都会游走，不会得到金币${total?`（卖掉能得 ${_coin(total,14)}）`:''}。</p>${list}<p>放生之后就找不回来了。</p>`;
+    this.confirmBig({ title:`确定要全部${verb}吗？`, body, ok:`全部${verb}`, danger:action!=='sell'||prec.length>0 },
+      ()=>this.act(()=>action==='sell'?Game.sellAllBasket():Game.releaseAllBasket()));
+  },
+  /** Save panel: overwriting or deleting a slot asks first. */
+  saveSlotAct(kind, slotId){
+    const s=SaveSystem.load(slotId);
+    const name=s?_esc(s.name):'';
+    if(kind==='del'){
+      if(!s){ Game.delSave(slotId); return; }
+      return this.confirmBig({ title:`确定删除档位 ${slotId} 吗？`, body:`<p>「${name}」${s.data?' · '+this._saveStats(s.data):''}</p><p>删除后无法恢复。想留个底，可以先用「备份存档」导出。</p>`, ok:'删除存档' }, ()=>Game.delSave(slotId));
+    }
+    const run=()=>kind==='named'?Game.saveNamed(slotId):Game.save(slotId);
+    if(s && Number(slotId)!==Game.slotId) return this.confirmBig({ title:`覆盖档位 ${slotId}？`, body:`<p>档位 ${slotId} 里已经有「${name}」，存进去会把它替换掉。</p>`, ok:'覆盖' }, run);
+    run();
   },
 
   // ── Toasts ────────────────────────────────────────────────
@@ -1025,10 +1080,10 @@ const UIManager = {
     const el=this._c('save'), saves=SaveSystem.getAll(); let html=`<div class="section-head">${icon('save',16)}存档位</div>`;
     for(let i=1;i<=3;i++){
       const s=saves[i];
-      if(s) html+=`<div class="save-slot filled"><div class="save-slot-num">${i}</div><div class="save-info"><div class="save-name">${_esc(s.name)}</div><div class="save-stats">${this._saveStats(s.data)}</div><div class="save-date">${s.ts?_ago(s.ts)+' · ':''}${_esc(s.date)}</div></div><div class="save-actions"><button class="btn btn-sm btn-primary" onclick="Game.loadSave(${i})">读取</button><button class="btn btn-sm btn-danger btn-icon" onclick="Game.delSave(${i})" aria-label="删除档位 ${i}" title="删除">${icon('trash',16)}</button></div></div>`;
-      else html+=`<div class="save-slot empty"><div class="save-slot-num">${i}</div><div class="save-empty-label">空档位</div><button class="btn btn-sm" onclick="Game.save(${i})">${icon('plus',14)}存入</button></div>`;
+      if(s) html+=`<div class="save-slot filled"><div class="save-slot-num">${i}</div><div class="save-info"><div class="save-name">${_esc(s.name)}</div><div class="save-stats">${this._saveStats(s.data)}</div><div class="save-date">${s.ts?_ago(s.ts)+' · ':''}${_esc(s.date)}</div></div><div class="save-actions"><button class="btn btn-sm btn-primary" onclick="Game.loadSave(${i})">读取</button><button class="btn btn-sm btn-danger btn-icon" onclick="UIManager.saveSlotAct('del',${i})" aria-label="删除档位 ${i}" title="删除">${icon('trash',16)}</button></div></div>`;
+      else html+=`<div class="save-slot empty"><div class="save-slot-num">${i}</div><div class="save-empty-label">空档位</div><button class="btn btn-sm" onclick="UIManager.saveSlotAct('save',${i})">${icon('plus',14)}存入</button></div>`;
     }
-    html+=`<div class="section-head">${icon('star',16)}命名存档</div><div class="save-manual"><input type="text" id="save-name-input" placeholder="自定义存档名称…" maxlength="20" class="save-input"><div class="save-slot-buttons">${[1,2,3].map(i=>`<button class="btn btn-sm" onclick="Game.saveNamed(${i})">存到 ${i}</button>`).join('')}</div></div>`;
+    html+=`<div class="section-head">${icon('star',16)}命名存档</div><div class="save-manual"><input type="text" id="save-name-input" placeholder="自定义存档名称…" maxlength="20" class="save-input"><div class="save-slot-buttons">${[1,2,3].map(i=>`<button class="btn btn-sm" onclick="UIManager.saveSlotAct('named',${i})">存到 ${i}</button>`).join('')}</div></div>`;
     el.innerHTML=html;
   },
 

@@ -35,16 +35,13 @@ function _initTitleSlots(){
   el.innerHTML=html;
 }
 
-// Delete behind a confirm: first tap arms the button, second tap (within 3s) deletes.
+// Delete behind a real confirm dialog (V6): shows the slot's name and progress, nothing happens until 「删除存档」.
 function _titleDelSlot(slotId, btn){
-  if(!btn.classList.contains('confirming')){
-    btn.classList.add('confirming'); btn.innerHTML=`${icon('trash',16)}确认删除`;
-    clearTimeout(btn._t); btn._t=setTimeout(()=>{ btn.classList.remove('confirming'); btn.innerHTML=icon('trash',18); },3000);
-    return;
-  }
-  clearTimeout(btn._t);
-  Game.delSave(slotId);
-  _initTitleSlots();
+  const s=SaveSystem.load(slotId), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const go=()=>{ Game.delSave(slotId); _initTitleSlots(); };
+  if(typeof UIManager!=='undefined' && UIManager.confirmBig){
+    UIManager.confirmBig({ title:`确定删除档位 ${slotId} 吗？`, body:`<p>「${esc(s?.name||'')}」</p><p>删除后无法恢复。</p>`, ok:'删除存档' }, go);
+  } else if(confirm(`确定删除档位 ${slotId} 吗？删除后无法恢复。`)) go();
 }
 
 // The title screen draws on its own #title-canvas (the scene canvas lives in #viewport).
