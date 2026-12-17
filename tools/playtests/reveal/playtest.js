@@ -251,6 +251,23 @@ async function run(b) {
   const mc = await E(p, () => ({ c: RV.card(0), sheet: RV.sheet() }));
   ok(/再喂 1 次看花纹/.test(mc.c) && /主色：/.test(mc.c) && !SECRET.test(mc.sheet), 'after loading, the card still reads 「再喂 1 次看花纹」 and hides the rest');
 
+  /* ---------- 7. every species (V6-T: all are breedable, tankable or not) ---------- */
+  const all = await E(p, () => {
+    Game.switchScene('breed'); const bad = []; let n = 0, nt = 0;
+    for (const id of Object.keys(FISH_TYPES)) {
+      const t = +id; n++; if (!FISH_TYPES[t].tankable) nt++;
+      for (const fed of [0, 2, 4]) {
+        try {
+          const f = new Fish(t, 'basket'), fry = { type: t, genes: f.genes, colorVariant: f.colorVariant, gender: 'F', gen: 2, fedCount: fed, isMutation: false, mutations: [], parentA: null, parentB: null };
+          V6R.name(fry); V6R.traitCard(fry, false); V6R.thumb(fry, 72, 58, ''); V6R.drawFryBody(Game.breeding.ctx, fry, Game.breeding._fryAnimFor(fry), 8);
+          const egg = { offType: t, genes: f.genes, hatchAt: 0 }; V6R.name(egg, true); V6R.traitCard(egg, true);
+        } catch (e) { bad.push(`${t}@${fed}: ${e.message}`); }
+      }
+    }
+    return { n, nt, bad };
+  });
+  ok(!all.bad.length, `all ${all.n} species (${all.nt} not tankable) render fry / egg views at every stage (${all.bad.slice(0, 3).join(' | ')})`);
+
   ok(!errs.length, `no page errors (${errs.slice(0, 3).join(' | ')})`);
   await ctx.close();
 }
