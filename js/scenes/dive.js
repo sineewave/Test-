@@ -426,7 +426,7 @@ class DiveScene {
     this._maxDepth = Math.max(this._maxDepth || 0, cat.y / DIVE_M);
     // dive start / end
     if (!this.charged && cat.y > 62) {
-      if (!this._tryCharge()) { cat.y = 60; cat.vy = Math.min(cat.vy, -90); }
+      if (!this._tryCharge(true)) { cat.y = 60; cat.vy = Math.min(cat.vy, -90); } // V6-U2: true = a real swim-down (needs a filled air tank, js/v6u2_care.js)
     }
     if (this.charged && cat.y < DIVE_SURFACE_Y - 6) this._endDive(false);
     // oxygen

@@ -45,5 +45,6 @@ run confirm       node tools/playtests/confirm/playtest.js
 run play6         node tools/playtests/play6/playtest.js
 run click-ipad    node tools/click_audit.js --ipad
 run polish5       node tools/playtests/polish5/playtest.js
+run care6         node tools/playtests/care6/playtest.js
 echo; [ $fail = 0 ] && echo "ALL TESTS PASSED" || echo "SOME TESTS FAILED"
 exit $fail

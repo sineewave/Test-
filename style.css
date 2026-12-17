@@ -4608,3 +4608,70 @@ img.portrait.hb-portrait { display: block; object-fit: contain; -webkit-user-dra
   background: #ffcf5a; color: #3a2a00; font: 700 14px/1.2 system-ui, sans-serif; box-shadow: 0 6px 18px rgba(0,0,0,.3); cursor: pointer; white-space: nowrap; }
 .v4a-roll { width: 100%; margin: 0 0 10px; min-height: 44px; }
 /* ===== END V6 dive roll chip ===== */
+
+/* ===== V6-U2: tank feed mode, care helpers, dive stamina + air fills ===== */
+#game-canvas.u2-feed { cursor: copy; }
+.u2-feed-hint { top: calc(var(--sp-3) + 48px); padding-right: 8px; max-width: calc(100% - 24px); }
+.u2-feed-hint .u2-fh-main b { font-weight: 800; }
+.u2-feed-hint .u2-pinches { color: var(--sun-200); }
+.u2-feed-hint .u2-fh-note { color: var(--text-muted); }
+.u2-feed-hint.empty { border-color: rgba(255,138,107,.6); }
+.u2-legend { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-300); white-space: nowrap; flex-shrink: 0; }
+.p7-hint .u2-legend { flex-direction: row; }
+.u2-legend i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--c); margin-left: 4px; }
+.u2-chips { display: inline-flex; gap: 3px; margin-left: 6px; color: var(--water-100); vertical-align: middle; }
+.u2-care { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--glass-border); display: flex; flex-direction: column; gap: 3px; }
+.u2-care-h { font-size: 11px; color: var(--text-muted); letter-spacing: .1em; }
+.u2-care-row { display: grid; grid-template-columns: 16px auto 1fr; gap: 6px; align-items: center; font-size: 12px; color: var(--text-300); }
+.u2-care-row .ico { color: var(--water-100); }
+.u2-care-row b { color: var(--text-100); font-weight: 600; text-align: right; }
+.shelf-item.u2-locked { opacity: .78; }
+.u2-lock-note { font-size: 12px; color: var(--apricot-300, #ffb86b); margin: 2px 0 4px; line-height: 1.35; }
+/* dive HUD: stamina meter + air chip */
+.dv-u2 { display: contents; }
+.dv-o2-k { font-size: 12px; color: var(--text-300); font-weight: 700; }
+.dv-stam { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 10px; border-radius: var(--r-pill);
+  background: var(--glass); border: 1px solid var(--glass-border); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: 0 8px 24px rgba(0,8,16,.35); }
+.dv-stam .dv-ic { color: var(--sun-200); }
+.dv-stam-track { width: 110px; height: 12px; border-radius: var(--r-pill); background: rgba(255,227,163,.14); overflow: hidden; box-shadow: inset 0 1px 3px rgba(0,8,16,.5); }
+.dv-stam-fill { height: 100%; border-radius: inherit; background: linear-gradient(90deg, #f0b860, #ffe3a3); transition: width 200ms linear; }
+.dv-stam-t { font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dv-stam-t small { font-size: 12px; font-weight: 600; color: var(--text-300); }
+.dv-stam.low { border-color: rgba(255,138,107,.6); }
+.dv-stam.low .dv-stam-fill { background: linear-gradient(90deg, #ff6b6b, #ff8a6b); }
+.dive-hud .dv-air { pointer-events: auto; cursor: pointer; font: inherit; color: var(--text-300); min-height: 40px; }
+.dv-air.empty { border-color: rgba(255,138,107,.7); }
+.u2-air-pips { display: inline-flex; gap: 3px; align-items: center; }
+.u2-air-pips i { width: 9px; height: 16px; border-radius: 4px 4px 3px 3px; border: 1.5px solid rgba(168,224,227,.5); background: transparent; }
+.u2-air-pips i.on { background: linear-gradient(180deg, #c8f4ff, #5fb3c4); border-color: #a8e0e3; }
+.u2-air-pips i.on.x { background: linear-gradient(180deg, #ffe3a3, #e0a040); border-color: #ffe3a3; }
+.dv-air-out { color: var(--coral-400, #ff8a6b); font-weight: 800; }
+.u2-air-chip { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; min-height: 36px; }
+/* air dialog */
+.u2-air .p5c-title { display: flex; align-items: center; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.u2-air .u2-air-pips i { width: 11px; height: 20px; }
+.u2-air-rule, .u2-air-who, .u2-air-note, .u2-air-shop { font-size: 14px; line-height: 1.55; margin: 8px 0; text-align: left; }
+.u2-air-note, .u2-air-shop { font-size: 13px; opacity: .85; }
+.u2-air-out { color: #c0502c; font-weight: 700; }
+.u2-air-who .ico, .u2-air-shop .ico { vertical-align: -3px; margin-right: 4px; }
+.u2-merchant { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin: 8px 0; border-radius: 12px; background: rgba(224,160,64,.16); border: 1px dashed rgba(180,120,40,.55); text-align: left; }
+.u2-merchant span { display: flex; flex-direction: column; flex: 1; font-size: 14px; }
+.u2-merchant small { font-size: 12px; opacity: .8; }
+.u2-merchant .btn { white-space: nowrap; flex-shrink: 0; }
+.u2-merchant .btn .coin, .u2-merchant .btn > span { display: inline-flex; }
+.u2-mats { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; font-size: 13px; }
+.u2-mat { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; background: rgba(0,0,0,.06); }
+.u2-mat i { width: 10px; height: 10px; border-radius: 3px; }
+@media (max-width: 640px) {
+  .u2-feed-hint { top: 96px; flex-wrap: wrap; justify-content: center; border-radius: var(--r-card); }
+  .u2-feed-hint .u2-fh-note { display: none; }
+  .p7-hint .u2-legend { order: 3; }
+  .dv-stam { height: 36px; padding: 0 10px 0 8px; gap: 5px; }
+  .dv-stam-track { width: 54px; }
+  .dv-o2-k { display: none; }
+  .dive-hud .dv-air { min-height: 36px; height: 36px; }
+  .dv-surface { top: 96px; }
+  .dv-warn { top: 98px; }
+  .u2-air-chip span:not(.u2-air-pips) { display: none; }
+}
+/* ===== END V6-U2 ===== */
