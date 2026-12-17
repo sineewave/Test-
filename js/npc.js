@@ -121,7 +121,7 @@ const NPC = {
     const tag = t => N.loves.includes(t) ? 'love' : N.likes.includes(t) ? 'like' : 'ok';
     const rows = [];
     gs.basket.forEach(f => rows.push({ key: `b${f.id}`, type: f.type, name: fishDisplayName(f), thumb: UIManager._fishThumbOf(f, 96, 78, 'width:48px;height:38px;object-fit:contain;'), sub: UI_RARITY_LABEL[f.def.rarity] }));
-    for (const [t, n] of Object.entries(gs.stacks || {})) if (n > 0 && FISH_TYPES[t]) rows.push({ key: `s${t}`, type: Number(t), name: FISH_TYPES[t].name, thumb: UIManager._fishThumb(Number(t)), sub: `鱼篓 ×${n}` });
+    // V6-T: (stack fish removed — every fish is in the basket)
     rows.sort((a, b) => ({ love: 0, like: 1, ok: 2 }[tag(a.type)] - { love: 0, like: 1, ok: 2 }[tag(b.type)]));
     const TAG = { love: `<span class="gift-tag love">${icon('heart', 12)}最爱</span>`, like: `<span class="gift-tag like">喜欢</span>`, ok: '' };
     const favs = [...N.loves, ...N.likes].map(t => FISH_TYPES[t]?.name).filter(Boolean).join('、');

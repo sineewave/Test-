@@ -69,7 +69,7 @@ const Voyage = {
   /** Value of a landed fish for the trip's haul (what the co-op prices the 收购加价 on). */
   value(fish) {
     if (!fish || !fish.def) return 0;
-    if (fish.def.stackable) return (fish.def.basePrice || 1) * (typeof SELL_PRICE_MULT === 'number' ? SELL_PRICE_MULT : 1);
+    // V6-T: (stack fish removed — every fish is priced by getSellPrice)
     try { return getSellPrice(fish); } catch (e) { return 0; }
   },
   /** End of a trip: the co-op's bonus on the haul + the 冷藏舱 fish sold at full value. Returns { bonus, hold, holdN }. */

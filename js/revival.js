@@ -119,7 +119,7 @@ if (typeof FishingScene !== 'undefined') {
     /** The species a sighting can be: rares of this zone that can bite now (uncommons if the zone has none). */
     _shinyPool() {
       const zone = this.zone, ctx = typeof fishSpawnContext === 'function' ? fishSpawnContext(zone.id) : null;
-      const ok = id => { const d = FISH_TYPES[id]; return d && d.catchable && !d.stackable && (!ctx || typeof fishAvailable !== 'function' || fishAvailable(id, ctx)); };
+      const ok = id => { const d = FISH_TYPES[id]; return d && d.catchable && (!ctx || typeof fishAvailable !== 'function' || fishAvailable(id, ctx)); };
       const ids = zone.fishPool.filter(ok);
       let pool = ids.filter(id => FISH_TYPES[id].rarity === 'rare');
       if (!pool.length) pool = ids.filter(id => FISH_TYPES[id].rarity === 'uncommon');

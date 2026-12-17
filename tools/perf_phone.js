@@ -37,6 +37,26 @@ const SCENES = {
     await page.waitForTimeout(800);
     await page.evaluate(() => { const tk = Game.tank; for (let i = 0; i < 4; i++) { tk._p7.visitT = 0; tk._p7Visitors(0.01); } });
   },
+  async tank_keepall(page) { // V6-T: a full home tank of the newly keepable species (bottom dwellers, patrol fish, long eels)
+    await SCENES.tank(page);
+    await page.evaluate(() => {
+      const gs = Game.state, types = [26, 26, 47, 47, 48, 29, 35, 33, 50, 56, 23, 69, 49, 14, 25, 63, 67, 70, 71, 72, 73, 75, 77, 78, 1, 4, 8, 10];
+      gs.tankFish = [];
+      types.forEach((t, i) => { Game._addTankQuiet(t); const f = gs.tankFish[gs.tankFish.length - 1]; f.age = 2000 + i * 300; f.mood = 85; f.hunger = 20; });
+    });
+    await page.waitForTimeout(600);
+  },
+  async bigtank(page) { // V6-T: the 远洋大缸 view (its own canvas over the tank) with a full Lv3 tank
+    const ok = await page.evaluate(() => {
+      if (typeof Keep === 'undefined') return false;
+      const gs = Game.state; Game.switchScene('tank'); Clock.hold('bench');
+      const k = Keep.ensure(gs); k.big.built = true; k.big.lvl = 3;
+      for (const t of [21, 52, 53, 54, 22, 60, 30, 58]) { const f = new Fish(t, 'big'); f.age = 5000; Keep._prep(f, 'big'); k.bigFish.push(f); }
+      Keep.openView('big'); return true;
+    });
+    if (!ok) throw new Error('no big tank in this build');
+    await page.waitForTimeout(600);
+  },
   async breed(page) {
     await page.evaluate(() => {
       const gs = Game.state; gs.tankFish = [];

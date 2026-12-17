@@ -33,8 +33,8 @@ async function fullCatch(page, { keep = 'click', species = null, hookFrac = 0.1 
   const okBook = after.caught === before.caught + 1 && c1 === c0 + 1 && mid.caught === after.caught && after.score > before.score;
   let okBasket;
   if (keep === 'esc') okBasket = after.basket === before.basket && s1 === s0 && after.released === before.released + 1;
-  else if (info.stack) okBasket = s1 === s0 + 1 && after.basket === before.basket;
-  else okBasket = after.basket === before.basket + 1 && s1 === s0;
+  // V6-T: no stack fish; with a full basket a plain common catch is sold on the spot
+  else okBasket = (after.basket === before.basket + 1 || (before.basket >= 8 && after.basket === before.basket)) && s1 === s0;
   const st = await L.st(page);
   return { ok: okBook && okBasket && st === 'idle', info, okBook, okBasket, st };
 }
