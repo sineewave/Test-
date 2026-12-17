@@ -43,5 +43,6 @@ run harbor        node tools/playtests/harbor/playtest.js
 run compat        node tools/playtests/compat/playtest.js
 run click-ipad    node tools/click_audit.js --ipad
 run polish5       node tools/playtests/polish5/playtest.js
+run guide         node tools/playtests/guide/playtest.js # V6-E
 echo; [ $fail = 0 ] && echo "ALL TESTS PASSED" || echo "SOME TESTS FAILED"
 exit $fail
