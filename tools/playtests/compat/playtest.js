@@ -16,6 +16,12 @@ const path = require('path');
   }
   ok(errs.length === 0, 'no page errors across scenes without native roundRect' + (errs.length ? ': ' + errs[0] : ''));
   ok(await p.evaluate(() => (window.AQW_ERRORS || []).length === 0), 'no errors recorded by the in-game error note');
+  // V6 short save code (AQW2): round-trips, is much shorter than AQW1, and old AQW1 codes still import
+  const sc = await p.evaluate(() => { const pay = PWA._payload(), j = JSON.stringify(pay);
+    const v1 = 'AQW1:' + PWA._b64(j), v2 = PWA.exportCode(pay);
+    return { v1: v1.length, v2: v2.length, same: JSON.stringify(PWA.parse(v2)) === JSON.stringify(PWA.parse(v1)), pre: v2.slice(0, 5) }; });
+  ok(sc.pre === 'AQW2:' && sc.same, 'AQW2 save code round-trips to the same saves as AQW1');
+  ok(sc.v2 * 2 < sc.v1, `AQW2 code is at least 2x shorter even for a fresh save (${sc.v2} vs ${sc.v1} chars)`);
   await b.close();
   console.log(fails ? `\n${fails} FAILED` : '\nALL COMPAT CHECKS PASSED'); process.exit(fails ? 1 : 0);
 })();

@@ -161,7 +161,54 @@ const PWA = (() => {
     _hasSaves() { try { return Object.keys(SaveSystem.getAll()).length > 0; } catch (e) { return false; } },
     _b64(s) { const b = new TextEncoder().encode(s); let o = ''; for (let i = 0; i < b.length; i += 0x8000) o += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(o); },
     _unb64(s) { const bin = atob(s.replace(/\s+/g, '')); const b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i); return new TextDecoder().decode(b); },
-    exportCode() { return 'AQW1:' + this._b64(JSON.stringify(this._payload())); },
+    // V6 save code: AQW2 = UTF-8 → LZW (9–16-bit codes, width derived from the code index on both sides) → base64.
+    // Saves are very repetitive JSON, so this is several times shorter than AQW1 (plain base64), and it needs no
+    // CompressionStream (missing on iPadOS 15). AQW1 codes still import.
+    _lzw(bytes) {
+      const n = bytes.length; if (!n) return new Uint8Array(0);
+      const dict = new Map(); let next = 256, w = bytes[0], k = 0;
+      const out = []; let acc = 0, nb = 0;
+      const put = code => { k++; const width = Math.min(16, Math.max(9, 32 - Math.clz32(256 + k - 2)));
+        acc |= code << nb; nb += width; while (nb >= 8) { out.push(acc & 255); acc >>>= 8; nb -= 8; } };
+      for (let i = 1; i < n; i++) {
+        const c = bytes[i], key = w * 256 + c, hit = dict.get(key);
+        if (hit !== undefined) { w = hit; continue; }
+        put(w); if (next < 65536) dict.set(key, next++); w = c;
+      }
+      put(w); if (nb > 0) out.push(acc & 255);
+      return Uint8Array.from(out);
+    },
+    _unlzw(data) {
+      let pos = 0, acc = 0, nb = 0, k = 0;
+      const get = () => { k++; const width = Math.min(16, Math.max(9, 32 - Math.clz32(256 + k - 2)));
+        while (nb < width) { if (pos >= data.length) return -1; acc |= data[pos++] << nb; nb += 8; }
+        const v = acc & ((1 << width) - 1); acc >>>= width; nb -= width; return v; };
+      const pre = new Int32Array(65536), last = new Uint8Array(65536), first = new Uint8Array(65536), len = new Int32Array(65536);
+      for (let i = 0; i < 256; i++) { pre[i] = -1; last[i] = i; first[i] = i; len[i] = 1; }
+      let size = 256; const out = [];
+      const emit = c => { const L = len[c], start = out.length; out.length += L; for (let j = L - 1; j >= 0; j--) { out[start + j] = last[c]; c = pre[c]; } };
+      let w = get(); if (w < 0) return new Uint8Array(0); if (w > 255) throw new Error('bad code'); emit(w);
+      for (;;) {
+        const c = get(); if (c < 0) break;
+        let fb;
+        if (c < size) fb = first[c]; else if (c === size) fb = first[w]; else throw new Error('bad code');
+        if (size < 65536) { pre[size] = w; last[size] = fb; first[size] = first[w]; len[size] = len[w] + 1; size++; }
+        emit(c); w = c;
+      }
+      return Uint8Array.from(out);
+    },
+    _binB64(u8) { let o = ''; for (let i = 0; i < u8.length; i += 0x8000) o += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(o); },
+    exportCode(payload) {
+      const json = JSON.stringify(payload || this._payload());
+      try { return 'AQW2:' + this._binB64(this._lzw(new TextEncoder().encode(json))); }
+      catch (e) { return 'AQW1:' + this._b64(json); }
+    },
+    /** While a game is running, the code carries just that slot (much shorter); on the title screen, every slot. */
+    _codePayload() {
+      const p = this._payload(), G = getGame();
+      if (G && G.slotId && p.saves && p.saves[G.slotId]) p.saves = { [G.slotId]: p.saves[G.slotId] };
+      return p;
+    },
     exportFile() {
       if (!this._hasSaves()) { this._toast('还没有存档可以导出'); return; }
       save();
@@ -176,7 +223,7 @@ const PWA = (() => {
     copyCode() {
       if (!this._hasSaves()) { this._toast('还没有存档可以导出'); return; }
       save();
-      const code = this.exportCode();
+      const code = this.exportCode(this._codePayload());
       const done = () => this._toast('存档码已复制，粘贴到备忘录或发给自己保存');
       const fallback = () => this.sheet(`<h3 class="pwa-sheet-title">${ic('save', 20)}存档码</h3>
         <p class="pwa-note">长按全选并复制，保存到备忘录。导入时粘贴回来即可。</p>
@@ -191,8 +238,8 @@ const PWA = (() => {
     },
     pasteSheet() {
       this.sheet(`<h3 class="pwa-sheet-title">${ic('save', 20)}粘贴存档码</h3>
-        <p class="pwa-note">把之前复制的存档码（AQW1: 开头）或导出的 .json 内容粘贴到这里。</p>
-        <textarea class="pwa-code" id="pwa-paste" placeholder="AQW1:…"></textarea>
+        <p class="pwa-note">把之前复制的存档码（AQW 开头）或导出的 .json 内容粘贴到这里。</p>
+        <textarea class="pwa-code" id="pwa-paste" placeholder="AQW2:…"></textarea>
         <div class="pwa-sheet-actions"><button type="button" class="btn" onclick="PWA.closeSheet()">取消</button><button type="button" class="btn btn-primary" onclick="PWA.importText(document.getElementById('pwa-paste').value)">读取</button></div>`, 'pwa-paste-sheet');
     },
     /** Parse an export (JSON text or AQW1: code). Returns { slotId: save } or throws a player-facing message. */
@@ -200,6 +247,10 @@ const PWA = (() => {
       let t = String(text || '').trim();
       if (!t) throw new Error('内容是空的');
       if (/^AQW1:/i.test(t)) { try { t = this._unb64(t.slice(5)); } catch (e) { throw new Error('存档码不完整，请重新复制'); } }
+      else if (/^AQW2:/i.test(t)) { // V6: compressed code
+        try { const bin = atob(t.slice(5).replace(/\s+/g, '')); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); t = new TextDecoder().decode(this._unlzw(u8)); }
+        catch (e) { throw new Error('存档码不完整，请重新复制'); }
+      }
       let o; try { o = JSON.parse(t); } catch (e) { throw new Error('这不是 AquaWorld 的存档'); }
       const saves = o && o.app === 'AquaWorld' ? o.saves : o; // also accept the raw localStorage value
       const out = {};

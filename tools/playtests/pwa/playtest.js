@@ -226,7 +226,7 @@ const watch = page => {
     assert(dl && /^AquaWorld_save_\d{8}_\d{4}\.json$/.test(dl.suggestedFilename()) && exported?.app === 'AquaWorld' && exported.saves['1']?.data?.coins === 2468, 'export file downloads a .json with the slots');
     // code round-trip: wipe the slot, paste the code back, the running game goes back to the title with the slot restored
     const code = await page.evaluate(() => PWA.exportCode());
-    assert(/^AQW1:[A-Za-z0-9+/=]+$/.test(code), 'export code is AQW1:base64');
+    assert(/^AQW2:[A-Za-z0-9+/=]+$/.test(code), 'export code is the short AQW2:base64 (V6)');
     await page.evaluate(() => { PWA.importText('not a save'); });
     assert(/不是 AquaWorld 的存档/.test(await page.evaluate(() => document.getElementById('pwa-toast')?.textContent)), 'garbage import is refused with a message');
     await page.evaluate(() => { const all = SaveSystem.getAll(); all[1].data.coins = 5; localStorage.setItem(SaveSystem.KEY, JSON.stringify(all)); });
