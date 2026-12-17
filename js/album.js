@@ -354,6 +354,7 @@ const AlbumUI = {
       <span class="v4a-cap">${p.kind === 'dive' ? `${icon('wave', 12)}` : ''}${_esc(p.label || '')}</span></button>`).join('');
     return `<div class="v4a-top"><div class="v4a-count">${icon('album', 16)}${list.length}/${ALBUM_MAX} 张</div>
         <button class="btn btn-sm btn-primary v4a-shoot" ${PhotoMode.can() ? '' : 'disabled'} data-a="shoot">${icon('camera', 14)}去拍照</button></div>
+      ${typeof DiveRoll !== 'undefined' && DiveRoll.roll.length ? `<button type="button" class="btn btn-gold v4a-roll" onclick="DiveRoll.review()">${icon('camera', 16)}还有 ${DiveRoll.roll.length} 张潜水照片没挑选 · 去挑选</button>` : ''}
       ${list.length ? `<div class="v4a-grid">${cards}</div>` : `<div class="v4a-empty">${icon('camera', 28)}<p>相册还是空的。<br>在家、鱼缸、钓鱼或潜水时，点右边的相机按钮拍一张吧！</p></div>`}
       <div class="ql-foot">${icon('info', 14)}照片存在这台设备上，最多 ${ALBUM_MAX} 张；想永久保留就点开照片「保存到手机」。</div>`;
   },
@@ -449,11 +450,12 @@ const V4Dock = {
     };
   }
 
-  // dive photos → album (a new species or a rare one; the viewfinder crop in a polaroid frame)
+  // V6: every dive photo goes onto this dive's film roll (the viewfinder crop in a polaroid frame); when the dive
+  // ends the player picks which ones go into the album. Before, only new / rare species were kept, silently, and a
+  // full album dropped its oldest photo without asking.
   GameBus.on('dive:photo', (type, isNew) => {
     try {
       const sc = Game.dive, def = FISH_TYPES[type]; if (!sc || !def || !Game.canvas) return;
-      if (!isNew && !['rare', 'legendary'].includes(def.rarity)) return;
       const cv = Game.canvas, k = cv.width / (sc.W || cv.width), fr = sc._photoFrame ? sc._photoFrame() : { x: 0, y: 0, w: sc.W, h: sc.H };
       const sx = Math.max(0, fr.x * k), sy = Math.max(0, fr.y * k), sw = Math.min(cv.width - sx, fr.w * k), sh = Math.min(cv.height - sy, fr.h * k);
       const crop = document.createElement('canvas'); crop.width = Math.round(sw); crop.height = Math.round(sh);
@@ -461,8 +463,71 @@ const V4Dock = {
       const label = `潜水照 · ${def.name}`;
       PhotoFx.frame(x, crop.width, crop.height, 'polaroid', label);
       const small = Album.shrink(crop);
-      const rec = Album.add({ src: small.url, w: small.w, h: small.h, kind: 'dive', label, fish: type, ...PhotoMode.meta() });
-      if (rec) GameBus.emit('photo:taken', rec);
+      DiveRoll.push({ src: small.url, w: small.w, h: small.h, kind: 'dive', label, fish: type, isNew: !!isNew, rare: ['rare', 'legendary'].includes(def.rarity), ...PhotoMode.meta() });
     } catch (e) { /* the album is a bonus */ }
   });
+  if (typeof DiveScene !== 'undefined' && DiveScene.prototype._endDive) {
+    const oEnd = DiveScene.prototype._endDive;
+    DiveScene.prototype._endDive = function (...a) { const was = this.charged, r = oEnd.apply(this, a); if (was) setTimeout(() => DiveRoll.nudge(), a[0] ? 200 : 900); return r; };
+  }
+  // photo mode: when the album is full, ask before replacing the oldest photo instead of dropping it silently
+  if (PhotoMode.shoot) {
+    const oShoot = PhotoMode.shoot;
+    PhotoMode.shoot = function (...a) {
+      if (Album.count() >= ALBUM_MAX && !this._okFull && UIManager.confirmBig) {
+        const oldest = Album.list().slice(-1)[0];
+        return UIManager.confirmBig({ title: `相册满了（${ALBUM_MAX} 张）`, body: `<p>再拍一张，会把最早的一张${oldest ? `「${_esc(oldest.label || '照片')}」` : ''}挪走。</p><p>也可以先去相册里删掉不要的照片。</p>`, ok: '替换最早的一张', danger: false },
+          () => { this._okFull = true; try { oShoot.apply(this, a); } finally { this._okFull = false; } });
+      }
+      return oShoot.apply(this, a);
+    };
+  }
 })();
+
+/* ---------- V6: the dive film roll + the pick-which-to-keep sheet ---------- */
+const DiveRoll = {
+  MAX: 30,          // photos remembered per dive (memory only, never saved)
+  roll: [],
+  push(p) { this.roll.push(p); if (this.roll.length > this.MAX) this.roll.shift(); },
+  clear() { this.roll = []; },
+  /** A small tappable chip (never blocks play): 「这次潜水拍了 N 张 · 挑选放进相册」. The album panel keeps the entry too. */
+  nudge() {
+    if (!this.roll.length) return;
+    let c = document.getElementById('dive-roll-chip');
+    if (!c) { c = document.createElement('button'); c.type = 'button'; c.id = 'dive-roll-chip'; c.className = 'dive-roll-chip'; document.body.appendChild(c); }
+    c.innerHTML = `${icon('camera', 16)}这次潜水拍了 ${this.roll.length} 张 · 挑选放进相册`;
+    c.onclick = () => { c.remove(); this.review(); };
+    clearTimeout(this._chipT); this._chipT = setTimeout(() => c.remove(), 14000);
+  },
+  /** After a dive: choose which photos go into the album. New species and rare fish start ticked. */
+  review() {
+    const roll = this.roll; if (!roll.length || document.getElementById('dive-roll')) return;
+    const free = Math.max(0, ALBUM_MAX - Album.count());
+    const pick = new Set(roll.map((p, i) => (p.isNew || p.rare) ? i : -1).filter(i => i >= 0).slice(0, Math.max(free, 0) || 0));
+    const el = document.createElement('div'); el.id = 'dive-roll'; el.className = 'aqw-confirm dive-roll';
+    const render = () => {
+      const n = pick.size, over = Math.max(0, n - free);
+      el.innerHTML = `<div class="aqw-confirm-box dive-roll-box" role="dialog" aria-modal="true">
+        <h3>这次潜水拍了 ${roll.length} 张</h3>
+        <p class="dive-roll-sub">点照片选择要放进相册的（相册 ${Album.count()}/${ALBUM_MAX}，还能放 ${free} 张）</p>
+        <div class="dive-roll-grid">${roll.map((p, i) => `<button type="button" class="dive-roll-item${pick.has(i) ? ' on' : ''}" data-i="${i}" aria-pressed="${pick.has(i)}">
+          <img src="${p.src}" alt=""><span class="dive-roll-tag">${p.isNew ? '新图鉴' : p.rare ? '稀有' : ''}</span><i class="dive-roll-check">${icon('check', 16)}</i></button>`).join('')}</div>
+        ${over ? `<p class="aqw-confirm-warn">选多了 ${over} 张：保存时会挪走相册里最早的 ${over} 张照片</p>` : ''}
+        <div class="aqw-confirm-btns"><button type="button" class="btn dive-roll-none">都不要</button>
+        <button type="button" class="btn btn-primary dive-roll-save"${n ? '' : ' disabled'}>放进相册（${n}）</button></div></div>`;
+      el.querySelectorAll('.dive-roll-item').forEach(b => b.onclick = () => { const i = +b.dataset.i; pick.has(i) ? pick.delete(i) : pick.add(i); render(); });
+      el.querySelector('.dive-roll-none').onclick = () => {
+        if (!roll.length) return close();
+        UIManager.confirmBig ? UIManager.confirmBig({ title: '这次的照片都不要了？', body: `<p>${roll.length} 张潜水照片不会放进相册，之后也找不回来。</p><p>（图鉴和探索分已经记下了，不受影响。）</p>`, ok: '都不要' }, close) : close();
+      };
+      el.querySelector('.dive-roll-save').onclick = () => {
+        const chosen = [...pick].sort((a, b) => a - b).map(i => roll[i]);
+        const go = () => { let ok = 0; for (const p of chosen) { const { isNew, rare, ...rec } = p; const r = Album.add(rec); if (r) { ok++; GameBus.emit('photo:taken', r); } } close(); if (ok) Game.notify(`${ok} 张潜水照片放进了相册`, 'success'); };
+        if (over && UIManager.confirmBig) UIManager.confirmBig({ title: `相册会挪走 ${over} 张旧照片`, body: `<p>相册最多 ${ALBUM_MAX} 张。放进这 ${chosen.length} 张，会挪走最早的 ${over} 张。</p>`, ok: '确定替换', danger: true }, go);
+        else go();
+      };
+    };
+    const close = () => { el.remove(); this.clear(); document.getElementById('dive-roll-chip')?.remove(); if (UIManager.active === 'album') UIManager.refresh('album'); };
+    render(); document.body.appendChild(el);
+  },
+};

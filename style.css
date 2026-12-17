@@ -4587,3 +4587,24 @@ img.portrait.hb-portrait { display: block; object-fit: contain; -webkit-user-dra
 .aqw-confirm-btns .btn { flex: 1; min-height: 46px; font-size: 15px; }
 @keyframes aqwFade { from { opacity: 0; } to { opacity: 1; } }
 /* ===== END V6 confirm ===== */
+
+/* ===== V6 dive film roll picker (js/album.js DiveRoll) ===== */
+.dive-roll-box { width: min(100%, 560px); max-height: calc(100vh - 32px); display: flex; flex-direction: column; }
+.dive-roll-sub { margin: 0 0 10px; font-size: 13px; opacity: .85; }
+.dive-roll-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; overflow-y: auto; padding: 2px; min-height: 0; }
+.dive-roll-item { position: relative; padding: 0; border: 2px solid transparent; border-radius: 10px; background: rgba(255,255,255,.06); overflow: hidden; aspect-ratio: 4 / 3; cursor: pointer; }
+.dive-roll-item img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: .55; transition: opacity .15s; }
+.dive-roll-item.on { border-color: #ffcf5a; }
+.dive-roll-item.on img { opacity: 1; }
+.dive-roll-check { position: absolute; right: 4px; top: 4px; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: rgba(0,0,0,.45); color: transparent; }
+.dive-roll-item.on .dive-roll-check { background: #ffcf5a; color: #3a2a00; }
+.dive-roll-tag { position: absolute; left: 4px; bottom: 4px; font-size: 11px; font-weight: 700; color: #3a2a00; background: #ffe3a3; border-radius: 6px; padding: 0 5px; }
+.dive-roll-tag:empty { display: none; }
+/* ===== END V6 dive roll ===== */
+/* ===== V6 dive roll chip ===== */
+.dive-roll-chip { position: fixed; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top, 0px) + 118px); z-index: 9000;
+  display: inline-flex; align-items: center; gap: 6px; padding: 10px 16px; min-height: 44px; border-radius: 999px; border: 0;
+  background: #ffcf5a; color: #3a2a00; font: 700 14px/1.2 system-ui, sans-serif; box-shadow: 0 6px 18px rgba(0,0,0,.3); cursor: pointer; white-space: nowrap; }
+.v4a-roll { width: 100%; margin: 0 0 10px; min-height: 44px; }
+/* ===== END V6 dive roll chip ===== */
