@@ -4929,3 +4929,19 @@ img.portrait.hb-portrait { display: block; object-fit: contain; -webkit-user-dra
   .u2-air-chip span:not(.u2-air-pips) { display: none; }
 }
 /* ===== END V6-U2 ===== */
+
+/* ===== V6-R: fry traits reveal step by step (js/v6r_reveal.js) ===== */
+.v6r-sil { display: inline-flex; }
+.v6r-sil img { filter: brightness(0) invert(1); opacity: .42; }
+.v6r-stage { display: inline-flex; align-items: center; gap: 3px; margin: 4px 0 0 42px; padding: 1px 8px; border-radius: var(--r-pill); font-size: 11.5px;
+  background: rgba(127,211,230,.14); color: var(--water-100); }
+.v6r-stage.s2 { background: rgba(255,207,90,.16); color: var(--sun-200); }
+.v6r-next { display: flex; align-items: center; gap: 4px; margin: 2px 0 4px; font-size: 12px; font-weight: 700; color: var(--sun-200); }
+.v6r-unknown { color: var(--water-100); }
+.notification-v6rare { --tc: var(--rarity-legendary); border-color: rgba(255,207,90,.75);
+  background: linear-gradient(100deg, rgba(60,40,8,.94), rgba(40,26,60,.94)); box-shadow: 0 0 0 1px rgba(255,207,90,.35), 0 0 22px rgba(255,207,90,.45); }
+.notification-v6rare .toast-msg { color: #fff1c4; font-weight: 700; }
+.notification-v6rare.show { animation: v6rGlow 1.6s ease-in-out 2; }
+@keyframes v6rGlow { 50% { box-shadow: 0 0 0 1px rgba(255,207,90,.6), 0 0 34px rgba(255,207,90,.75); } }
+@media (prefers-reduced-motion: reduce) { .notification-v6rare.show { animation: none; } }
+/* ===== END V6-R ===== */

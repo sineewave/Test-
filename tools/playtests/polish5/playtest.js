@@ -271,7 +271,7 @@ async function t3(p, K) {
   await W(p, 700);
   const chips = await E(p, () => [...document.querySelectorAll('#panel-breed .v5q-gen')].map(e => e.textContent));
   ok(gen.eggs.includes('纯4') && gen.fry.includes('纯4'), `${K} 3: eggs and fry of a gen-3 pure pair read 「纯4」 (eggs ${gen.eggs.join('/')}, fry ${gen.fry.join('/')})`);
-  ok(chips.includes('纯4'), `${K} 3: the breed sheet shows the chip on the fry rows (${chips.join(' ')})`);
+  ok(!chips.includes('纯4'), `${K} 3: V6-R — the breed sheet keeps the line chip hidden until the fry grows up (${chips.join(' ') || 'none'})`);
   await E(p, () => { const br = Game.state.breedRoom; br.fry.length = 0; br.eggs.length = 0; Game.returnFromBreedRoom('a'); Game.returnFromBreedRoom('b'); UIManager.closePanel(); Game.state.tankFish.length = 0; const [a, b] = T5.line(8, 4, { pair: true }); Game.state.tankFish.push(a, b); Game.moveToBreedRoom(0, 1); });
   await p.waitForFunction(() => { const br = Game.state.breedRoom; if (!br.eggs.length) { const o = Game.nextEggAt; Game.nextEggAt = () => 0; br.lastEggTime = 0; try { Game._checkBreedRoom(); } finally { Game.nextEggAt = o; } } return br.eggs.some(e => Bloodline.genLabel(e) === '将觉醒'); }, null, { timeout: 10000, polling: 100 }).catch(() => {});
   const aw = await E(p, () => Game.state.breedRoom.eggs.map(e => Bloodline.genLabel(e)));

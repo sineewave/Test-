@@ -238,7 +238,7 @@ async function setupFry(p, pair = true) {
     const gs = Game.state, br = gs.breedRoom;
     const mk = (type, gen, fed, extra = {}) => { const f = new Fish(type, 'basket'); return { type, genes: f.genes, colorVariant: f.colorVariant, gender: 'F', gen, fedCount: fed, isMutation: false, mutations: [], parentA: null, parentB: null, ...extra }; };
     br.fishA = pair ? { type: 1, genes: new Fish(1, 'basket').genes, gender: 'M' } : null; br.fishB = pair ? { type: 1, genes: new Fish(1, 'basket').genes, gender: 'F' } : null;
-    br.fry = [mk(1, 2, 1), mk(1, 3, 3), mk(1, 2, 0, { legend: true })];
+    br.fry = [mk(1, 2, 1), mk(1, 3, 3, { v6rAll: true }), mk(1, 2, 0, { legend: true })]; // V6-R: fry 1 is an old-save fry (fully revealed)
     br.eggs = [{ offType: 1, genes: new Fish(1, 'basket').genes, laidAt: 0, hatchAt: Game._breedNow() + 3e8, gen: 2, parentA: null, parentB: null }];
     gs.inventory.brine_shrimp = 3;
   }, pair);
@@ -249,7 +249,7 @@ async function t6(p, K) {
   await E(p, () => UIManager.openPanel('breed')); await W(p, 500);
   const b0 = await E(p, () => ({ fry: document.querySelectorAll('#v6u1-fry-box .v6f-card:not(.egg)').length, eggs: document.querySelectorAll('#v6u1-fry-box .v6f-card.egg').length, old: document.querySelectorAll('#panel-breed .brs-fry-row').length, prec: [...document.querySelectorAll('#v6u1-fry-box .v6f-card')].map(c => c.classList.contains('precious')), relLegend: !!document.querySelector('#v6u1-fry-box .v6f-card[data-fry="2"] .v6f-rel') }));
   ok(b0.fry === 3 && b0.eggs === 1 && b0.old === 0, `${K} 6: the breed sheet lists 3 fry + 1 egg as release cards`);
-  ok(b0.prec[1] && !b0.prec[0] && !b0.relLegend, `${K} 6: gen-3 fry marked 珍贵; the story fry has no 放生`);
+  ok(b0.prec[1] && !b0.prec[0] && !b0.relLegend, `${K} 6: the revealed gen-3 fry is marked 珍贵 (the hidden one is not); the story fry has no 放生`);
   await p.locator('#v6u1-fry-box .v6f-card[data-fry="0"] summary').click(); await W(p, 200);
   const tc = await E(p, () => document.querySelector('#v6u1-fry-box .v6f-card[data-fry="0"] .v6u1-traits')?.innerText || '');
   ok(/已知性状/.test(tc) && /待揭晓/.test(tc) && /性别/.test(tc) && /出生体型/.test(tc), `${K} 6: fry card shows 已知性状 (sex, strain) / 待揭晓 (birth size, hidden genes)`);
@@ -262,7 +262,10 @@ async function t6(p, K) {
   ok(await E(p, () => Game.state.breedRoom.fry[0].fedCount === 2 && /2\/5/.test(document.querySelector('#v6u1-fry-box .v6f-card[data-fry="0"]').innerText)), `${K} 6: 喂 still feeds 丰年虾 and the card updates`);
   // single release: plain → no dialog
   await p.locator('#v6u1-fry-box .v6f-card[data-fry="0"] .v6f-rel').click(); await W(p, 300);
-  ok(await E(p, () => !document.getElementById('aqw-confirm') && Game.state.breedRoom.fry.length === 2), `${K} 6: releasing a plain fry needs no dialog`);
+  // V6-R: an unrevealed fry asks first, without leaking what it may become
+  ok(/还没长大，看不出是不是稀有花色/.test(await E(p, () => document.getElementById('aqw-confirm')?.innerText || '')), `${K} 6: releasing a not-yet-grown fry asks first (还没长大，看不出是不是稀有花色)`);
+  await p.locator('#aqw-confirm .aqw-confirm-yes').click(); await W(p, 300);
+  ok(await E(p, () => Game.state.breedRoom.fry.length === 2), `${K} 6: 放生 releases it`);
   // precious → confirmBig; cancel keeps it
   await p.locator('#v6u1-fry-box .v6f-card[data-fry="0"] .v6f-rel').click(); await W(p, 300);
   const cf = await E(p, () => document.getElementById('aqw-confirm')?.innerText || '');
