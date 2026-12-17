@@ -21,7 +21,8 @@
    3. Skipping days costs something you can see: the sleep confirm previews tomorrow (date · festival / weather /
       fish run / seasonal species about to leave) and, before 18:00, what today still has open; the quest log has a
       「季节限定」 countdown for species leaving at the end of the season.
-   State: gs.v6n = { v, noGiftDay } (SaveSystem hooks, js/day.js pattern); daily counters live in gs.today
+   4. 难度 presets 轻松 / 标准 / 硬核 (V6N_DIFF below): multipliers on sell prices, shop prices and the daily caps.
+   State: gs.v6n = { v, noGiftDay, diff } (SaveSystem hooks, js/day.js pattern); daily counters live in gs.today
    (treasure, naps — saved with the day by js/day.js) and in the harbor's market-day record (stall).
    ========================================================================== */
 const V6N = {
@@ -153,6 +154,65 @@ const V6N = {
       <div class="v6n-season${soon ? ' soon' : ''}"><div class="v6n-sn">${this.seasonName(s)}季限定的鱼，换季后要等明年：</div><div class="v6n-sps">${chips}${go.length > 8 ? `<span class="v6n-sp more">等 ${go.length} 种</span>` : ''}</div></div>`;
   },
 };
+
+/* ---------- 难度 presets: three levers, one place ----------
+   sell  × every sale (SELL_PRICE_MULT: fish, stacks, the harbor stall, trolling holds, the price labels)
+   shop  × 章鱼店长's coin shop (SHOP_ITEMS prices, rounded to 10)
+   caps  × the V6-N daily caps (treasure coins, home tank tickets, the aquarium soft cap, 小帆's stall)
+   The anti-exploit rules (seeded rolls, the login rule, naps, chest cooldowns) are the same in every preset.
+   Stored in gs.v6n.diff (saved with gs.v6n); saves without it are 标准. */
+const V6N_DIFF = {
+  easy: { id: 'easy', name: '轻松', sell: 1.25, shop: 0.8, caps: 1.5, desc: '鱼卖得贵一点，东西便宜一点，每日上限更宽松' },
+  std:  { id: 'std',  name: '标准', sell: 1,    shop: 1,   caps: 1,   desc: '推荐：第一根好鱼竿要攒上几天' },
+  hard: { id: 'hard', name: '硬核', sell: 0.8,  shop: 1.25, caps: 0.7, desc: '鱼价低、东西贵、上限紧，每一枚金币都要精打细算' },
+};
+const V6N_DIFF_IDS = ['easy', 'std', 'hard'];
+Object.assign(V6N, {
+  _base: null,
+  /** The un-scaled values, captured once (before any preset touches them). */
+  _captureBase() {
+    if (this._base) return this._base;
+    this._base = {
+      sell: typeof SELL_PRICE_MULT === 'number' ? SELL_PRICE_MULT : 2,
+      shop: typeof SHOP_ITEMS !== 'undefined' ? Object.fromEntries(SHOP_ITEMS.map(i => [i.id, i.price])) : {},
+      dive: typeof DIVE_LOOT !== 'undefined' ? DIVE_LOOT.dayCoinCap : 0,
+      home: this.HOME_TICKET_CAP.slice(), expo: this.EXPO_SOFT_CAP,
+      stall: typeof HARBOR_MARKET !== 'undefined' ? HARBOR_MARKET.stallCap : 0,
+    };
+    return this._base;
+  },
+  diffId(gs = this.gs()) { const d = gs && gs.v6n && gs.v6n.diff; return V6N_DIFF[d] ? d : 'std'; },
+  diff(gs = this.gs()) { return V6N_DIFF[this.diffId(gs)]; },
+  /** Set every lever from the base values for this game's preset. */
+  applyDifficulty(gs = this.gs()) {
+    const B = this._captureBase(), D = this.diff(gs);
+    const r10 = v => v >= 50 ? Math.max(10, Math.round(v / 10) * 10) : Math.max(1, Math.round(v));
+    SELL_PRICE_MULT = B.sell * D.sell;
+    if (typeof SHOP_ITEMS !== 'undefined') for (const it of SHOP_ITEMS) if (B.shop[it.id] != null) it.price = D.shop === 1 ? B.shop[it.id] : r10(B.shop[it.id] * D.shop);
+    if (typeof DIVE_LOOT !== 'undefined') DIVE_LOOT.dayCoinCap = Math.round(B.dive * D.caps);
+    this.HOME_TICKET_CAP = B.home.map(v => Math.round(v * D.caps / 10) * 10);
+    this.EXPO_SOFT_CAP = Math.round(B.expo * D.caps / 100) * 100;
+    if (typeof HARBOR_MARKET !== 'undefined') HARBOR_MARKET.stallCap = Math.max(1, Math.round(B.stall * D.caps));
+    return D;
+  },
+  setDifficulty(id, gs = this.gs()) {
+    if (!gs || !V6N_DIFF[id]) return null;
+    this.st(gs).diff = id;
+    const D = this.applyDifficulty(gs);
+    try { UIManager.updateHUD?.(); } catch (e) { /* */ }
+    GameBus.emit('v6n:difficulty', id);
+    return D;
+  },
+  /** The three preset buttons (new-game card and 设置). */
+  diffButtonsHTML(gs = this.gs()) {
+    const cur = this.diffId(gs);
+    return `<div class="v6n-diffs" role="radiogroup" aria-label="难度">${V6N_DIFF_IDS.map(id => `<button type="button" class="v6n-diff${id === cur ? ' on' : ''}" role="radio" aria-checked="${id === cur}" data-diff="${id}">${V6N_DIFF[id].name}</button>`).join('')}</div>
+      <div class="v6n-diff-desc">${_esc(V6N_DIFF[cur].desc)}</div>`;
+  },
+  bindDiffButtons(root, onPick) {
+    root.querySelectorAll('.v6n-diff').forEach(b => b.onclick = () => { this.setDifficulty(b.dataset.diff); AudioManager.sfxButton?.(); onPick && onPick(b.dataset.diff); });
+  },
+});
 
 (() => {
   if (typeof Game === 'undefined' || typeof SaveSystem === 'undefined') return;
@@ -308,9 +368,39 @@ const V6N = {
   Game._p5InitState = function () {
     const r = origInit.apply(this, arguments);
     const gs = this.state, pend = this._v6nPending; this._v6nPending = null;
-    if (gs) { gs.v6n = pend || {}; V6N.st(gs); }
+    if (gs) { gs.v6n = pend || {}; V6N.st(gs); V6N.applyDifficulty(gs); } // 难度: saves without one are 标准
     return r;
   };
   const origNew = Game.newGame;
   Game.newGame = function () { this._v6nPending = null; return origNew.apply(this, arguments); };
+})();
+
+/* ---------- 难度 UI: on the new-game naming card (next to the coat picker) and in 设置 ---------- */
+(() => {
+  if (typeof UIManager === 'undefined') return;
+  const oLetters = UIManager.openLetters;
+  UIManager.openLetters = function (opts = {}) {
+    const r = oLetters.apply(this, arguments);
+    if (opts && opts.naming) {
+      const card = document.querySelector('.lt-naming'), inp = card && card.querySelector('.lt-name');
+      if (inp && !card.querySelector('.v6n-diffs')) {
+        const box = document.createElement('div'); box.className = 'v6n-diffbox lt-diffbox';
+        const paint = () => { box.innerHTML = `<div class="v6n-diff-q">难度（以后可以在设置里改）</div>${V6N.diffButtonsHTML()}`; V6N.bindDiffButtons(box, paint); };
+        paint(); inp.parentNode.insertBefore(box, inp);
+      }
+    }
+    return r;
+  };
+  const oSettings = UIManager._settings;
+  UIManager._settings = function (gs) {
+    const r = oSettings.apply(this, arguments);
+    const el = this._c && this._c('settings'); if (!el || !gs) return r;
+    const sec = document.createElement('div'); sec.className = 'settings-section v6n-diff-section';
+    const paint = () => {
+      sec.innerHTML = `<div class="section-head">${icon('star', 16)}难度</div><div class="settings-card"><div class="settings-row v6n-diff-row">${V6N.diffButtonsHTML(gs)}</div></div>`;
+      V6N.bindDiffButtons(sec, id => { paint(); Game.notify?.(`难度改为「${V6N_DIFF[id].name}」：鱼价 ×${V6N_DIFF[id].sell}，商场 ×${V6N_DIFF[id].shop}，每日上限 ×${V6N_DIFF[id].caps}`, 'info'); Game._requestAutosave?.(); });
+    };
+    paint(); el.insertBefore(sec, el.firstChild);
+    return r;
+  };
 })();

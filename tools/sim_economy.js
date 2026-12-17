@@ -29,7 +29,7 @@
 // 小帆's stall premium (modelled here) stops after HARBOR_MARKET.stallCap sales a market day. For the V6-N numbers run
 // `node tools/sim_economy.js 100 6 --ch6 30` (and the same with --root <checkout before V6-N> for the before column).
 //
-// Usage: node tools/sim_economy.js [days=30] [seeds=4] [--json out.json] [--quiet] [--root dir] [--bench [--routes]] [--ch6 day] [--noshiny] [--nonew]
+// Usage: node tools/sim_economy.js [days=30] [seeds=4] [--json out.json] [--quiet] [--root dir] [--bench [--routes]] [--ch6 day] [--noshiny] [--nonew] [--diff easy|std|hard]
 // V4-I: --bench also lists where the 巨物 fights came from per route (species · 影 sonar shadow · 大 trophy size);
 //       --routes skips the dock zones (voyage rows only, ~4× faster).
 // Prints a per-day table averaged over the seeds, the plan targets, and a few exploit checks.
@@ -48,14 +48,15 @@ const JSON_OUT = argv.includes('--json') ? argv[argv.indexOf('--json') + 1] : nu
 const QUIET = argv.includes('--quiet');
 const NOSHINY = argv.includes('--noshiny'); // V5-I: shiny sightings off (fishing before/after V5-O)
 const NONEW = argv.includes('--nonew');     // V5-I: the player ignores the V5 systems (harbor, petting, market timing, pure lines)
-const numArgs = argv.filter((a, i) => /^\d+$/.test(a) && !['--root', '--json', '--ch6'].includes(argv[i - 1]));
+const DIFF = argv.includes('--diff') ? argv[argv.indexOf('--diff') + 1] : null; // V6-N: 难度 preset (easy / std / hard)
+const numArgs = argv.filter((a, i) => /^\d+$/.test(a) && !['--root', '--json', '--ch6', '--diff'].includes(argv[i - 1]));
 const DAYS = Number(numArgs[0] || 30);
 const SEEDS = Number(numArgs[1] || 4);
 
 /* ======================================================================
    Everything below `simulate` runs inside the page.
    ====================================================================== */
-function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew }) {
+function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }) {
   /* ---------- determinism & quiet ---------- */
   let _s = seed >>> 0 || 1;
   Math.random = () => { _s = (_s + 0x6D2B79F5) | 0; let t = Math.imul(_s ^ (_s >>> 15), 1 | _s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -87,6 +88,7 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew }) {
   Game.newGame(1);
   closeModals();
   const gs = Game.state;
+  if (diff && typeof V6N !== 'undefined') V6N.setDifficulty(diff, gs); // V6-N: --diff easy | std | hard
   realMs = 0;
 
   /* ---------- ledger: categorise every coin change ---------- */
@@ -1291,7 +1293,7 @@ async function main() {
     page.on('pageerror', e => errs.push(e.message));
     await page.goto('file://' + path.join(ROOT, 'index.html'));
     await page.waitForTimeout(400);
-    const r = await page.evaluate(simulate, { days: DAYS, seed: 1234 + s * 7919, ch6By: CH6_BY, noShiny: NOSHINY, noNew: NONEW });
+    const r = await page.evaluate(simulate, { days: DAYS, seed: 1234 + s * 7919, ch6By: CH6_BY, noShiny: NOSHINY, noNew: NONEW, diff: DIFF });
     if (errs.length && !QUIET) console.error(`seed ${s}: ${errs.length} page errors, first: ${errs[0]}`);
     all.push(r);
     await page.close();

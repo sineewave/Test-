@@ -4588,3 +4588,14 @@ img.portrait.hb-portrait { display: block; object-fit: contain; -webkit-user-dra
 .v6n-sp i{font-style:normal;font-size:10px;margin-left:4px;color:#ffcf8a}
 .v6n-sp.got{opacity:.7}
 .v6n-left.soon{color:#ffcf8a;font-weight:700}
+/* V6-N: 难度 presets (new-game card + 设置) */
+.v6n-diffbox{width:100%;max-width:320px;margin:4px 0 8px}
+.v6n-diff-q{font-size:12px;color:#8a6d50;margin-bottom:4px;text-align:center}
+.v6n-diffs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%}
+.v6n-diff{min-height:44px;border-radius:12px;border:2px solid #e6d3b0;background:#fffaf0;color:#6b5340;font:700 14px var(--font,inherit);cursor:pointer}
+.v6n-diff.on{border-color:var(--coral-400,#ff8a6b);background:#fff1dc;color:#4a3628}
+.v6n-diff-desc{font-size:12px;margin-top:5px;color:#8a6d50;text-align:center;line-height:1.4}
+.v6n-diff-row{flex-direction:column;align-items:stretch}
+.v6n-diff-section .v6n-diff{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.16);color:var(--text-200,#e8eef2)}
+.v6n-diff-section .v6n-diff.on{border-color:var(--coral-400,#ff8a6b);background:rgba(255,138,107,.18)}
+.v6n-diff-section .v6n-diff-desc{color:var(--text-300,#b7c6cf)}
