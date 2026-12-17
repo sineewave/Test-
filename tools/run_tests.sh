@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # AquaWorld full regression: unit tests, smoke tour, click audits, and gameplay playtests.
-# Usage: bash tools/run_tests.sh        (takes ~15 minutes; screenshots land in .smoke/)
+# Usage: bash tools/run_tests.sh        (takes ~30 minutes; screenshots land in .smoke/)
 cd "$(dirname "$0")/.." || exit 1
 fail=0
 run() { # name, command...
@@ -46,5 +46,6 @@ run play6         node tools/playtests/play6/playtest.js
 run click-ipad    node tools/click_audit.js --ipad
 run polish5       node tools/playtests/polish5/playtest.js
 run guide         node tools/playtests/guide/playtest.js # V6-E
+run exploit       node tools/playtests/exploit/playtest.js # V6-N
 echo; [ $fail = 0 ] && echo "ALL TESTS PASSED" || echo "SOME TESTS FAILED"
 exit $fail

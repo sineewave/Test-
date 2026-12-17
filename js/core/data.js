@@ -126,13 +126,15 @@ function getMarketFactor(typeId, day) {
 }
 // Phase 9C balance: every sale (getSellPrice, stack sales) pays basePrice × this. basePrice itself also
 // feeds aquarium appeal, the contest, lab and bounty rewards, so those keep their own scale.
-const SELL_PRICE_MULT = 2;
+let SELL_PRICE_MULT = 2; // V6-N: `let` — the 难度 preset scales every sale through it (js/v6n_economy.js V6N_DIFF)
 // V5-I: XP to reach Lv2/3/4/5 (was 10/30/70/150). V5-G added feeding / petting / happy-day / exhibit XP on top of the
 // old per-second trickle, and a cared-for fish hit Lv5 in about a week; now a favourite (fed, petted 8×, happy, on
 // show) takes ~3 weeks, an ordinary tank fish 4–7 weeks. The trickle is FISH_XP_PER_SEC (js/game.js; was 0.025).
 const FISH_XP_THRESHOLDS = [40, 120, 280, 600];
 const FISH_XP_PER_SEC = 0.008;
-const FISH_LEVEL_MULT = [1.0, 1.3, 1.7, 2.2, 3.0]; // sell price multiplier per level
+// V6-N: Lv2–5 sell for ×1.2 / 1.45 / 1.75 / 2.2 (was 1.3 / 1.7 / 2.2 / 3.0): levels were the biggest single sale extra
+// (~260k coins over 100 days, more than all dive income), and every bred / awakened / grown fish carried it.
+const FISH_LEVEL_MULT = [1.0, 1.2, 1.45, 1.75, 2.2]; // sell price multiplier per level
 function getSellPrice(fish) {
   const stage = getGrowthStage(fish.age || 0);
   const bs = fish.birthScale || 0.6;

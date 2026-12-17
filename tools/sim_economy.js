@@ -24,7 +24,12 @@
 // It reports coins at the checkpoints, income share by source, coins per stamina by activity and the V5 numbers
 // (harbor pacing, levels, awakenings, the sale extras of each multiplier). --noshiny / --nonew switch parts off.
 //
-// Usage: node tools/sim_economy.js [days=30] [seeds=4] [--json out.json] [--quiet] [--root dir] [--bench [--routes]] [--ch6 day] [--noshiny] [--nonew]
+// V6-N: the daily caps of js/v6n_economy.js act through the game's own functions (chest + clam coins via
+// DiveScene#_openChest, home tank tickets via Aquarium.payTickets, the public aquarium's soft cap via Expo.payout);
+// 小帆's stall premium (modelled here) stops after HARBOR_MARKET.stallCap sales a market day. For the V6-N numbers run
+// `node tools/sim_economy.js 100 6 --ch6 30` (and the same with --root <checkout before V6-N> for the before column).
+//
+// Usage: node tools/sim_economy.js [days=30] [seeds=4] [--json out.json] [--quiet] [--root dir] [--bench [--routes]] [--ch6 day] [--noshiny] [--nonew] [--diff easy|std|hard]
 // V4-I: --bench also lists where the 巨物 fights came from per route (species · 影 sonar shadow · 大 trophy size);
 //       --routes skips the dock zones (voyage rows only, ~4× faster).
 // Prints a per-day table averaged over the seeds, the plan targets, and a few exploit checks.
@@ -43,14 +48,15 @@ const JSON_OUT = argv.includes('--json') ? argv[argv.indexOf('--json') + 1] : nu
 const QUIET = argv.includes('--quiet');
 const NOSHINY = argv.includes('--noshiny'); // V5-I: shiny sightings off (fishing before/after V5-O)
 const NONEW = argv.includes('--nonew');     // V5-I: the player ignores the V5 systems (harbor, petting, market timing, pure lines)
-const numArgs = argv.filter((a, i) => /^\d+$/.test(a) && !['--root', '--json', '--ch6'].includes(argv[i - 1]));
+const DIFF = argv.includes('--diff') ? argv[argv.indexOf('--diff') + 1] : null; // V6-N: 难度 preset (easy / std / hard)
+const numArgs = argv.filter((a, i) => /^\d+$/.test(a) && !['--root', '--json', '--ch6', '--diff'].includes(argv[i - 1]));
 const DAYS = Number(numArgs[0] || 30);
 const SEEDS = Number(numArgs[1] || 4);
 
 /* ======================================================================
    Everything below `simulate` runs inside the page.
    ====================================================================== */
-function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew }) {
+function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }) {
   /* ---------- determinism & quiet ---------- */
   let _s = seed >>> 0 || 1;
   Math.random = () => { _s = (_s + 0x6D2B79F5) | 0; let t = Math.imul(_s ^ (_s >>> 15), 1 | _s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -82,6 +88,7 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew }) {
   Game.newGame(1);
   closeModals();
   const gs = Game.state;
+  if (diff && typeof V6N !== 'undefined') V6N.setDifficulty(diff, gs); // V6-N: --diff easy | std | hard
   realMs = 0;
 
   /* ---------- ledger: categorise every coin change ---------- */
@@ -249,12 +256,16 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew }) {
     events: {}, introDay: 0, comp: {}, awakeSold: 0, awakeBorn: 0, awakeFirst: 0, sales: 0, hold: 0, xpFav: [], lv5Day: {}, daily: 0 };
   const isAwake = f => { try { return typeof Bloodline !== 'undefined' && Bloodline.awakened(f); } catch (e) { return false; } };
   const harborOpen = () => !NONEW && typeof Harbor !== 'undefined' && gs.harbor && gs.harbor.intro && Harbor.marketOpen();
+  // V6-N: 小帆 takes HARBOR_MARKET.stallCap fish / stack units a market day (js/v6n_economy.js); the rest sell in town
+  let stallDay = 0, stallN = 0;
+  const stallLeft = () => { if (stallDay !== gs.clock.day) { stallDay = gs.clock.day; stallN = 0; } return (typeof HARBOR_MARKET !== 'undefined' && HARBOR_MARKET.stallCap) ? HARBOR_MARKET.stallCap - stallN : Infinity; };
   const harborMult = type => (Harbor.wanted().includes(type) ? HARBOR_MARKET.wantedMult : HARBOR_MARKET.buyMult);
   function saleCat(f) { return f.bubbled ? 'bubble' : isAwake(f) ? 'awake' : f.generation > 1 ? 'bred' : f._simTroll ? 'troll' : f._simDive ? 'dive' : 'fishing'; }
   function sellFish(f, cat) {
     const p0 = getSellPrice(f), lm = (typeof FISH_LEVEL_MULT !== 'undefined' && FISH_LEVEL_MULT[(f.level || 1) - 1]) || 1, mf = getMarketFactor(f.type);
     let p = p0;
-    if (harborOpen()) { // js/harbor.js fishPrice: getSellPrice × the stall's premium (V5-I: market × stall capped)
+    if (harborOpen() && stallLeft() > 0) { // js/harbor.js fishPrice: getSellPrice × the stall's premium (V5-I: market × stall capped)
+      stallN++;
       const k = Math.max(1, Math.min(harborMult(f.type), (HARBOR_MARKET.cap || 99) / mf));
       p = Math.ceil(p0 * k); v5.harbor += p - p0; v5.hbSales++;
     }
@@ -290,9 +301,11 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew }) {
     const st = gs.stacks || {};
     const mult = typeof SELL_PRICE_MULT === 'number' ? SELL_PRICE_MULT : 1;
     for (const [t, n] of Object.entries(st)) if (n > 0) {
-      const base = n * (FISH_TYPES[t]?.basePrice || 1) * mult, hk = harborOpen() ? harborMult(Number(t)) : 1; // V5-H: stacks at 小帆's stall (no market factor, like the game)
-      if (hk > 1) { v5.harbor += Math.ceil(base * hk) - base; v5.hbSales++; }
-      as('fishing', () => { gs.coins += hk > 1 ? Math.ceil(base * hk) : base; }); st[t] = 0;
+      const unit = (FISH_TYPES[t]?.basePrice || 1) * mult, base = n * unit, hk = harborOpen() ? harborMult(Number(t)) : 1; // V5-H: stacks at 小帆's stall (no market factor, like the game)
+      const atStall = hk > 1 ? Math.max(0, Math.min(n, stallLeft())) : 0; stallN += atStall; // V6-N: only stallCap units a market day get the premium
+      const paid = Math.ceil(atStall * unit * hk) + (n - atStall) * unit;
+      if (atStall) { v5.harbor += paid - base; v5.hbSales++; }
+      as('fishing', () => { gs.coins += paid; }); st[t] = 0;
     }
   }
   /** Sell fully grown (精品) tank fish that are not breeding stock — a reasonable player cashes them in. */
@@ -1280,7 +1293,7 @@ async function main() {
     page.on('pageerror', e => errs.push(e.message));
     await page.goto('file://' + path.join(ROOT, 'index.html'));
     await page.waitForTimeout(400);
-    const r = await page.evaluate(simulate, { days: DAYS, seed: 1234 + s * 7919, ch6By: CH6_BY, noShiny: NOSHINY, noNew: NONEW });
+    const r = await page.evaluate(simulate, { days: DAYS, seed: 1234 + s * 7919, ch6By: CH6_BY, noShiny: NOSHINY, noNew: NONEW, diff: DIFF });
     if (errs.length && !QUIET) console.error(`seed ${s}: ${errs.length} page errors, first: ${errs[0]}`);
     all.push(r);
     await page.close();

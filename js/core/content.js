@@ -30,15 +30,17 @@ const ZONE_MAP_POS = {
 /* ============================================
    SHOP ITEMS  (商场)
    ============================================ */
+// V6-N: the first big purchases take a few days of saving — 碳素鱼竿 800 → 1200, 豪华鱼缸 800 → 1200, 精英鱼竿 1500 → 2200,
+// 合金鱼竿 3000 → 4000, 大师鱼竿 12000 → 14000 (the sim's player bought the carbon rod on day 5, the elite rod on day 7).
 const SHOP_ITEMS = [
   { id:'brine_shrimp',name:'丰年虾',   icon:'🦐', desc:'繁育室鱼苗饲料：每喂5次鱼苗长成幼鱼',           price:20, maxOwn:99 },
   { id:'fish_food',   name:'基础鱼粮', icon:'🍖', desc:'鱼缸里的鱼饿了就喂一把：吃饱了心情好、长得快、访客也多', price:15, maxOwn:99 },
   { id:'tank_light',  name:'鱼缸灯',   icon:'💡', desc:'鱼缸容量+2（上限3个，共+6）',         price:200, maxOwn:3 },
   { id:'lucky_bait',  name:'幸运鱼饵', icon:'🪱', desc:'捕捞场鱼出现更频繁（上限3个）',       price:120, maxOwn:3 },
-  { id:'rare_rod',    name:'精英鱼竿', icon:'🎣', desc:'稀有鱼出现概率+20%',                   price:1500, maxOwn:1 },
-  { id:'carbon_rod',  name:'碳素鱼竿', icon:'🎣', desc:'抛得更远，张力红区更晚到来',                     price:800,   maxOwn:1 },
-  { id:'alloy_rod',   name:'合金鱼竿', icon:'🎣', desc:'抛距+14%，更耐拉扯，收线更快',                  price:3000,  maxOwn:1 },
-  { id:'master_rod',  name:'大师鱼竿', icon:'🎣', desc:'抛距+20%，张力容错大幅提升',                    price:12000, maxOwn:1 },
+  { id:'rare_rod',    name:'精英鱼竿', icon:'🎣', desc:'稀有鱼出现概率+20%',                   price:2200, maxOwn:1 },
+  { id:'carbon_rod',  name:'碳素鱼竿', icon:'🎣', desc:'抛得更远，张力红区更晚到来',                     price:1200,  maxOwn:1 },
+  { id:'alloy_rod',   name:'合金鱼竿', icon:'🎣', desc:'抛距+14%，更耐拉扯，收线更快',                  price:4000,  maxOwn:1 },
+  { id:'master_rod',  name:'大师鱼竿', icon:'🎣', desc:'抛距+20%，张力容错大幅提升',                    price:14000, maxOwn:1 },
   { id:'legend_rod',  name:'传说鱼竿', icon:'🎣', desc:'最强鱼竿：抛距+25%，断线前多撑0.15秒',          price:30000, maxOwn:1 },
   { id:'smooth_reel', name:'顺滑渔轮', icon:'🌀', desc:'收线速度+15%',                                  price:600,   maxOwn:1 },
   { id:'pro_reel',    name:'专业渔轮', icon:'🌀', desc:'收线速度+28%',                                  price:2500,  maxOwn:1 },
@@ -46,7 +48,7 @@ const SHOP_ITEMS = [
   { id:'titan_line',  name:'钛合金线', icon:'🧵', desc:'进入红区后多撑0.35秒才断',                      price:2200,  maxOwn:1 },
   { id:'glow_bait',   name:'夜光鱼饵', icon:'✨', desc:'咬钩更快，提竿窗口更宽',                        price:900,   maxOwn:1 },
   { id:'hook_sharp',  name:'锋利鱼钩', icon:'🪝', desc:'提竿判定窗口+15%',                              price:350,   maxOwn:1 },
-  { id:'deluxe_tank', name:'豪华鱼缸', icon:'🏠', desc:'鱼缸额外容量+8（只购一次）',           price:800, maxOwn:1 },
+  { id:'deluxe_tank', name:'豪华鱼缸', icon:'🏠', desc:'鱼缸额外容量+8（只购一次）',           price:1200, maxOwn:1 },
   { id:'deco_plant',  name:'翠绿水草', icon:'🌿', desc:'鱼缸被动收益+8%（最多3株）',           price:160, maxOwn:3 },
   { id:'deco_stone',  name:'奇幻礁石', icon:'🪨', desc:'鱼缸被动收益+12%（最多2块）',          price:300, maxOwn:2 },
   { id:'deco_coral',  name:'珊瑚丛',   icon:'🪸', desc:'鱼缸被动收益+18%（最多2株）',          price:480, maxOwn:2 },
@@ -561,8 +563,10 @@ const DIVE_SUITS = [
   { id: 'dive_suit3', o2: 130, depth: 99999 },
 ];
 const DIVE_COST = { stamina: 15, minutes: 45, blackoutStamina: 10 };
-// Phase 9C: treasure chests refill after chestDays (clams after clamDays); coins = 25–70 × (1 + depth/chestDepth) × (1 + zone index × chestZone)
-const DIVE_LOOT = { chestDays: 4, clamDays: 2, chestDepth: 2000, chestZone: 0.15 };
+// Phase 9C: treasure chests refill after chestDays (clams after clamDays); coins = coinMin–coinMax × (1 + depth/chestDepth) × (1 + zone index × chestZone)
+// V6-N: chest coins 25–70 → 12–30 and at most dayCoinCap treasure coins a day (chests + clams; the diary tins don't count):
+// diving paid ~89 coins / stamina from chests alone (trolling ~35); a capped chest stays shut until tomorrow.
+const DIVE_LOOT = { chestDays: 4, clamDays: 2, chestDepth: 2000, chestZone: 0.15, coinMin: 12, coinMax: 30, dayCoinCap: 120 };
 
 /* Per-zone dive sites. w / floor: world size in px (floor = deepest point). net: species the net can catch
    (common / uncommon, small or medium). photo: large or rare creatures (camera only). jelly / eel: hazard
