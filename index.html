@@ -59,19 +59,19 @@
         <span class="brand-en">AQUAWORLD</span>
       </div>
       <!-- Scenes: segmented control; the indicator is positioned by UIManager._syncTabIndicator -->
-      <nav id="scene-tabs" aria-label="场景">
+      <nav id="scene-tabs" aria-label="地点">
         <span class="tab-indicator" aria-hidden="true"></span>
         <button class="scene-tab" data-scene="home" title="家" aria-label="家">
           <span class="tab-icon" data-icon="home"></span><span class="tab-label">家</span>
         </button>
-        <button class="scene-tab" data-scene="city" title="城市" aria-label="城市">
-          <span class="tab-icon" data-icon="city"></span><span class="tab-label">城市</span>
+        <button class="scene-tab" data-scene="city" title="小镇" aria-label="小镇"><!-- V6-U1: 城市 → 小镇, 捕捞 → 钓鱼 (labels show under the icons on phone / iPad) -->
+          <span class="tab-icon" data-icon="city"></span><span class="tab-label">小镇</span>
         </button>
         <button class="scene-tab" data-scene="tank" title="鱼缸" aria-label="鱼缸">
           <span class="tab-icon" data-icon="tank"></span><span class="tab-label">鱼缸</span>
         </button>
-        <button class="scene-tab" data-scene="fishing" title="捕捞" aria-label="捕捞">
-          <span class="tab-icon" data-icon="fishing"></span><span class="tab-label">捕捞</span>
+        <button class="scene-tab" data-scene="fishing" title="钓鱼" aria-label="钓鱼">
+          <span class="tab-icon" data-icon="fishing"></span><span class="tab-label">钓鱼</span>
         </button>
         <button class="scene-tab" data-scene="breed" title="繁育室" aria-label="繁育室">
           <span class="tab-icon" data-icon="breed"></span><span class="tab-label">繁育室</span>
@@ -554,14 +554,15 @@
 
     <!-- Console buttons bar (bottom) -->
     <!-- Panels (bottom): each button opens a drawer / sheet. Scenes live in the top bar. -->
-    <nav id="menu-bar" aria-label="面板">
+    <nav id="menu-bar" aria-label="背包与功能">
       <button class="menu-btn" data-panel="basket" title="鱼篮">
         <span class="mbtn-icon" data-icon="basket" data-icon-size="22"><span class="mbtn-badge" id="hud-basket-count"></span></span>
         <span class="mbtn-label">鱼篮</span>
       </button>
-      <button class="menu-btn" data-panel="breed" title="繁育">
-        <span class="mbtn-icon" data-icon="breed" data-icon-size="22"></span>
-        <span class="mbtn-label">繁育</span>
+      <!-- V6-U1: the bottom 繁育 is 「配对」 (the top tab is the 繁育室 scene) -->
+      <button class="menu-btn" data-panel="breed" title="配对：选两条鱼繁育，照顾鱼苗">
+        <span class="mbtn-icon" data-icon="heart" data-icon-size="22"></span>
+        <span class="mbtn-label">配对</span>
       </button>
       <button class="menu-btn" data-panel="codex" title="图鉴">
         <span class="mbtn-icon" data-icon="codex" data-icon-size="22"></span>
@@ -575,14 +576,23 @@
         <span class="mbtn-icon" data-icon="quest" data-icon-size="22"><span class="mbtn-badge" id="hud-quest-dot"></span></span>
         <span class="mbtn-label">任务</span>
       </button>
-      <span class="menu-sep" aria-hidden="true"></span>
-      <button class="menu-btn" data-panel="save" title="存档">
+      <!-- V6-U1: 相册 always in reach; 存档 / 设置 sit in 「更多」 on narrow screens (style.css V6-U1) -->
+      <button class="menu-btn" data-panel="album" title="相册">
+        <span class="mbtn-icon" data-icon="album" data-icon-size="22"></span>
+        <span class="mbtn-label">相册</span>
+      </button>
+      <span class="menu-sep v6u1-wide" aria-hidden="true"></span>
+      <button class="menu-btn v6u1-wide" data-panel="save" title="存档">
         <span class="mbtn-icon" data-icon="save" data-icon-size="22"></span>
         <span class="mbtn-label">存档</span>
       </button>
-      <button class="menu-btn" data-panel="settings" title="设置">
+      <button class="menu-btn v6u1-wide" data-panel="settings" title="设置">
         <span class="mbtn-icon" data-icon="settings" data-icon-size="22"></span>
         <span class="mbtn-label">设置</span>
+      </button>
+      <button class="menu-btn v6u1-narrow" data-panel="more" title="更多：存档、设置、日历…">
+        <span class="mbtn-icon" data-icon="more" data-icon-size="22"></span>
+        <span class="mbtn-label">更多</span>
       </button>
     </nav>
 
@@ -601,7 +611,7 @@
     <!-- =================== PANEL: BREED =================== -->
     <div id="panel-breed" class="panel hidden">
       <div class="panel-header">
-        <h2 class="panel-title" data-icon="breed">繁育实验室</h2>
+        <h2 class="panel-title" data-icon="heart">配对 · 繁育实验室</h2>
         <button class="panel-close" onclick="UIManager.closePanel()" aria-label="关闭" data-icon="close"></button>
       </div>
       <div class="panel-content"></div>
@@ -795,5 +805,7 @@
 <script src="js/v5q_polish.js"></script><!-- V5-Q -->
 <!-- V6: aim casts at visible fish; longer turtle / manta rides you can photograph from -->
 <script src="js/v6_play.js"></script>
+<!-- V6-U1: phone / iPad UX pass (quest card fold, nav labels, 更多 / 相册, calendar, fry release, fishing ⇄ dive) -->
+<script src="js/v6u1_ux.js"></script>
 </body>
 </html>

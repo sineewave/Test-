@@ -380,7 +380,7 @@ const Chapter2 = {
       return q && q.offsetParent ? { who: 'otter', text: '这就是第一个委托！繁育出一条第2代的鱼，就能带来交给我。', el: q, key: 'c2-quest' } : null;
     }
     if (sc === 'breed' && !(br.fishA && br.fishB) && !(br.eggs || []).length && !(br.fry || []).length)
-      return { who: 'otter', text: '打开「繁育」面板，选一条雄鱼和一条雌鱼放进来。它们会产卵，鱼苗吃饱丰年虾就长大啦！', el: Story._el('.menu-btn[data-panel="breed"]'), key: 'c2-breed', above: true };
+      return { who: 'otter', text: '打开下面的「配对」面板，选一条雄鱼和一条雌鱼放进来。它们会产卵，鱼苗吃饱丰年虾就长大啦！', el: Story._el('.menu-btn[data-panel="breed"]'), key: 'c2-breed', above: true }; // V6-U1: 繁育 → 配对
     return null;
   },
 };

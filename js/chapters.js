@@ -666,7 +666,7 @@ const Chapter6 = {
       return { who: 'cat', text: '海獭博士在研究所等我。', el: Story._tab('city'), key: 'c6-tab' };
     }
     if (g === 'hatched' && !this.s.cine && sc !== 'breed' && sc !== 'fishing') return { who: 'cat', text: '繁育室里好像在发光……快去看看！', el: Story._tab('breed'), key: 'c6-glow' };
-    if (g === 'hatched' && this.s.cine && sc === 'breed') return { who: 'otter', text: '打开「繁育」面板，用丰年虾喂它，喂饱五次就长大啦！', el: Story._el('.menu-btn[data-panel="breed"]'), key: 'c6-feed', above: true };
+    if (g === 'hatched' && this.s.cine && sc === 'breed') return { who: 'otter', text: '打开下面的「配对」面板，用丰年虾喂它，喂饱五次就长大啦！', el: Story._el('.menu-btn[data-panel="breed"]'), key: 'c6-feed', above: true }; // V6-U1: 繁育 → 配对
     return null;
   },
   info() {
