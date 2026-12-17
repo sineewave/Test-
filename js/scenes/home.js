@@ -6,10 +6,13 @@
    x 0..1100 along the room, y = 0 is the floor line, negative is up the wall.
      door (→ town) · kitchen corner · table with grandpa's letter · window + bed ·
      nightstand lamp · treadmill · archway to the aquarium (→ tank)
+   V6-E: the room starts at HOME_X0 < 0 — a dressing nook left of the door (wardrobe, bookshelf + album; the
+   windowsill camera), drawn and wired by js/v6e_guide.js.
    The cat wanders, idles, yawns when tired, runs on the treadmill and sleeps in bed.
    Narrow screens pan horizontally (drag, or the camera follows the cat).
    ============================================ */
 const HOME_RW = 1100;
+const HOME_X0 = -260; // V6-E: the room now starts left of the front door (a dressing nook: wardrobe + bookshelf, js/v6e_guide.js)
 const HOME_TARGETS = {
   door:      { x: 36,  y: -214, w: 108, h: 214, label: '出门', icon: 'city',    catX: 92 },
   letter:    { x: 368, y: -104, w: 86,  h: 66,  label: '外公的信', icon: 'codex', catX: 400 },
@@ -82,9 +85,9 @@ class HomeScene {
     const W = this.W, H = this.H;
     const s = Math.max(0.5, Math.min(1.6, Math.min(H / 600, W / 600)));
     const floorY = Math.round(H - Math.max(56 * s, H * 0.15));
-    const roomW = HOME_RW * s;
+    const roomW = (HOME_RW - HOME_X0) * s; // V6-E
     const pan = Math.max(0, roomW - W);
-    const ox = pan > 0 ? -this.cam.x : (W - roomW) / 2;
+    const ox = (pan > 0 ? -this.cam.x : (W - roomW) / 2) - HOME_X0 * s; // V6-E: cam.x is measured from the nook's left edge
     return { W, H, s, floorY, roomW, pan, ox };
   }
   /** Room units → canvas (logical) coordinates. */
@@ -100,7 +103,7 @@ class HomeScene {
   focus(name) {
     const T = HOME_TARGETS[name], G = this._geo(); if (!T || !G.pan) return;
     this.cam.manualT = 6;
-    this.cam.tx = Math.max(0, Math.min(G.pan, (T.x + T.w / 2) * G.s - G.W / 2));
+    this.cam.tx = Math.max(0, Math.min(G.pan, (T.x + T.w / 2 - HOME_X0) * G.s - G.W / 2)); // V6-E
   }
 
   /* ---------- input ---------- */
@@ -152,7 +155,7 @@ class HomeScene {
   }
   _tap(px, py) {
     const k = this._hit(px, py);
-    if (!k) { const G = this._geo(), r = this.toRoom(G, px, py); if (r.y > -20) this.walkTo(Math.max(60, Math.min(1060, r.x))); return; }
+    if (!k) { const G = this._geo(), r = this.toRoom(G, px, py); if (r.y > -20) this.walkTo(Math.max(HOME_X0 + 60, Math.min(1060, r.x))); return; } // V6-E
     AudioManager.sfxButton?.();
     this.activate(k);
   }
@@ -160,6 +163,7 @@ class HomeScene {
   activate(k) {
     if (k === 'cat') { this.cat.state = 'hop'; this.cat.poseT = 0; this.cat.until = 1.25; this._floater('喵～', this.cat.x, -84); return; }
     const T = HOME_TARGETS[k]; if (!T) return;
+    if (T.v6e && this._v6eActivate) { this._v6eActivate(k, T); return; } // V6-E: wardrobe / album / camera open at once (the cat strolls over)
     if (this.cat.state === 'sleep' || this.cat.state === 'treadmill') return;
     const act = () => {
       if (k === 'door') { AudioManager.sfxDoor?.(); Game.leaveHome?.('city'); }
@@ -197,6 +201,7 @@ class HomeScene {
   _onEnter() {
     const c = this.cat;
     if (c.state === 'treadmill' && !(Clock.isHeld('exercise'))) c.state = 'idle';
+    if (!this._camInit) { this._camInit = true; const G = this._geo(); this.cam.x = this.cam.tx = Math.max(0, Math.min(G.pan, (c.x - HOME_X0) * G.s - G.W / 2)); } // V6-E: start on the cat, not swept in from the nook
     if (c.state === 'sleep' && !c.waking && !Game._sleeping) { c.state = 'idle'; c.until = 1; }
     this.cam.manualT = 0;
   }
@@ -227,6 +232,7 @@ class HomeScene {
       if (late) x = 560 + Math.random() * 100;                      // drifts toward the bed at night
       else if (r < 0.25) x = 400 + Math.random() * 40;              // by the table
       else if (r < 0.45) x = 990 + Math.random() * 40;              // peeks into the aquarium
+      else if (r < 0.55) x = -200 + Math.random() * 190;            // V6-E: potters about the dressing nook
       else x = 180 + Math.random() * 720;
       if (Math.abs(x - c.x) > 40) this.walkTo(x); else { c.poseT = 0; c.until = 2 + Math.random() * 3; }
     }
@@ -254,7 +260,7 @@ class HomeScene {
     // camera
     if (G.pan > 0) {
       if (this.cam.manualT > 0) this.cam.manualT -= dt;
-      else this.cam.tx = Math.max(0, Math.min(G.pan, this.cat.x * G.s - G.W / 2));
+      else this.cam.tx = Math.max(0, Math.min(G.pan, (this.cat.x - HOME_X0) * G.s - G.W / 2)); // V6-E
       this.cam.x += (this.cam.tx - this.cam.x) * Math.min(1, dt * 3);
       this.cam.x = Math.max(0, Math.min(G.pan, this.cam.x));
     } else this.cam.x = 0;
@@ -276,9 +282,11 @@ class HomeScene {
     this._room = { left, right, top, bottom };
     this._drawWall(ctx, left, right, top);
     this._drawWindow(ctx, L, wx);
+    this._drawSillCamera?.(ctx, L); // V6-E: grandpa's camera on the windowsill
     this._drawWallDecor(ctx, m);
     this._drawFloor(ctx, left, right, bottom);
     this._drawDoor(ctx, L);
+    this._drawNook?.(ctx, L); // V6-E: wardrobe + bookshelf (photo album) left of the door
     this._drawKitchen(ctx, m);
     this._drawArch(ctx);
     this._drawBed(ctx);
@@ -288,6 +296,7 @@ class HomeScene {
     this._drawCat(ctx, L);
     this._drawLight(ctx, L, left, right, top, bottom); // V5-V: light map (ambient × lamps × 团子's lantern) + bounce glows
     if (typeof Cat !== 'undefined' && Cat.glow && Cat.lastLantern && Cat.lastLantern.lit) Cat.glow(ctx, Cat.lastLantern, this.t, this.cat.state === 'sleep' ? 0.6 : 1.35); // V4-R: the lantern lights the room after the night shade
+    this._drawV6EGlow?.(ctx); // V6-E: a soft call on furniture you haven't opened yet (after the light map, like the lantern)
     this._drawLabels(ctx);
     this._drawFloaters(ctx);
     ctx.restore();
@@ -806,6 +815,7 @@ class HomeScene {
       pool(412, -290, 230, 0.22 * k, '255,200,130');    // pendant over the table
       pool(1016, -110, 170, 0.22 * k, '120,200,220');   // the aquarium glow through the arch
       pool(600, -470, 420, 0.05 * k, '255,210,150');    // string lights along the beam
+      pool(-96, -290, 250, 0.42 * k, '255,196,126');    // V6-E: the brass wall lamp in the dressing nook
     }
     if (lit) {
       pool(lx, ly, 330, la * 0.85, '255,186,104');       // wide warm pool
@@ -824,8 +834,8 @@ class HomeScene {
     // bloom: soft additive halos on the light sources themselves
     if (k > 0.02) {
       // V5-I: the lamp and string-light halos (19 sprites) are summed into one cached half-resolution layer that only
-      // changes with the lamp level / the room box; additive, so one 'lighter' blit adds the same light
-      const bq = 0.5 * s, bx0 = Math.max(sx0, 0), by0 = Math.max(sy0, -512), bx1 = Math.min(sx1, 1216), by1 = Math.min(sy1, 64);
+      // changes with the lamp level / the room box; additive, so one 'lighter' blit adds the same light (V6-E: bx0 reaches the nook)
+      const bq = 0.5 * s, bx0 = Math.max(sx0, HOME_X0 - 64), by0 = Math.max(sy0, -512), bx1 = Math.min(sx1, 1216), by1 = Math.min(sy1, 64);
       const bw = Math.max(8, Math.ceil((bx1 - bx0) * bq)), bh = Math.max(8, Math.ceil((by1 - by0) * bq));
       const bl = this._bloom || (this._bloom = document.createElement('canvas'));
       const bkey = `${bw}|${bh}|${bx0}|${by0}|${Math.round(k * 40)}|${(this._stringLights || []).length}`;
@@ -839,6 +849,7 @@ class HomeScene {
         halo(763, -92, 120, 0.24 * kk);
         halo(412, -310, 150, 0.18 * kk);
         halo(1016, -100, 140, 0.14 * kk, '95,190,210');
+        halo(-96, -306, 90, 0.26 * kk); // V6-E: nook wall lamp
         for (const [hx0, hy0] of this._stringLights || []) halo(hx0, hy0, 16, 0.4 * kk, '255,214,140');
       }
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -847,7 +858,7 @@ class HomeScene {
       const glow = (gx, gy, r, a, col = '255,196,120') => { ctx.globalAlpha = Math.min(1, a); ctx.drawImage(_hGlowSprite(col), gx - r, gy - r, r * 2, r * 2); ctx.globalAlpha = 1; };
       // V5-V: the lantern's warm light catches the edges of nearby furniture (bounce highlights) — live, it follows 团子
       if (lit && Atmos.fx.on) {
-        const spots = [[490, -150, 30], [600, -66, 70], [716, -100, 26], [763, -58, 26], [411, -74, 40], [460, -54, 18], [274, -96, 60], [96, -120, 40], [866, -24, 50], [1016, -40, 40], [166, -40, 22]];
+        const spots = [[490, -150, 30], [600, -66, 70], [716, -100, 26], [763, -58, 26], [411, -74, 40], [460, -54, 18], [274, -96, 60], [96, -120, 40], [866, -24, 50], [1016, -40, 40], [166, -40, 22], [-170, -130, 60], [-46, -110, 44]]; // V6-E: + wardrobe, bookshelf
         for (const [fx0, fy0, fr] of spots) {
           const d = Math.hypot(fx0 - lx, (fy0 - ly) * 1.3), a = la * Math.max(0, 1 - d / 300);
           if (a > 0.03) glow(fx0, fy0, fr + 30, a * 0.32, '255,190,110');
@@ -865,7 +876,7 @@ class HomeScene {
     const vk = `${Math.round(left)}|${Math.round(top)}|${Math.round(right)}|${Math.round(bottom)}`;
     if (this._vigK !== vk) {
       this._vigK = vk;
-      const g = ctx.createRadialGradient(640, -200, 200, 640, -200, 900);
+      const g = ctx.createRadialGradient(480, -200, 240, 480, -200, 1020); // V6-E: centred on the wider room
       g.addColorStop(0, 'rgba(20,10,5,0)'); g.addColorStop(1, 'rgba(20,10,5,0.35)'); this._vig = g;
     }
     ctx.fillStyle = this._vig; ctx.fillRect(left, top, right - left, bottom - top);

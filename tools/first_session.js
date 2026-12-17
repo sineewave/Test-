@@ -122,7 +122,7 @@ fs.mkdirSync(OUT, { recursive: true });
   // 8. home → bed → sleep → day summary
   await tapSel('.scene-tab[data-scene="home"]'); await W(1500); await shot('home_evening');
   const bed = await page.evaluate(() => { const r = Game.home.targetRect('bed'), c = Game.canvas.getBoundingClientRect(); return r ? { x: c.left + r.x + r.w / 2, y: c.top + r.y + r.h / 2 } : null; });
-  await page.evaluate(() => { Game.home.cam.manualT = 6; Game.home.cam.tx = 0; }); await W(900); // pan to the bed like a player swiping left
+  await page.evaluate(() => Game.home.focus('bed')); await W(900); // pan to the bed like a player swiping (V6-E: cam 0 is the dressing nook now)
   const bed2 = await page.evaluate(() => { const r = Game.home.targetRect('bed'), c = Game.canvas.getBoundingClientRect(); return r ? { x: c.left + r.x + r.w / 2, y: c.top + r.y + r.h / 2 } : null; });
   if (bed2) { await tapAt(bed2.x, bed2.y); await until(() => !document.getElementById('p5-modal')?.classList.contains('hidden'), 8000); await W(500); await shot('sleep_ask'); }
   const ok = page.locator('#p5-modal button', { hasText: '睡觉' }).first();
