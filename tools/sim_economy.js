@@ -120,6 +120,11 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
   const minute = () => gs.clock.minute;
   const drain = () => TIME_CONFIG[getCurrentTimeOfDay()].staminaDrain;
   const spend = base => { gs.stamina = Math.max(0, gs.stamina - Math.max(1, Math.round(base * drain()))); };
+  // V7-A: the game's stamina costs come from V7Day.cost(kind) (js/v7a_day.js); the old formulas before it
+  const V7 = typeof V7Day !== 'undefined';
+  const spendK = (kind, old, size) => { if (V7) gs.stamina = Math.max(0, gs.stamina - V7Day.cost(kind, { size, base: old })); else spend(old); };
+  const sizeOf = f => Math.min(1, Math.max(0, (f.birthScale - 0.35) / 0.55));
+  const landCost = f => V7 ? V7Day.cost('cast') + V7Day.cost('land', { size: sizeOf(f) }) : 2 + 3 + 5 * Math.min(1, (f.birthScale - 0.35) / 0.55);
   const mature = f => (f.age || 0) >= GROWTH_STAGES[1].minAge;
   const vmOf = f => { try { return Genetics2.valueMultiplier(genomeOf(f)); } catch (e) { return 1; } };
   const keepScore = f => (f.def.basePrice || 5) * vmOf(f);
@@ -192,7 +197,7 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
   function oneCatchRaw(zoneId) {
     const zone = FISHING_ZONES.find(z => z.id === zoneId), gear = getFishingGear(gs);
     gs.currentZone = zoneId;
-    spend(2); stats.casts++;
+    spendK('cast', 2); stats.casts++;
     const df = Math.min(1, gear.castReach * U(0.88, 1));
     let mins = 1.2 + 0.5 + 0.45 * df; // charge + flight
     // V5-H: the companion / tips shorten the wait (js/harbor.js wraps _landBobber with the same factors)
@@ -233,10 +238,10 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
     const fo = fightOutcome(prof, gear, grade, fish);
     mins += fo.t;
     const rk = def.rarity; const br = stats.byRarity[rk] || (stats.byRarity[rk] = { hooked: 0, landed: 0, t: 0 }); br.hooked++; br.t += fo.t;
-    if (fo.res !== 'land') { spend(4); stats.lost++; advance(mins + 2); return null; }
+    if (fo.res !== 'land') { spendK('lost', 4); stats.lost++; advance(mins + 2); return null; }
     br.landed++; stats.lands++;
     if (fish._shiny) stats.shiny.landed++;
-    spend(3 + 5 * Math.min(1, (fish.birthScale - 0.35) / 0.55));
+    spendK('land', 3 + 5 * Math.min(1, (fish.birthScale - 0.35) / 0.55), sizeOf(fish));
     const sc = fakeScene(zone); sc._fightGrade = grade;
     FishingScene.prototype._commitCatch.call(sc, fish);
     // V6-T: 鲤鱼 / 鳕鱼 are real fish now; a full basket of plain commons is quick-sold (js/scenes/fishing.js)
@@ -244,7 +249,7 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
     else { if (gs.basket.length >= 8) emptyBasket(); fish.scene = 'basket'; fish.age = 0; gs.basket.push(fish); }
     mins += 4.5; // leap, reveal card, decide
     if (fo.boss) mins += 6; // the 巨物 show
-    econ.zone[zoneId] = 0.9 * (econ.zone[zoneId] || 0) + 0.1 * getSellPrice(fish) / (2 + 3 + 5 * Math.min(1, (fish.birthScale - 0.35) / 0.55));
+    econ.zone[zoneId] = 0.9 * (econ.zone[zoneId] || 0) + 0.1 * getSellPrice(fish) / landCost(fish); // V7-A
     advance(mins);
     if (!day.firstFishMin) day.firstFishMin = minute();
     return fish;
@@ -829,8 +834,8 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
         r.fish = null; r.st = 'reset'; r.t = 0; r.bend = 0;
         const prof = f._prof || fishFightProfile(f.def), grade = R() < 0.3 ? 'perfect' : 'good';
         const fo = fightOutcome(prof, gear, grade, f); fightT += fo.t + (fo.boss ? 6 : 3);
-        if (fo.res !== 'land') { spend(4); continue; }
-        spend(3 + 5 * Math.min(1, (f.birthScale - 0.35) / 0.55));
+        if (fo.res !== 'land') { spendK('lost', 4); continue; }
+        spendK('land', 3 + 5 * Math.min(1, (f.birthScale - 0.35) / 0.55), sizeOf(f));
         const fake = { gs, zone: OFF, _fightGrade: grade, _floater() {}, _geo() { return {}; }, _trollMode: () => true, _troll: T };
         FishingScene.prototype._commitCatch.call(fake, f);
         stats.troll.lands++; value += getSellPrice(f); stats.troll.value = (stats.troll.value || 0) + getSellPrice(f);
@@ -867,6 +872,8 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
 
   /* ---------- V3-H residents ---------- */
   function townVisit() {
+    // V7-A: the player picks up today's beach finds (no stamina, a few minutes each; bottles hold a few coins)
+    if (typeof V7Comb !== 'undefined' && !NONEW) { for (const sp of V7Comb.left()) { const r = as('comb', () => V7Comb.pick(sp.id)); if (r) { day.comb = (day.comb || 0) + 1; } } closeModals(); }
     if (typeof NPC === 'undefined' || typeof NpcArcs === 'undefined' || !gs.story?.done) return;
     for (const id of NpcArcs.ids()) {
       try { NPC.greet(id); NPC.talk(id); } catch (e) { /* */ }
@@ -1127,6 +1134,14 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
           if (!napped && gs.stamina < gs.maxStamina - 25) { napped = true; gs.stamina = Math.min(gs.maxStamina, gs.stamina + 25); continue; }
           // an energy bar when a stamina point of fishing clearly beats its price (and the daily limit allows)
           const barMax = typeof P5_BARS_PER_DAY === 'number' ? P5_BARS_PER_DAY : 99, price = SHOP('energy_bar').price;
+          // V7-A: shop snacks first (cheaper per stamina, 3 a day), then energy bars
+          if (typeof V7Day !== 'undefined' && minute() < 1200 && V7Day.snacksLeft(gs) > 0) {
+            const S = V7Day.snack('snack_rice'), sp = SHOP('snack_rice').price;
+            if (econ.perStamina > 2 * sp / S.stamina && gs.coins > sp + 300) {
+              if (!has('snack_rice')) buy('snack_rice', 'food');
+              if (has('snack_rice') && V7Day.eat('snack_rice', gs).ok) { day.snacks = (day.snacks || 0) + 1; continue; }
+            }
+          }
           if (minute() < 1200 && (day.bars || 0) < barMax && econ.perStamina > 2 * price / 30 && gs.coins > price + 300) {
             if (!has('energy_bar')) buy('energy_bar', 'food');
             if (has('energy_bar')) { inv().energy_bar--; day.bars = (day.bars || 0) + 1; gs.stamina += 30; continue; }
@@ -1141,7 +1156,7 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
       endTrip(trips);
       emptyBasket(); sellStacks();
       { // running estimate of what a stamina point of fishing earns (fresh sale value of the catch)
-        const used = st0 - gs.stamina + 30 * (day.bars || 0) + (napped ? 25 : 0);
+        const used = st0 - gs.stamina + 30 * (day.bars || 0) + 20 * (day.snacks || 0) + (napped ? 25 : 0);
         const got = day.in_fishing || 0;
         if (used > 20) econ.perStamina = 0.6 * econ.perStamina + 0.4 * got / used;
       }

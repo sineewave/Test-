@@ -77,7 +77,8 @@ async function fullCatch(page, { keep = 'click', species = null, hookFrac = 0.1 
   let s1 = await snapshot(page);
   assert(snapInfo.last.res === 'snap', `holding against a shark snaps the line (${snapInfo.last.res} after ${snapInfo.last.dur.toFixed(1)}s)`);
   assert(s1.caught === s0.caught && s1.basket === s0.basket, 'snap: no catch recorded');
-  assert(stFight - snapInfo.stamina === 4, `snap costs 4 stamina (${stFight - snapInfo.stamina})`);
+  const lostCost = await page.evaluate(() => typeof V7Day !== 'undefined' ? V7Day.cost('lost') : 4); // V7-A: costs live in V7Day.cost
+  assert(stFight - snapInfo.stamina === lostCost, `snap costs ${lostCost} stamina (${stFight - snapInfo.stamina})`);
   await L.waitState(page, ['idle'], 4000);
 
   // 3) early tap during nibbles spooks the fish

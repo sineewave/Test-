@@ -45,7 +45,8 @@ async function desktop(b) {
   await p.keyboard.down('ArrowDown'); await p.keyboard.down('ArrowRight'); await p.waitForTimeout(1600); await p.keyboard.up('ArrowRight'); await p.waitForTimeout(600); await p.keyboard.up('ArrowDown');
   s = await S(p);
   ok(s.y > 120 && s.charged, `keyboard swim: dove to y=${Math.round(s.y)} (dive charged=${s.charged})`);
-  ok(st0.st - s.st === 15, `stamina -15 for the dive (${st0.st} → ${s.st})`);
+  const diveCost = await p.evaluate(() => DIVE_COST.stamina); // V7-A: 15 → 5 (V7Day.cost('dive'))
+  ok(st0.st - s.st === diveCost, `stamina -${diveCost} for the dive (${st0.st} → ${s.st})`);
   ok(s.clock - st0.clock >= 30 + 45, `time: boat 30 + dive 45 min (${s.clock - st0.clock} min passed)`);
   // net 2 fish: place them in front, then a REAL click on the 网 button, twice
   for (let k = 0; k < 2; k++) {
@@ -109,7 +110,8 @@ async function desktop(b) {
   await p.waitForTimeout(300);
   s = await S(p);
   ok(s.y < 40 && !s.charged && s.o2 > 50, `blackout: back at the surface with full oxygen (y=${Math.round(s.y)})`);
-  ok(b0.st - s.st === 25, `blackout: dive 15 + 10 extra stamina (${b0.st} → ${s.st})`);
+  const boCost = await p.evaluate(() => DIVE_COST.stamina + DIVE_COST.blackoutStamina); // V7-A: 5 + 5
+  ok(b0.st - s.st === boCost, `blackout: the dive + extra stamina = ${boCost} (${b0.st} → ${s.st})`);
   ok(s.bag === 0 && s.basket === b0.basket, 'blackout: net catches lost, basket untouched');
   ok(s.coins === coinsB && s.frags.length === fragsB, 'blackout: coins and diary pages kept');
   // leave to the boat (real click)

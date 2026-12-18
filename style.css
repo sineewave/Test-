@@ -5014,3 +5014,82 @@ img.portrait.hb-portrait { display: block; object-fit: contain; -webkit-user-dra
 @keyframes v6rGlow { 50% { box-shadow: 0 0 0 1px rgba(255,207,90,.6), 0 0 34px rgba(255,207,90,.75); } }
 @media (prefers-reduced-motion: reduce) { .notification-v6rare.show { animation: none; } }
 /* ===== END V6-R ===== */
+
+/* ===== V7-A: a day's rhythm & stamina (js/v7a_day.js) ===== */
+/* cost chips on buttons */
+.v7a-cost { display: inline-flex; align-items: center; gap: 1px; margin-left: 4px; padding: 0 5px; min-height: 16px; border-radius: 999px;
+  font-size: 11px; font-weight: 800; line-height: 1; color: #6b4a12; background: var(--sun-200, #ffe3a3); letter-spacing: 0; }
+.v7a-cost .ico { width: 11px; height: 11px; color: #b5781c; }
+.v7a-cost.gain { background: #cdeec3; color: #2f6b2a; }
+.v7a-cost.free { background: #cdeec3; color: #2f6b2a; }
+.v6u1-dive-btn.v6u1-dim .v7a-cost { opacity: .7; }
+/* sea chart pill badge */
+.zone-chart-svg .v7a-zc-cost { pointer-events: none; }
+.zone-chart-svg .v7a-zc-cost rect { fill: #ffe3a3; stroke: #7b6157; stroke-width: 1.2; }
+.zone-chart-svg .v7a-zc-cost path { fill: #b5781c; stroke: none; }
+.zone-chart-svg .v7a-zc-cost text { fill: #5a3a0c; font-weight: 800; font-family: inherit; }
+/* beachcomb spots (town map, dock) */
+.v7a-comb-layer { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+.v7a-spot { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 0; border: 0; border-radius: 50%; background: transparent;
+  pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; z-index: 5; }
+.v7a-spot::before { content: ''; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, rgba(255,246,200,.85) 0, rgba(255,230,160,.35) 38%, rgba(255,230,160,0) 70%); animation: v7aGlow 2.2s ease-in-out infinite; }
+.v7a-spot i { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; background: #fffaf0;
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); animation: v7aTwinkle 1.6s ease-in-out infinite;
+  filter: drop-shadow(0 0 3px rgba(255,220,140,.9)); }
+.v7a-spot::after { content: ''; position: absolute; right: 8px; top: 7px; width: 5px; height: 5px; border-radius: 50%; background: #fffaf0; animation: v7aTwinkle 1.6s ease-in-out -.8s infinite; }
+.v7a-spot:focus-visible { outline: 2px solid var(--sun-200, #ffe3a3); outline-offset: 2px; }
+.v7a-spot.taking { opacity: .35; pointer-events: none; }
+.v7a-spot.taking::before { animation: none; }
+.v7a-spot.hidden { display: none; }
+#v7a-comb-shore { position: absolute; z-index: 7; }
+@keyframes v7aGlow { 50% { transform: scale(1.12); } }
+@keyframes v7aTwinkle { 0%, 100% { transform: scale(.8) rotate(0deg); opacity: .85; } 50% { transform: scale(1.15) rotate(20deg); opacity: 1; } }
+/* the find card */
+.v7a-find { position: absolute; z-index: 40; display: flex; align-items: center; gap: 8px; max-width: 280px; padding: 6px 14px 6px 6px;
+  border-radius: 18px; background: rgba(255,250,240,.97); color: #4a342c; border: 1.5px solid rgba(123,97,87,.5);
+  box-shadow: 0 8px 24px rgba(40,26,18,.3); opacity: 0; transform: translateY(8px) scale(.96); transition: opacity 220ms ease, transform 220ms ease; pointer-events: none; }
+.v7a-find.show { opacity: 1; transform: none; }
+.v7a-find-cat { width: 72px; height: 63px; flex-shrink: 0; }
+.v7a-find-t { display: flex; flex-direction: column; gap: 2px; min-width: 96px; }
+.v7a-find-t b { display: inline-flex; align-items: center; gap: 4px; font-size: 15px; }
+.v7a-find-t b .ico { color: #b5452f; }
+.v7a-find-t small { font-size: 12px; color: #7d6355; line-height: 1.35; }
+.v7a-find.got { animation: v7aPop 380ms ease; }
+.v7a-find.k-pearl { border-color: #e0b84a; box-shadow: 0 0 0 2px rgba(255,207,90,.4), 0 8px 24px rgba(40,26,18,.3); }
+@keyframes v7aPop { 40% { transform: scale(1.06); } }
+.v7a-tip { font-size: 15px; line-height: 1.6; padding: 10px 14px; border-radius: 12px; background: #fff6e2; color: #5a4032; text-align: left; }
+/* the stamina card */
+.v7a-stam-card { max-width: 440px; }
+.v7a-card .p5c-title { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.v7a-card .p5c-title .ico { color: var(--sun-200, #ffe3a3); }
+.v7a-st { font-size: 15px; margin-left: 4px; padding: 1px 9px; border-radius: 999px; background: rgba(255,227,163,.18); }
+.v7a-sec { margin: 12px 0 4px; font-size: 12px; font-weight: 800; letter-spacing: .08em; opacity: .75; display: flex; align-items: center; gap: 4px; }
+.v7a-row, .v7a-snack { display: grid; grid-template-columns: 22px auto 1fr; align-items: center; gap: 8px; padding: 5px 2px; font-size: 13.5px; }
+.v7a-snack { grid-template-columns: 22px 1fr auto auto; }
+.v7a-row-ic { display: grid; place-items: center; opacity: .9; }
+.v7a-row-k { font-weight: 700; white-space: nowrap; }
+.v7a-row-k small { font-weight: 600; opacity: .7; }
+.v7a-row-v { text-align: right; opacity: .88; }
+.v7a-snack.none { opacity: .55; }
+.v7a-snacks { margin: 2px 0 0 0; padding: 4px 8px; border-radius: 12px; background: rgba(168,224,227,.08); }
+.v7a-freelist { margin: 2px 0; font-size: 13px; line-height: 1.55; opacity: .92; }
+.v7a-note { margin: 8px 0 0; font-size: 12px; opacity: .7; }
+/* fishing HUD: an invisible button over the canvas stamina pill + the per-catch caption */
+#v7a-fish-stam { position: absolute; z-index: 6; padding: 0; border: 0; background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+#v7a-fish-stam small { position: absolute; left: 4px; top: 100%; margin-top: 4px; white-space: nowrap; font-size: 11px; font-weight: 700; color: #eaf6f7;
+  padding: 1px 8px; border-radius: 999px; background: rgba(10,28,44,.6); }
+#v7a-fish-stam.hidden { display: none; }
+/* town map: a stamina pill (the HUD meter is hidden on phones / iPad) */
+.v7a-town-stam { position: absolute; right: 12px; bottom: 12px; z-index: 6; display: inline-flex; align-items: center; gap: 6px; min-height: 36px;
+  padding: 4px 12px; border-radius: 999px; border: 1.5px solid rgba(123,97,87,.45); background: rgba(255,250,240,.94); color: #4a342c;
+  font-size: 13px; box-shadow: 0 3px 10px rgba(60,40,30,.22); cursor: pointer; }
+.v7a-town-stam .ico { color: #d18a1c; }
+.v7a-ts-bar { width: 46px; height: 7px; border-radius: 4px; background: rgba(123,97,87,.18); overflow: hidden; }
+.v7a-ts-bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #6fae63, #9fd38f); }
+.v7a-town-stam.low .v7a-ts-bar i { background: linear-gradient(90deg, #ff8a6b, #ffb86b); }
+.v7a-town-stam small { display: inline-flex; align-items: center; gap: 2px; padding-left: 6px; border-left: 1px solid rgba(123,97,87,.3); font-weight: 700; color: #9a6a1e; }
+.v7a-snack-btn .ico { color: #f3e7c9; }
+.v7a-spot i, .v7a-spot::after { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .v7a-spot::before, .v7a-spot i, .v7a-spot::after, .v7a-find.got { animation: none; } }
+/* ===== END V7-A ===== */

@@ -404,7 +404,7 @@ Object.assign(TankScene.prototype, {
       if (t.clean >= 99) { if (!P.cleanHint) { Game.notify('玻璃已经亮晶晶的啦', 'info'); P.cleanHint = true; } return; }
       if ((gs.stamina ?? 0) < AQ.CLEAN_COST) { Game.notify(`体力不够擦玻璃了…（需要 ${AQ.CLEAN_COST}）`, 'warning'); return; }
       gs.stamina -= AQ.CLEAN_COST; UIManager._updateStaminaBar?.(gs);
-      this._p7Label(x, y - 24, `−${AQ.CLEAN_COST} 体力`, '#a8e0e3');
+      if (AQ.CLEAN_COST) this._p7Label(x, y - 24, `−${AQ.CLEAN_COST} 体力`, '#a8e0e3'); // V7-A: free (no −0 label)
       const A = this._p7AlgaeLayer(), dirt = 1 - t.clean / 100;
       for (const sp of A.spots) sp.wiped = false;
       for (const c of A.cells) c.wiped = false;
