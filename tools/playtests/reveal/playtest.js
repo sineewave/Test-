@@ -201,7 +201,7 @@ async function run(b) {
   // plain fry: an ordinary reveal toast
   await E(p, () => { RV.toasts = []; const br = Game.state.breedRoom; br.fry[0].fedCount = 4; Game.feedFry(0); }); await W(p, 300);
   const gp = await E(p, () => ({ t: RV.toasts.find(t => /长大了/.test(t.m)), last: V6R.last }));
-  ok(gp.t && /长大了！是『/.test(gp.t.m) && (gp.last.rare === false || /稀有|突变/.test(gp.t.m)), `plain reveal toast: 「${gp.t && gp.t.m}」`);
+  ok(gp.t && (/长大了！是『/.test(gp.t.m) && gp.last.rare === false || /稀有|突变/.test(gp.t.m)), // a plain fry can still roll a rare mutation as it grows (≈1%): then the rare wording is right `plain reveal toast: 「${gp.t && gp.t.m}」`);
   ok(gp.last.gl === '纯4' && /纯4血统/.test(gp.t.m), `the reveal names the line generation it hid until now (${gp.last.gl})`);
 
   /* ---------- 3b. release confirm (revealed: an old-save fry) ---------- */
