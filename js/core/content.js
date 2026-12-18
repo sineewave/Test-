@@ -615,8 +615,9 @@ const DIVE_DIARY = [
 const CH3_REPAIR = {
   coins: 800,             // 修船费 (paid in any number of instalments)
   scrap: 5,               // driftwood / scrap hooked while fishing
-  scrapChance: 0.06,      // per landed catch at 河川 or 浅海滩涂, while the repair runs
-  scrapPity: 14,          // …and at the latest on the 14th catch without one
+  scrapChance: 0.18,      // per landed catch at 河川 or 浅海滩涂, while the repair runs (V6: was 0.06 — players got stuck here)
+  scrapPity: 6,           // …and at the latest on the 6th catch without one (V6: was 14)
+  diveChance: 0.5,        // V6: a dive in those waters can turn one up too (chest or net), so divers aren't locked out
   scrapZones: ['river', 'coastal'],
   unlockZones: ['coastal', 'mangrove'],
   triggerDays: 3,         // game days after chapter 2 …

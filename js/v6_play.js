@@ -95,3 +95,24 @@ if (typeof DiveScene !== 'undefined') {
   const oPhoto = D._updatePhoto;
   if (typeof oPhoto === 'function') D._updatePhoto = function (dt) { return oPhoto.call(this, this.ride && this.photo && this.photo.on ? dt * 2 : dt); };
 }
+
+/* ---------- 3. driftwood for 小鲸号 also turns up while diving (V6: players who prefer diving got stuck at 2/5) ---------- */
+if (typeof DiveScene !== 'undefined' && typeof Chapter3 !== 'undefined') {
+  const D = DiveScene.prototype;
+  const tryScrap = (sc, why) => {
+    try {
+      const c = Chapter3.s; if (!c || c.stage !== 'repair' || (c.scrap || 0) >= CH3_REPAIR.scrap) return;
+      const zone = sc.world && sc.world.zone; if (!CH3_REPAIR.scrapZones.includes(zone)) return;
+      sc._v6scrap = sc._v6scrap || {}; if (sc._v6scrap[why]) return; // at most one per dive from each source
+      c.dry = (c.dry || 0) + 1;
+      if (Math.random() >= (CH3_REPAIR.diveChance || 0.5) && c.dry < CH3_REPAIR.scrapPity) return;
+      sc._v6scrap[why] = 1;
+      const item = Chapter3.addScrap(null);
+      if (item && sc._floater && sc.cat) sc._floater(`捡到一块${item.name}！`, sc.cat.x, sc.cat.y - 70, '#ffd98a', 17, 1.8, true);
+    } catch (e) { /* the boat quest is a bonus here */ }
+  };
+  const oOpen = D._openChest;
+  if (typeof oOpen === 'function') D._openChest = function (c, ...r) { const res = oOpen.call(this, c, ...r); if (this.charged) tryScrap(this, 'chest'); return res; };
+  const oEnd = D._endDive;
+  if (typeof oEnd === 'function') D._endDive = function (...a) { if (this.charged && this.bag && this.bag.length) tryScrap(this, 'net'); return oEnd.apply(this, a); };
+}
