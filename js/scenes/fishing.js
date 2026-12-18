@@ -393,7 +393,7 @@ class FishingScene {
     this._setState('wait');
     const quiet = Math.random() < 0.14;
     const gear = getFishingGear(this.gs);
-    const base = quiet ? 9 + Math.random() * 6 : 0.8 + Math.random() * 2.6;
+    const base = typeof V7Fish !== 'undefined' ? V7Fish.baseWait() : quiet ? 9 + Math.random() * 6 : 0.8 + Math.random() * 2.6; // V7-B: snappier bites
     this._noticeAt = this.t + base * gear.biteSpeed / Math.sqrt(this.zone.spawnFactor) * (typeof GameEvents !== 'undefined' ? GameEvents.biteSpeed(this.zone.id) : 1); // V3-G
     this._waitStart = this.t;
     void G;
@@ -730,7 +730,7 @@ class FishingScene {
         break;
       }
       case 'land': {
-        const L = this._leap, u = Math.min(1, this.stateT / 0.85), f = this.hooked;
+        const L = this._leap, u = Math.min(1, this.stateT / (this._landDur || 0.85)), f = this.hooked; // V7-B: quick catches leap faster
         f.x = L.x0 + (L.x1 - L.x0) * u; f.y = L.y0 + (L.y1 - L.y0) * u - L.peak * 4 * u * (1 - u);
         f._rot = -1.1 + u * 2.2; if (f.targetFacing !== -1) { f.targetFacing = -1; f.flipT = 0; }
         this.rodBend += (0.5 - this.rodBend) * Math.min(1, dt * 6);
