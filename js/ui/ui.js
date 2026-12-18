@@ -257,7 +257,7 @@ const UIManager = {
   /** A real 「确定吗？」 dialog for choices that lose something you can't get back (release all, delete a save…).
    *  opts: { title, body (html), ok, cancel, danger } — onOk runs only after the player taps the confirm button. */
   confirmBig(opts, onOk){
-    document.getElementById('aqw-confirm')?.remove();
+    { const prev = document.getElementById('aqw-confirm'); if (prev) { if (prev._close) prev._close(); else prev.remove(); } } // V6 fix: also drop its Esc listener
     const o=Object.assign({ title:'确定吗？', body:'', ok:'确定', cancel:'再想想', danger:true }, opts||{});
     const el=document.createElement('div'); el.id='aqw-confirm'; el.className='aqw-confirm';
     el.innerHTML=`<div class="aqw-confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="aqw-confirm-t">
@@ -265,7 +265,7 @@ const UIManager = {
       <h3 id="aqw-confirm-t">${_esc(o.title)}</h3><div class="aqw-confirm-body">${o.body}</div>
       <div class="aqw-confirm-btns"><button type="button" class="btn aqw-confirm-no">${_esc(o.cancel)}</button>
       <button type="button" class="btn ${o.danger?'btn-danger':'btn-primary'} aqw-confirm-yes">${_esc(o.ok)}</button></div></div>`;
-    const close=()=>{ el.remove(); document.removeEventListener('keydown',key,true); };
+    const close=()=>{ el.remove(); document.removeEventListener('keydown',key,true); }; el._close=close;
     const key=e=>{ if(e.key==='Escape'){ e.stopPropagation(); close(); } };
     el.addEventListener('click',e=>{ if(e.target===el) close(); });
     el.querySelector('.aqw-confirm-no').onclick=close;

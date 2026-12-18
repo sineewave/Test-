@@ -256,7 +256,12 @@ const PWA = (() => {
       const out = {};
       for (const [k, s] of Object.entries(saves || {})) {
         if (!/^[1-9]\d*$/.test(k) || !s || typeof s !== 'object' || !s.data || !Array.isArray(s.data.tankFish)) continue;
-        try { SaveSystem.migrate(JSON.parse(JSON.stringify(s.data))); } catch (e) { continue; } // must load cleanly
+        // V6 fix: migrate wrappers park data in Game._*Pending; a dry-run parse must not leak it into the next new game
+        const G0 = getGame(), saved = {}; if (G0) for (const key of Object.keys(G0)) if (/Pending$/.test(key)) saved[key] = G0[key];
+        let okMig = true;
+        try { SaveSystem.migrate(JSON.parse(JSON.stringify(s.data))); } catch (e) { okMig = false; } // must load cleanly
+        finally { if (G0) { for (const key of Object.keys(G0)) if (/Pending$/.test(key)) G0[key] = (key in saved) ? saved[key] : null; } }
+        if (!okMig) continue;
         out[k] = s;
       }
       if (!Object.keys(out).length) throw new Error('里面没有找到可用的存档');

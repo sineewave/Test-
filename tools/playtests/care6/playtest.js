@@ -256,7 +256,7 @@ async function run(b, dev) {
   const mats = await E(p, () => {
     const d = Game.dive, gs = Game.state, c = d.world.chests.find(c => c.kind !== 'tin' && c.kind !== 'clam');
     if (!c) return null;
-    const r = Math.random; Math.random = () => 0.01; d._openChest(c); Math.random = r;
+    const r = Math.random, rg = typeof V6N !== 'undefined' ? V6N.rng : null; Math.random = () => 0.01; if (rg) V6N.rng = () => () => 0.01; d._openChest(c); Math.random = r; if (rg) V6N.rng = rg; // materials are seeded per chest + day (V6 fix)
     return { ...gs.air.mats };
   });
   ok(mats && mats.copper === 1 && mats.nodule === 1, T + `dive chests can hold 沉船铜片 / 深海锰结核 (${JSON.stringify(mats)})`);

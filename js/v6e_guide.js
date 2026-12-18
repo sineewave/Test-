@@ -91,6 +91,8 @@ const V6E = {
   };
   if (typeof WardrobeUI !== 'undefined') wrap(WardrobeUI, 'open', 'wardrobe');
   if (typeof AlbumUI !== 'undefined') wrap(AlbumUI, 'open', 'album');
+  // V6 fix: the bottom-bar 相册 button opens the panel directly — count that too
+  if (typeof UIManager !== 'undefined') wrap(UIManager, 'openPanel', 'album', function () { return this.active === 'album'; });
   if (typeof PhotoMode !== 'undefined') wrap(PhotoMode, 'enter', 'camera', function () { return this.on; });
 })();
 

@@ -114,5 +114,11 @@ if (typeof DiveScene !== 'undefined' && typeof Chapter3 !== 'undefined') {
   const oOpen = D._openChest;
   if (typeof oOpen === 'function') D._openChest = function (c, ...r) { const res = oOpen.call(this, c, ...r); if (this.charged) tryScrap(this, 'chest'); return res; };
   const oEnd = D._endDive;
-  if (typeof oEnd === 'function') D._endDive = function (...a) { if (this.charged && this.bag && this.bag.length) tryScrap(this, 'net'); return oEnd.apply(this, a); };
+  if (typeof oEnd === 'function') D._endDive = function (...a) { if (this.charged && this.bag && this.bag.length) tryScrap(this, 'net'); const r = oEnd.apply(this, a); this._v6scrap = null; return r; };
+}
+
+/* ---------- 4. the dive film roll belongs to one game: clear it on new game / load (V6 fix) ---------- */
+if (typeof Game !== 'undefined' && typeof Game._p5InitState === 'function') {
+  const oInit = Game._p5InitState;
+  Game._p5InitState = function () { try { if (typeof DiveRoll !== 'undefined') DiveRoll.clear(); } catch (e) { /* album optional */ } return oInit.apply(this, arguments); };
 }
