@@ -716,11 +716,13 @@ const Game = {
       const unlocked = this.state.checkAchievements();
       AudioManager.sfxBreed && AudioManager.sfxBreed();
       const name = fishDisplayName(baby);
-      if(fry.isMutation || baby.mutations.length) setTimeout(()=>this.showRareCatch(baby, baby.mutations.length?`🧬 突变！${describeMutation(baby.mutations[0])}`:'🧬 基因突变！'),200);
+      if(typeof V6R!=='undefined') V6R.grown(baby, fry); // V6-R: the reveal moment (special genes, mutations, line, size)
+      else if(fry.isMutation || baby.mutations.length) setTimeout(()=>this.showRareCatch(baby, baby.mutations.length?`🧬 突变！${describeMutation(baby.mutations[0])}`:'🧬 基因突变！'),200);
       else this.notify(`✨ ${name} 长大成幼鱼了！已移入鱼篮`, 'achievement');
       if(newTraits.length) setTimeout(()=>this.notify(`📖 图鉴新性状：${newTraits.map(t=>GENE_TRAIT_LABELS[t]||t).join('、')}`,'achievement'),900);
       unlocked.forEach((a,i)=>setTimeout(()=>this.notify(`🏆 成就：${a}`,'achievement'),500+i*400));
-    } else {
+    } else if(typeof V6R!=='undefined') V6R.fed(fry); // V6-R: colours at 2 feeds, pattern at 4
+    else {
       this.notify(`🦐 喂食了！还需 ${5-fry.fedCount} 次`, 'info');
     }
     UIManager.refresh('breed');
@@ -853,10 +855,11 @@ const Game = {
       };
       br.fry.push(fry);
       // a recessive special showing in the baby proves both parents carry it
-      for(const a of HIDDEN_SPECIALS) if(genes.SP[0]===a&&genes.SP[1]===a){ this._revealCarriers(fry.parentA,a); this._revealCarriers(fry.parentB,a); }
+      if(typeof V6R==='undefined') for(const a of HIDDEN_SPECIALS) if(genes.SP[0]===a&&genes.SP[1]===a){ this._revealCarriers(fry.parentA,a); this._revealCarriers(fry.parentB,a); } // V6-R: proven at grow-up instead
       AudioManager.sfxBreed && AudioManager.sfxBreed();
       const strain = fishStrainName({ type:egg.offType, genes });
-      const hatchMsg = egg.isMutation
+      const hatchMsg = typeof V6R!=='undefined' ? V6R.hatchMsg(egg, fry) // V6-R: only species + sex at hatch
+        : egg.isMutation
         ? `🌟 基因突变！孵出了 ${strain} 鱼苗！喂丰年虾帮它长大`
         : fry.mutations.length ? `🧬 突变！${describeMutation(fry.mutations[0])} —— ${strain} 鱼苗`
         : `🐣 ${strain} 孵化为鱼苗！在繁育室用丰年虾喂养`;

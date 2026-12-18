@@ -50,5 +50,6 @@ run exploit       node tools/playtests/exploit/playtest.js # V6-N
 run ux6           node tools/playtests/ux6/playtest.js
 run care6         node tools/playtests/care6/playtest.js
 run keepall       node tools/playtests/keepall/playtest.js
+run reveal        node tools/playtests/reveal/playtest.js # V6-R
 echo; [ $fail = 0 ] && echo "ALL TESTS PASSED" || echo "SOME TESTS FAILED"
 exit $fail

@@ -592,7 +592,7 @@ class BreedingScene {
       ctx.fillText(eta==='即将'?'即将孵化':eta, ex, ey+16);
       ctx.restore();
       // V5-Q: the line generation over the egg (纯N / 将觉醒)
-      const gl = typeof Bloodline!=='undefined' && Bloodline.genLabel ? Bloodline.genLabel(egg) : '';
+      const gl = typeof V6R!=='undefined' ? V6R.genLabel(egg, true) : typeof Bloodline!=='undefined' && Bloodline.genLabel ? Bloodline.genLabel(egg) : ''; // V6-R
       if(gl) this._v5qGenTag(ctx, ex, ey-15, gl);
     });
   }
@@ -615,6 +615,8 @@ class BreedingScene {
       const fa = this._fryAnimFor(f);
       const progress = Math.min((f.fedCount||0) / 5, 1);
       const sz = 4 + progress * 8;
+      // V6-R: silhouette → colours (2 feeds) → full pattern (4 feeds); V6R draws the body
+      if(typeof V6R!=='undefined' && V6R.drawFryBody(ctx, f, fa, sz)) {} else {
       // translucent grey fry take on their genome's colour as they grow
       if(!fa.col) { try { const c = Genetics2.express(migrateGenes(f.genes, f.colorVariant, f.type)).base; fa.col = { h: c.h, s: c.s, l: c.l }; } catch(e) { fa.col = { h: 40, s: 30, l: 60 }; } }
       const k = 0.25 + progress * 0.75, cs = fa.col.s * k, cl = 62 + (Math.max(30, Math.min(70, fa.col.l)) - 62) * k;
@@ -647,6 +649,7 @@ class BreedingScene {
         ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fill();
       }
       ctx.restore();
+      } // V6-R
       // Growth progress dots above fry (unscaled)
       ctx.save(); ctx.globalAlpha = 0.75;
       for(let j=0; j<5; j++){
@@ -656,7 +659,7 @@ class BreedingScene {
       }
       ctx.restore();
       // V5-Q: line generation tag over the growth dots (纯N / 将觉醒)
-      const gl = typeof Bloodline!=='undefined' && Bloodline.genLabel ? Bloodline.genLabel(f) : '';
+      const gl = typeof V6R!=='undefined' ? V6R.genLabel(f) : typeof Bloodline!=='undefined' && Bloodline.genLabel ? Bloodline.genLabel(f) : ''; // V6-R
       if(gl) this._v5qGenTag(ctx, fa.x, fa.y-sz-17, gl);
     });
   }

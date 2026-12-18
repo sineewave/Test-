@@ -17,6 +17,8 @@
       fins), special genes and mutations. Feeding 丰年虾 only deepens the colour on screen; the one thing still unknown
       is the birth size, rolled when the 5th feed turns the fry into a young fish. Carried recessives stay hidden
       until it breeds.
+      V6-R replaced this: traits now reveal as the fry eats (colours at 2 feeds, pattern at 4, rare genes when grown);
+      see js/v6r_reveal.js.
    7. Fishing ⇄ dive: a 「潜水」 button on the fishing HUD (same zone; Game.goDive's unlock / stamina / typhoon checks)
       and 「回去钓鱼」 on the dive surface, both behind a short splash.
    State: gs.v6u1 = { qc: 'open'|'fold'|'hide', tips: { nav } } — saved through SaveSystem hooks (js/day.js pattern).
@@ -320,13 +322,14 @@ const V6U1 = {
     }
     return `<div class="v6u1-traits"><div class="v6t-col known"><b>${icon('check', 12)}已知性状</b>${known.map(x => `<span>${_esc(x)}</span>`).join('')}</div>
       <div class="v6t-col later"><b>${icon('info', 12)}待揭晓</b>${later.map(x => `<span>${_esc(x)}</span>`).join('')}</div></div>
-      ${egg ? '' : `<div class="v6t-note">颜色、花纹和鳍型孵化时就定了；喂丰年虾只会让颜色在屏幕上慢慢变深，${(o.fedCount || 0) < 5 ? '不用为了看花色再喂。' : ''}</div>`}`;
+      ${egg ? '' : '<div class="v6t-note">性状在产卵时就定了；喂丰年虾会让它们一点点显出来。</div>'}`; // V6-R: js/v6r_reveal.js replaces this card
   },
   fryBoxHTML(gs) {
     const br = gs.breedRoom || {}, fry = br.fry || [], eggs = (br.eggs || []).filter(e => !e.hatched);
     if (!fry.length && !eggs.length) return '';
     const nBrine = gs.inventory?.brine_shrimp || 0, hasBrine = nBrine > 0;
-    const gchip = o => { try { return typeof Bloodline !== 'undefined' && Bloodline.genChip ? Bloodline.genChip(o) : ''; } catch (e) { return ''; } };
+    const gchip = (o, egg) => { if (typeof V6R !== 'undefined') return V6R.genChip(o, !!egg); /* V6-R */ try { return typeof Bloodline !== 'undefined' && Bloodline.genChip ? Bloodline.genChip(o) : ''; } catch (e) { return ''; } };
+    const R = typeof V6R !== 'undefined' ? V6R : null; // V6-R: show only what the fry has revealed
     const keepBtn = (o, kind, i) => this.locked(o) ? `<span class="v6f-lock">${icon('star', 12)}剧情鱼</span>`
       : `<button type="button" class="v6f-keep${o.v6keep ? ' on' : ''}" aria-pressed="${!!o.v6keep}" onclick="V6U1.toggleKeep('${kind}',${i})">${icon('check', 14)}${o.v6keep ? '留下' : '选中'}</button>`;
     const relBtn = (o, kind, i) => this.locked(o) ? '' : `<button type="button" class="btn btn-sm v6f-rel" onclick="V6U1.release('${kind}',${i})">${icon('wave', 14)}放生</button>`;
@@ -335,9 +338,9 @@ const V6U1 = {
     fry.forEach((f, i) => {
       const pct = Math.min((f.fedCount || 0) / 5 * 100, 100), muts = f.mutations || [], pr = this.precious(f);
       h += `<div class="v6f-card${f.v6keep ? ' keep' : ''}${pr.length ? ' precious' : ''}" data-fry="${i}">
-        <div class="v6f-row"><span class="brs-fry-icon">${UIManager._fishThumbOf(f, 72, 58, 'width:34px;height:27px;object-fit:contain;')}</span>
-          <span class="brs-fry-name"><span class="g2-ellipsis">${_esc(fishStrainName(f))}</span>${UIManager._genderBadge(f.gender)}${gchip(f)}${muts.length ? `<span class="g2-mut-chip">突变！</span>` : ''}${pr.length ? `<span class="v6f-prec" title="${_esc(pr.join('；'))}">${icon('star', 11)}珍贵</span>` : ''}</span>
-          ${keepBtn(f, 'fry', i)}</div>
+        <div class="v6f-row"><span class="brs-fry-icon">${R ? R.thumb(f, 72, 58, 'width:34px;height:27px;object-fit:contain;') : UIManager._fishThumbOf(f, 72, 58, 'width:34px;height:27px;object-fit:contain;')}</span>
+          <span class="brs-fry-name"><span class="g2-ellipsis">${_esc(R ? R.name(f) : fishStrainName(f))}</span>${UIManager._genderBadge(f.gender)}${gchip(f)}${R ? R.mutChip(f) : muts.length ? `<span class="g2-mut-chip">突变！</span>` : ''}${pr.length ? `<span class="v6f-prec" title="${_esc(pr.join('；'))}">${icon('star', 11)}珍贵</span>` : ''}</span>
+          ${keepBtn(f, 'fry', i)}</div>${R ? R.stageChip(f) : ''}
         <div class="v6f-row v6f-row2"><div class="brs-fry-bar"><div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div><span class="brs-fry-cnt">${f.fedCount || 0}/5</span></div>
           <button class="btn btn-sm${hasBrine ? '' : ' disabled'}" ${hasBrine ? `onclick="Game.feedFry(${i})"` : 'disabled'}>${icon('shrimp', 14)}喂</button>${relBtn(f, 'fry', i)}</div>
         <details class="v6f-det"><summary>已知性状 / 待揭晓</summary>${this.traitCard(f)}</details>
@@ -345,10 +348,10 @@ const V6U1 = {
     });
     eggs.forEach((e, i) => {
       const pr = this.precious(e, true), idx = (br.eggs || []).indexOf(e);
-      let col = '#ccc'; try { col = genomeBaseCss(migrateGenes(e.genes, null, e.offType), 0.9); } catch (err) { /* */ }
+      let col = '#ccc'; try { col = typeof V6R !== 'undefined' ? V6R.EGG_CSS /* V6-R: no colour hint */ : genomeBaseCss(migrateGenes(e.genes, null, e.offType), 0.9); } catch (err) { /* */ }
       h += `<div class="v6f-card egg${e.v6keep ? ' keep' : ''}${pr.length ? ' precious' : ''}" data-egg="${idx}">
-        <div class="v6f-row"><span class="g2-egg-dot" style="background:${col}" title="卵色暗示宝宝的主色"></span>
-          <span class="brs-fry-name"><span class="g2-ellipsis">${_esc(FISH_TYPES[e.offType]?.name || '鱼')} 的卵</span>${gchip(e)}${pr.length ? `<span class="v6f-prec" title="${_esc(pr.join('；'))}">${icon('star', 11)}珍贵</span>` : ''}<span class="v6f-hatch" data-hatch="${e.hatchAt}"></span></span>
+        <div class="v6f-row"><span class="g2-egg-dot" style="background:${col}" title="${R ? '孵化后再喂丰年虾，才看得出颜色' : '卵色暗示宝宝的主色'}"></span>
+          <span class="brs-fry-name"><span class="g2-ellipsis">${_esc(FISH_TYPES[e.offType]?.name || '鱼')} 的卵</span>${gchip(e, true)}${pr.length ? `<span class="v6f-prec" title="${_esc(pr.join('；'))}">${icon('star', 11)}珍贵</span>` : ''}<span class="v6f-hatch" data-hatch="${e.hatchAt}"></span></span>
           ${keepBtn(e, 'egg', idx)}${relBtn(e, 'egg', idx)}</div>
         <details class="v6f-det"><summary>已知性状 / 待揭晓</summary>${this.traitCard(e, true)}</details>
       </div>`;
