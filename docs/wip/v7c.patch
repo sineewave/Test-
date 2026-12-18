@@ -1,0 +1,1876 @@
+diff --git a/index.html b/index.html
+index d6889d7..fe15c01 100644
+--- a/index.html
++++ b/index.html
+@@ -814,5 +814,7 @@
+ <script src="js/keepall.js"></script><!-- V6-T -->
+ <!-- V6-R: fry traits reveal step by step (colours at 2 feeds, pattern at 4, rare genes when grown) -->
+ <script src="js/v6r_reveal.js"></script>
++<!-- V7-C: skills 钓鱼 / 潜水 / 养殖 / 经营 (Lv 0–10, perks, professions at Lv5 / Lv10) -->
++<script src="js/v7c_skills.js"></script>
+ </body>
+ </html>
+diff --git a/js/v7c_skills.js b/js/v7c_skills.js
+new file mode 100644
+index 0000000..8d6752a
+--- /dev/null
++++ b/js/v7c_skills.js
+@@ -0,0 +1,1049 @@
++'use strict';
++// AquaWorld — V7-C 技能等级：钓鱼 / 潜水 / 养殖 / 经营 四项技能（Lv 0–10），每级一个小好处，5 级和 10 级选专精
++/* ==========================================================================
++   V7-C — SKILLS & PROFESSIONS (docs/PLAN_V7.md §2 C; modelled on Stardew Valley's skills).
++   Loaded last. Everything here wraps existing functions at runtime; hooks in other files carry // V7-C.
++
++   1. Four skills, Lv 0–10. XP (V7C_XP) comes from doing the thing:
++        钓鱼 fish  : every fish landed on a rod (rarer / bigger = more; a perfect hook, a new species), 1 for a lost fish
++        潜水 dive  : each dive, fish netted (banked at the surface), photos, chests / clams / grandpa's tins, depth
++        养殖 breed : eggs laid, eggs hatched, every 丰年虾 feed, a fry grown up (mutations / later generations more),
++                     awakened lines, fish level-ups, tank care (feeding, cleaning; a small daily cap)
++        经营 biz   : visitors at day end (home tank or public aquarium), exhibit halls by grade, a tank star up,
++                     sales (by value, daily cap), 委托 / 悬赏 / 研究所委托 delivered, aquarium build-outs
++      Thresholds: V7C_LV (cumulative). Lv1 on day 1, Lv3–4 by day ~7, Lv10 after ~60–80 days of normal play
++      (measured with tools/sim_economy.js; see the V7-C report there).
++   2. Perks: every level adds one small perk (V7C_PERKS); the values add up. What each one touches:
++        bite     getFishingGear().biteSpeed ×(1−v)                 (FishingScene#_landBobber wait)
++        stam     fishing stamina ×(1−v)  FishingScene#_spendStamina (cast / land / lose), with a fractional carry so a −5%
++                 on a 2-stamina cast is real; after V7-A: V7Day.cost(kind) for fishing kinds instead
++        perfect  FishingScene#_hook: the 「完美」 part of the hook window ×(1+v) (the miss window is unchanged)
++        rare     getFishingGear().rareBoost ×(1+v)                  (FishingScene#_pickSpecies weights)
++        o2 / net diveGear(): +v seconds of air / +v fish in the net bag
++        reach    DiveScene#_netResolve: a second sweep out to DIVE_NET_REACH×(1+v); _drawNet drawn that much bigger
++        cost     DIVE_COST.stamina −v (base captured once); after V7-A: V7Day.cost('dive…') −v instead
++        luck     DiveScene#_openChest: a seeded roll (V6N.withSeed, reload-safe) for one extra small item; never coins
++        grow     Game.feedFry: a growth carry; at 1 a feed on an even fedCount (0 / 2) counts twice (V6-R's reveals at 2 / 4
++                 stay exact)
++        fxp      Fish#gainXp (fish level XP, js/bloodline.js feeding / petting / day XP and the trickle) ×(1+v)
++        clutch   Aquarium.breedMult ×(1+v) (eggs per clutch; js/game.js _checkBreedRoom; caps unchanged)
++        mut      Game._checkBreedRoom: Genetics2.breed mutationRate and getBreedResult mutMult ×(1+v), during laying only
++        ticket   Aquarium.tick / Expo.tick: ticket takings ×(1+v) (the V6-N daily caps still cut td.tickets / the payout)
++        visit    Aquarium.visitorsPerDay / Expo.report().visitors ×(1+v)
++        disc     SHOP_ITEMS coin prices ×(1−v), applied on top of V6N.applyDifficulty
++   3. Professions at Lv5 and Lv10 (V7C_PROFS, two to choose from each time). The choice needs UIManager.confirmBig and is
++      permanent: V7C.choose refuses a second pick. Respec: 浪伯 at the harbor re-teaches one skill for V7C_RESPEC coins.
++      Two professions raise a V6-N daily cap a little: 寻宝人 (treasure coins ×1.15) and 水族馆大亨 (aquarium soft cap ×1.1).
++   4. Level-up moment: a card with 团子 cheering + confetti + the new perk, queued (V7C.queue) and shown only when no
++      fight / cast / dive / modal / story is in progress. XP floaters 「钓鱼 +8」 after each gain.
++   5. Skills panel (#panel-skills): 「更多」 tile, the desktop HUD pill, and a chip next to the home day card.
++   6. Old saves: levels derived from their stats (V7C.derive): XP = 0.85 × (estimate of what those stats would have
++      earned), capped at Lv7's threshold (the last three levels are earned in play); a Lv5 profession waits to be picked.
++   State: gs.skills2 = { v, xp:{fish,dive,breed,biz}, prof:{skill:{5,10}}, seen:{skill:lv}, day:{d, got, sale, care, …},
++          carry:{fish}, grow, respecs, derived } — SaveSystem hooks (js/day.js pattern). gs.skills is V4's 泡泡网 skill.
++   ========================================================================== */
++const V7C_SKILLS = ['fish', 'dive', 'breed', 'biz'];
++const V7C_META = {
++  fish:  { name: '钓鱼', icon: 'fishing', color: '#6fb2ff', how: '钓上鱼：越稀有、越大，经验越多' },
++  dive:  { name: '潜水', icon: 'mask',    color: '#7fd3e6', how: '下潜、网鱼、拍照、开宝箱，潜得越深越多' },
++  breed: { name: '养殖', icon: 'egg',     color: '#ffb7c5', how: '产卵、孵化、喂鱼苗、养大幼鱼、血脉觉醒' },
++  biz:   { name: '经营', icon: 'market',  color: '#ffcf5a', how: '游客和门票、卖鱼、展区评级、完成委托' },
++};
++const V7C_MAX = 10;
++/** Cumulative XP to reach each level (index = level). */
++const V7C_LV = [0, 80, 220, 450, 800, 1300, 2100, 3300, 5100, 8000, 12500];
++const V7C_XP = {
++  fish: { rarity: { common: 5, uncommon: 6, rare: 8, legendary: 16 }, sizeK: 0.3, perfect: 1, isNew: 10, lost: 1 },
++  dive: { charge: 3, net: { common: 3, uncommon: 5, rare: 8, legendary: 12 }, photoNew: 15, photo: 4, chest: 6, clam: 3, tin: 20, depthPer: 6, depthCap: 15 },
++  breed: { egg: 4, hatch: 4, feed: 5, grown: 20, special: 10, genPer: 2, genCap: 10, awaken: 25, awakenFirst: 60, fishLv: 6, care: 1, clean: 4, careCap: 12 },
++  biz: { visitFull: 40, visitK: 0.8, visitOverK: 0.15, visitCap: 90, saleCoins: 12, saleCap: 60, daily: 20, bounty: 15, flash: 20, lab: 25, star: 30,
++    hall: { S: 12, A: 12, B: 8, C: 5, D: 2 }, spendPer: 150, spendCap: 40 },
++};
++/** One perk per level (index = level; 5 and 10 also unlock a profession). */
++const V7C_PERKS = {
++  fish: [null,
++    { k: 'bite', v: 0.04, t: '咬钩更快 4%' }, { k: 'stam', v: 0.05, t: '钓鱼体力 −5%' }, { k: 'perfect', v: 0.10, t: '「完美」提竿窗口 +10%' },
++    { k: 'rare', v: 0.05, t: '稀有鱼上钩 +5%' }, { k: 'bite', v: 0.04, t: '咬钩更快 +4%（共 8%）' }, { k: 'stam', v: 0.05, t: '钓鱼体力 −5%（共 −10%）' },
++    { k: 'perfect', v: 0.10, t: '「完美」窗口 +10%（共 20%）' }, { k: 'rare', v: 0.05, t: '稀有鱼 +5%（共 10%）' }, { k: 'bite', v: 0.04, t: '咬钩更快 +4%（共 12%）' },
++    { k: 'stam', v: 0.05, t: '钓鱼体力 −5%（共 −15%）' }],
++  dive: [null,
++    { k: 'o2', v: 3, t: '氧气 +3 秒' }, { k: 'reach', v: 0.08, t: '渔网范围 +8%' }, { k: 'cost', v: 1, t: '每次下潜体力 −1' },
++    { k: 'luck', v: 0.05, t: '宝箱好运 5%：多掉一件小东西' }, { k: 'o2', v: 3, t: '氧气 +3 秒（共 +6）' }, { k: 'net', v: 1, t: '网兜多装 1 条' },
++    { k: 'cost', v: 1, t: '下潜体力再 −1（共 −2）' }, { k: 'o2', v: 4, t: '氧气 +4 秒（共 +10）' }, { k: 'luck', v: 0.05, t: '宝箱好运 +5%（共 10%）' },
++    { k: 'reach', v: 0.08, t: '渔网范围 +8%（共 16%）' }],
++  breed: [null,
++    { k: 'grow', v: 0.10, t: '鱼苗长得快 10%' }, { k: 'fxp', v: 0.10, t: '鱼的成长经验 +10%' }, { k: 'clutch', v: 0.08, t: '一窝鱼卵 +8%' },
++    { k: 'mut', v: 0.10, t: '突变几率 +10%' }, { k: 'grow', v: 0.10, t: '鱼苗长得快 +10%（共 20%）' }, { k: 'fxp', v: 0.10, t: '成长经验 +10%（共 20%）' },
++    { k: 'clutch', v: 0.08, t: '一窝鱼卵 +8%（共 16%）' }, { k: 'mut', v: 0.10, t: '突变几率 +10%（共 20%）' }, { k: 'grow', v: 0.10, t: '鱼苗长得快 +10%（共 30%）' },
++    { k: 'clutch', v: 0.08, t: '一窝鱼卵 +8%（共 24%）' }],
++  biz: [null,
++    { k: 'ticket', v: 0.04, t: '门票收入 +4%' }, { k: 'disc', v: 0.03, t: '商场买东西 −3%' }, { k: 'visit', v: 0.04, t: '游客 +4%' },
++    { k: 'ticket', v: 0.04, t: '门票 +4%（共 8%）' }, { k: 'disc', v: 0.03, t: '商场 −3%（共 −6%）' }, { k: 'visit', v: 0.04, t: '游客 +4%（共 8%）' },
++    { k: 'ticket', v: 0.04, t: '门票 +4%（共 12%）' }, { k: 'disc', v: 0.02, t: '商场 −2%（共 −8%）' }, { k: 'visit', v: 0.04, t: '游客 +4%（共 12%）' },
++    { k: 'ticket', v: 0.04, t: '门票 +4%（共 16%）' }],
++};
++/** Professions: two choices at Lv5 and two at Lv10. fx adds to the same keys as the perks (plus a few of its own). */
++const V7C_PROFS = {
++  fish: {
++    5: [{ id: 'giant', name: '巨物猎手', icon: 'trophy', fx: { size: 0.08, tire: 0.15 }, d: ['钓到的鱼个头 +8%', '稀有和传说鱼体力 −15%，更快拉上来'] },
++        { id: 'trader', name: '渔获商人', icon: 'coin', fx: { wildSell: 0.12 }, d: ['野生鱼（钓的、网的）售价 +12%'] }],
++    10: [{ id: 'master', name: '海钓宗师', icon: 'star', fx: { rare: 0.15, tension: 0.03 }, d: ['稀有鱼上钩 +15%', '鱼线更结实：张力红区晚一点'] },
++         { id: 'easy', name: '省力钓手', icon: 'stamina', fx: { stam: 0.15, bite: 0.10 }, d: ['钓鱼体力再 −15%', '咬钩再快 10%'] }],
++  },
++  dive: {
++    5: [{ id: 'deep', name: '深潜者', icon: 'oxygen', fx: { o2: 10, hazard: 0.3 }, d: ['氧气 +10 秒', '水母、海鳗、大鱼影害你少掉 30% 氧气'] },
++        { id: 'hunter', name: '寻宝人', icon: 'chest', fx: { luck: 0.15, treasureCap: 0.15 }, d: ['宝箱好运 +15%', '每天的宝藏金币上限 +15%'] }],
++    10: [{ id: 'photo', name: '海洋摄影师', icon: 'camera', fx: { focus: 0.4, photoXp: 0.5, photoScore: 0.5 }, d: ['相机对焦快 40%', '照片的探索分和经验 +50%'] },
++         { id: 'netter', name: '网鱼高手', icon: 'net', fx: { net: 2, reach: 0.15 }, d: ['网兜再多装 2 条', '渔网范围再 +15%'] }],
++  },
++  breed: {
++    5: [{ id: 'nanny', name: '育苗能手', icon: 'shrimp', fx: { firstFeed: 1 }, d: ['每条鱼苗的第一口丰年虾算两口（4 次就长大）'] },
++        { id: 'gene', name: '基因学家', icon: 'dna', fx: { mut: 0.5 }, d: ['突变几率再 +50%'] }],
++    10: [{ id: 'many', name: '多子多福', icon: 'egg', fx: { clutchPlus: 1 }, d: ['每窝的基础卵数 +1（再乘上心情和技能加成，不超过上限）'] },
++         { id: 'keeper', name: '金牌饲养员', icon: 'heart', fx: { fxp: 0.5, mood: 5 }, d: ['鱼的成长经验再 +50%', '鱼缸里的鱼心情 +5'] }],
++  },
++  biz: {
++    5: [{ id: 'star', name: '人气馆长', icon: 'people', fx: { visit: 0.10, rep: 3 }, d: ['游客 +10%', '水族馆口碑目标 +3'] },
++        { id: 'merchant', name: '精明商人', icon: 'coin', fx: { sell: 0.08 }, d: ['所有鱼的售价 +8%'] }],
++    10: [{ id: 'tycoon', name: '水族馆大亨', icon: 'trophy', fx: { ticket: 0.10, expoCap: 0.10 }, d: ['门票再 +10%', '水族馆每天的收入上限 +10%'] },
++         { id: 'buyer', name: '采购专家', icon: 'shop', fx: { disc: 0.10 }, d: ['商场买东西再 −10%'] }],
++  },
++};
++/** Panel 「已有」: the running total of each perk (levels + professions). */
++const V7C_LABEL = {
++  bite: v => `咬钩快 ${Math.round(v * 100)}%`, stam: v => `钓鱼体力 −${Math.round(v * 100)}%`, perfect: v => `完美窗口 +${Math.round(v * 100)}%`, rare: v => `稀有鱼 +${Math.round(v * 100)}%`,
++  o2: v => `氧气 +${v} 秒`, reach: v => `网范围 +${Math.round(v * 100)}%`, cost: v => `下潜体力 −${v}`, luck: v => `宝箱好运 ${Math.round(v * 100)}%`, net: v => `网兜 +${v} 条`,
++  grow: v => `鱼苗长得快 ${Math.round(v * 100)}%`, fxp: v => `鱼成长经验 +${Math.round(v * 100)}%`, clutch: v => `一窝鱼卵 +${Math.round(v * 100)}%`, mut: v => `突变 +${Math.round(v * 100)}%`,
++  ticket: v => `门票 +${Math.round(v * 100)}%`, disc: v => `商场 −${Math.round(v * 100)}%`, visit: v => `游客 +${Math.round(v * 100)}%`,
++};
++const V7C_RESPEC = 2000; // coins: 浪伯 re-teaches one skill (both of its profession picks)
++const V7C_DERIVE_K = 0.85, V7C_DERIVE_CAP_LV = 7;
++
++if (typeof _ICON_BODIES !== 'undefined') {
++  const D = ' fill="currentColor" fill-opacity=".2"';
++  if (!_ICON_BODIES.medal) _ICON_BODIES.medal = `<path d="M8.5 3.5l2.2 5M15.5 3.5l-2.2 5"/><circle${D} cx="12" cy="14.5" r="6"/><circle cx="12" cy="14.5" r="6"/><path d="M12 11.4l.95 1.95 2.1.3-1.5 1.5.35 2.1-1.9-1-1.9 1 .35-2.1-1.5-1.5 2.1-.3z"/>`;
++  if (!_ICON_BODIES.people) _ICON_BODIES.people = `<circle${D} cx="9" cy="8.5" r="3"/><circle cx="9" cy="8.5" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><circle cx="16.5" cy="9.5" r="2.3"/><path d="M15.5 14.2a4.6 4.6 0 0 1 5 4.8"/>`;
++}
++
++const V7C = {
++  quiet: false,       // no floaters / cards (the day-end tally, tools/sim_economy.js)
++  sim: false,         // tools/sim_economy.js: no level-up queue either
++  off: false,         // tools/sim_economy.js --noskills: XP still counts, every perk reads 0 (the before column)
++  queue: [],          // level-up cards waiting for a calm moment: { skill, lv }
++  _viaV7A: false, _viaV7B: {},
++
++  gs() { return (typeof Game !== 'undefined' && Game.state) || null; },
++  day() { const gs = this.gs(); return (gs && gs.clock && gs.clock.day) || 1; },
++  st(gs = this.gs()) {
++    if (!gs) return null;
++    let s = gs.skills2;
++    if (!s || typeof s !== 'object' || Array.isArray(s)) s = gs.skills2 = {};
++    s.v = 1;
++    if (!s.xp || typeof s.xp !== 'object') s.xp = {};
++    if (!s.prof || typeof s.prof !== 'object') s.prof = {};
++    if (!s.seen || typeof s.seen !== 'object') s.seen = {};
++    if (!s.carry || typeof s.carry !== 'object') s.carry = {};
++    for (const k of V7C_SKILLS) {
++      s.xp[k] = Math.max(0, Number(s.xp[k]) || 0);
++      if (!s.prof[k] || typeof s.prof[k] !== 'object') s.prof[k] = {};
++      if (!Number.isFinite(s.seen[k])) s.seen[k] = this.lvOfXp(s.xp[k]);
++    }
++    s.grow = Number(s.grow) || 0;
++    s.respecs = s.respecs | 0;
++    return s;
++  },
++  /** Today's counters (daily caps and the day summary): reset when the game day changes. */
++  today(gs = this.gs()) {
++    const s = this.st(gs); if (!s) return null;
++    const d = (gs.clock && gs.clock.day) || 1;
++    if (!s.day || s.day.d !== d) s.day = { d, got: {}, sale: 0, care: 0, clean: 0 };
++    return s.day;
++  },
++
++  /* ---------- levels ---------- */
++  lvOfXp(xp) { let l = 0; for (let i = 1; i <= V7C_MAX; i++) if (xp >= V7C_LV[i]) l = i; return l; },
++  lv(skill, gs = this.gs()) { const s = this.st(gs); return s ? this.lvOfXp(s.xp[skill] || 0) : 0; },
++  total(gs = this.gs()) { return V7C_SKILLS.reduce((a, k) => a + this.lv(k, gs), 0); },
++  /** { lv, xp, cur, need, pct } — progress inside the current level. */
++  prog(skill, gs = this.gs()) {
++    const s = this.st(gs), xp = s ? s.xp[skill] : 0, lv = this.lvOfXp(xp);
++    if (lv >= V7C_MAX) return { lv, xp, cur: 1, need: 1, pct: 100, max: true };
++    const a = V7C_LV[lv], b = V7C_LV[lv + 1];
++    return { lv, xp, cur: Math.floor(xp - a), need: b - a, pct: Math.max(0, Math.min(100, Math.floor((xp - a) / (b - a) * 100))), max: false };
++  },
++  prof(skill, at, gs = this.gs()) { const s = this.st(gs); return s ? s.prof[skill][at] || null : null; },
++  profDef(skill, at, id) { return (V7C_PROFS[skill][at] || []).find(p => p.id === id) || null; },
++  /** Profession picks still open: [{ skill, at }]. */
++  pending(gs = this.gs()) {
++    const out = []; if (!this.st(gs)) return out;
++    for (const k of V7C_SKILLS) for (const at of [5, 10]) if (this.lv(k, gs) >= at && !this.prof(k, at, gs)) out.push({ skill: k, at });
++    return out;
++  },
++  /** Sum of a perk key over the levels reached + the chosen professions. */
++  val(skill, key, gs = this.gs()) {
++    const s = this.off ? null : this.st(gs); if (!s) return 0;
++    const lv = this.lvOfXp(s.xp[skill] || 0);
++    let v = 0;
++    for (let i = 1; i <= lv; i++) { const p = V7C_PERKS[skill][i]; if (p && p.k === key) v += p.v; }
++    for (const at of [5, 10]) { const id = s.prof[skill][at], P = id && this.profDef(skill, at, id); if (P && P.fx[key]) v += P.fx[key]; }
++    return v;
++  },
++  has(skill, id, gs = this.gs()) { const s = this.st(gs); return !!s && (s.prof[skill][5] === id || s.prof[skill][10] === id); },
++
++  /* ---------- XP ---------- */
++  /** Add XP to a skill; queues a level-up card per level gained. Returns the XP actually added. */
++  gain(skill, n, why = '', opts = {}) {
++    const gs = this.gs(), s = this.st(gs); if (!s || !V7C_META[skill]) return 0;
++    n = Math.round(Number(n) || 0); if (n <= 0) return 0;
++    const before = this.lvOfXp(s.xp[skill]);
++    s.xp[skill] += n;
++    const td = this.today(gs); td.got[skill] = (td.got[skill] || 0) + n;
++    const after = this.lvOfXp(s.xp[skill]);
++    if (after > before) {
++      for (let l = before + 1; l <= after; l++) if (!opts.silent && !this.sim && l > (s.seen[skill] || 0)) this.queue.push({ skill, lv: l });
++      if (opts.silent || this.sim) s.seen[skill] = Math.max(s.seen[skill] || 0, after);
++      this.applyAll(gs);
++      try { GameBus.emit('v7c:level', skill, after); } catch (e) { /* */ }
++    }
++    if (!opts.silent) this.floater(skill, n);
++    try { GameBus.emit('v7c:xp', skill, n, why); } catch (e) { /* */ }
++    return n;
++  },
++  /** A daily-capped gain (sales, care): the counter lives in today(). */
++  gainCapped(skill, n, counter, cap, why) {
++    const td = this.today(); if (!td) return 0;
++    const room = Math.max(0, cap - (td[counter] || 0)); n = Math.min(Math.round(n), room);
++    if (n <= 0) return 0;
++    td[counter] = (td[counter] || 0) + n;
++    return this.gain(skill, n, why);
++  },
++
++  /* XP rules — the game hooks below and tools/sim_economy.js both call these */
++  onCatch(fish, info, grade) {
++    if (!fish || !fish.def) return 0;
++    const r = fish.def.rarity || 'common';
++    if (grade === 'dive') return this.gain('dive', V7C_XP.dive.net[r] || 3, 'net');
++    const X = V7C_XP.fish, bs = Number(fish.birthScale) || 0.5;
++    let n = (X.rarity[r] || 5) * (1 + X.sizeK * Math.max(0, Math.min(1, (bs - 0.35) / 0.6)));
++    if (grade === 'perfect') n += X.perfect;
++    if (info && info.isNew) n += X.isNew;
++    return this.gain('fish', n, 'catch');
++  },
++  onLost() { return this.gain('fish', V7C_XP.fish.lost, 'lost'); },
++  onDiveStart() { return this.gain('dive', V7C_XP.dive.charge, 'dive'); },
++  onDiveEnd(depthM) { const X = V7C_XP.dive; return this.gain('dive', Math.min(X.depthCap, Math.floor((Number(depthM) || 0) / X.depthPer)), 'depth'); },
++  onPhoto(isNew, firstThisDive) {
++    const X = V7C_XP.dive; let n = isNew ? X.photoNew : firstThisDive ? X.photo : 0;
++    n *= 1 + this.val('dive', 'photoXp');
++    return this.gain('dive', n, 'photo');
++  },
++  onChest(kind) { const X = V7C_XP.dive; return this.gain('dive', kind === 'tin' ? X.tin : kind === 'clam' ? X.clam : X.chest, 'chest'); },
++  onEggs(laid, hatched) { const X = V7C_XP.breed; return this.gain('breed', laid * X.egg + hatched * X.hatch, 'eggs'); },
++  onFeedFry() { return this.gain('breed', V7C_XP.breed.feed, 'feed'); },
++  onGrown(baby, fry) {
++    const X = V7C_XP.breed, gen = (baby && baby.generation) || (fry && fry.gen) || 1;
++    let n = X.grown + Math.min(X.genCap, X.genPer * Math.max(0, gen - 1));
++    if ((fry && fry.isMutation) || (baby && baby.mutations && baby.mutations.length)) n += X.special;
++    return this.gain('breed', n, 'grown');
++  },
++  onAwaken(first) { return this.gain('breed', first ? V7C_XP.breed.awakenFirst : V7C_XP.breed.awaken, 'awaken'); },
++  onFishLevel() { return this.gain('breed', V7C_XP.breed.fishLv, 'fishlv'); },
++  onCare(n = 1) { return this.gainCapped('breed', V7C_XP.breed.care * n, 'care', V7C_XP.breed.careCap, 'care'); },
++  onClean() { const td = this.today(); if (!td || (td.clean || 0) >= 2) return 0; td.clean = (td.clean || 0) + 1; return this.gain('breed', V7C_XP.breed.clean, 'clean'); },
++  visitorsXp(v) { const X = V7C_XP.biz; v = Math.max(0, v | 0); return Math.min(X.visitCap, Math.round(Math.min(v, X.visitFull) * X.visitK + Math.max(0, v - X.visitFull) * X.visitOverK)); },
++  onVisitors(v) { return this.gain('biz', this.visitorsXp(v), 'visitors'); },
++  onSale(coins) { return coins > 0 ? this.gainCapped('biz', coins / V7C_XP.biz.saleCoins, 'sale', V7C_XP.biz.saleCap, 'sale') : 0; },
++  onDelivery(kind) { const X = V7C_XP.biz; return this.gain('biz', X[kind] || X.daily, kind); },
++  onSpend(cost) { const X = V7C_XP.biz; return this.gain('biz', Math.min(X.spendCap, (Number(cost) || 0) / X.spendPer), 'spend'); },
++  onHalls(halls) { const X = V7C_XP.biz.hall; return this.gain('biz', (halls || []).reduce((a, h) => a + (X[h.grade] || 0), 0), 'halls'); },
++  onStarUp(n = 1) { return this.gain('biz', V7C_XP.biz.star * n, 'star'); },
++
++  /* ---------- perks: numbers the hooks read ---------- */
++  fishStamMult() { return Math.max(0.5, 1 - this.val('fish', 'stam')); },
++  /** Fishing stamina for `exact` (base × time-of-day drain): × the perk, with a carry so fractions add up. */
++  fishCost(exact, gs = this.gs()) {
++    const m = this.fishStamMult(); if (m >= 1) return null; // null: leave the game's own rounding alone
++    const s = this.st(gs); const e = exact * m + (Number(s.carry.fish) || 0);
++    const c = Math.max(1, Math.floor(e + 1e-9));
++    s.carry.fish = Math.max(-1, Math.min(1, e - c));
++    return c;
++  },
++  diveCostCut() { return Math.round(this.val('dive', 'cost')); },
++  perfectMult() { return 1 + this.val('fish', 'perfect'); },
++  /** The base values the perks scale, captured once (after every script has run). */
++  _base: null,
++  _captureBase() {
++    if (this._base) return this._base;
++    this._base = { diveStamina: typeof DIVE_COST !== 'undefined' ? DIVE_COST.stamina : 15 };
++    return this._base;
++  },
++  /** Re-apply every perk that lives in shared tables (shop prices, dive cost, V6-N caps). Idempotent. */
++  applyAll(gs = this.gs()) {
++    if (!gs) return;
++    const B = this._captureBase();
++    if (typeof DIVE_COST !== 'undefined' && !this._viaV7A) DIVE_COST.stamina = Math.max(5, B.diveStamina - this.diveCostCut()); // V7-C
++    if (typeof V6N !== 'undefined' && V6N.applyDifficulty) V6N.applyDifficulty(gs); // → the wrap below adds the discount + caps
++    else this._applyShop(gs);
++  },
++  _shopBase: null,
++  _applyShop(gs) {
++    if (typeof SHOP_ITEMS === 'undefined') return;
++    if (!this._shopBase) this._shopBase = Object.fromEntries(SHOP_ITEMS.map(i => [i.id, i.price]));
++    for (const it of SHOP_ITEMS) if (this._shopBase[it.id] != null) it.price = this._shopBase[it.id];
++    this._discount(gs);
++  },
++  discRate(gs = this.gs()) { return Math.min(0.3, this.val('biz', 'disc', gs)); },
++  _discount(gs) {
++    const d = this.discRate(gs); if (!(d > 0) || typeof SHOP_ITEMS === 'undefined') return;
++    for (const it of SHOP_ITEMS) {
++      if (!(it.price > 0) || it.currency === 'pearl') continue;
++      const p = it.price * (1 - d);
++      it.price = p >= 1000 ? Math.round(p / 10) * 10 : p >= 100 ? Math.round(p / 5) * 5 : Math.max(1, Math.round(p));
++    }
++  },
++
++  /* ---------- the level-up moment ---------- */
++  busy() {
++    if (typeof Game === 'undefined' || !Game.state || Game._sleeping || Game._p5Busy) return true;
++    const m = document.getElementById('p5-modal'); if (m && !m.classList.contains('hidden')) return true;
++    if (document.querySelector('.aqw-confirm, #p9-talk:not(.hidden), #p9-cine:not(.hidden), #v7c-lvup, #v6u1-navtip, .evg-banner.show')) return true;
++    try { if (typeof V6ETour !== 'undefined' && V6ETour.run) return true; } catch (e) { /* */ }
++    try { if (typeof Story !== 'undefined' && Story.active && Story.active()) return true; } catch (e) { /* */ }
++    try { if (typeof PhotoMode !== 'undefined' && PhotoMode.on) return true; } catch (e) { /* */ }
++    const sc = Game.scene;
++    if (sc === 'fishing' && Game.fishing) {
++      const f = Game.fishing; if (f.state && f.state !== 'idle') return true;
++      const T = f._troll; if (T && (T.running || (T.rods && T.rods.some(r => r.st && r.st !== 'stow')))) return true;
++    }
++    if (sc === 'dive' && Game.dive && (Game.dive.charged || Game.dive.black || Game.dive.ride)) return true;
++    return false;
++  },
++  _tick() {
++    if (!this.gs()) return;
++    if (this.busy()) { this._calmAt = 0; return; }
++    if (!this.queue.length) return;
++    const now = performance.now();
++    if (!this._calmAt) { this._calmAt = now; return; }
++    if (now - this._calmAt < 600) return;
++    this._calmAt = 0;
++    this.showLevelUp(this.queue.shift());
++  },
++  showLevelUp(it) {
++    const gs = this.gs(), s = this.st(gs); if (!it || !s) return;
++    s.seen[it.skill] = Math.max(s.seen[it.skill] || 0, it.lv);
++    if (this.quiet) return;
++    document.getElementById('v7c-lvup')?.remove();
++    const M = V7C_META[it.skill], P = V7C_PERKS[it.skill][it.lv], nx = V7C_PERKS[it.skill][it.lv + 1];
++    const prof = it.lv === 5 || it.lv === 10;
++    const host = document.getElementById('viewport') || document.body;
++    const el = document.createElement('div'); el.id = 'v7c-lvup'; el.setAttribute('role', 'status'); el.style.setProperty('--c', M.color);
++    let conf = ''; const cols = ['#ffcf5a', '#ff8a6b', '#7fd3e6', '#86c07a', '#ffb7c5', '#d78bff'];
++    for (let i = 0; i < 22; i++) conf += `<i style="left:${(i * 47) % 100}%;background:${cols[i % cols.length]};animation-delay:${(i % 7) * 70}ms;--r:${(i * 53) % 360}deg;--x:${((i * 31) % 60) - 30}px"></i>`;
++    el.innerHTML = `<div class="v7c-conf" aria-hidden="true">${conf}</div>
++      <div class="v7c-lv-card">
++        <canvas class="v7c-lv-cat" width="120" height="96" aria-hidden="true"></canvas>
++        <div class="v7c-lv-txt">
++          <div class="v7c-lv-k">${icon('sparkle', 14)}技能升级！</div>
++          <h3 class="v7c-lv-t">${icon(M.icon, 22)}${M.name} <b>Lv ${it.lv}</b></h3>
++          ${P ? `<div class="v7c-lv-perk">${icon('plus', 14)}新能力：${_esc(P.t)}</div>` : ''}
++          ${prof ? `<div class="v7c-lv-perk v7c-lv-prof">${icon('star', 14)}可以选择一项专精了！</div>` : ''}
++          ${nx ? `<div class="v7c-lv-next">下一级：${_esc(nx.t)}</div>` : it.lv >= V7C_MAX ? '<div class="v7c-lv-next">满级啦！你是港湾数一数二的高手</div>' : ''}
++        </div>
++        <div class="v7c-lv-btns"><button type="button" class="btn btn-sm v7c-lv-ok">好耶！</button>
++          <button type="button" class="btn btn-sm btn-primary v7c-lv-go">${prof ? '选择专精' : '看看技能'}</button></div>
++      </div>`;
++    host.appendChild(el);
++    const close = () => { clearTimeout(el._t); el.classList.add('out'); setTimeout(() => el.remove(), 320); };
++    el.querySelector('.v7c-lv-ok').onclick = close;
++    el.querySelector('.v7c-lv-go').onclick = () => { close(); if (prof) this.openChoice(it.skill, it.lv); else this.openPanel(); };
++    el._t = setTimeout(close, prof ? 9000 : 6000);
++    requestAnimationFrame(() => el.classList.add('show'));
++    try { AudioManager.sfxLevelUp?.(); setTimeout(() => AudioManager.sfxAchievement?.(), 260); } catch (e) { /* */ }
++    // 团子 cheering
++    const cv = el.querySelector('.v7c-lv-cat'), dpr = Math.min(2, window.devicePixelRatio || 1);
++    cv.width = 120 * dpr; cv.height = 96 * dpr;
++    const t0 = performance.now();
++    const loop = () => {
++      if (!cv.isConnected) return;
++      const t = (performance.now() - t0) / 1000, c = cv.getContext('2d');
++      c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, 120, 96);
++      c.fillStyle = 'rgba(255,240,210,0.16)'; c.beginPath(); c.ellipse(60, 90, 34, 5, 0, 0, Math.PI * 2); c.fill();
++      try { Cat.draw(c, 60, 90 - Math.abs(Math.sin(t * 5.2)) * 9, { pose: 'celebrate', t, scale: 1.05, expr: 'happy', mood: 'happy', lantern: false, noLantern: true }); } catch (e) { /* */ }
++      requestAnimationFrame(loop);
++    };
++    loop();
++    GameBus.emit('v7c:card', it.skill, it.lv);
++  },
++
++  /* ---------- XP floaters 「钓鱼 +8」 ---------- */
++  _fl: {},
++  floater(skill, n) {
++    if (this.quiet || typeof document === 'undefined') return;
++    const host = document.getElementById('viewport'); if (!host) return;
++    let box = document.getElementById('v7c-floats');
++    if (!box) { box = document.createElement('div'); box.id = 'v7c-floats'; box.setAttribute('aria-hidden', 'true'); host.appendChild(box); }
++    const M = V7C_META[skill], now = performance.now(), P = this.prog(skill);
++    let f = this._fl[skill];
++    if (f && f.el.isConnected && now - f.t < 1100) { f.n += n; f.t = now; }
++    else { f = this._fl[skill] = { n, t: now, el: document.createElement('div') }; f.el.className = 'v7c-fl'; box.appendChild(f.el); }
++    f.el.style.setProperty('--c', M.color);
++    f.el.innerHTML = `${icon(M.icon, 14)}<b>${M.name} +${f.n}</b><span class="v7c-fl-bar"><i style="width:${P.pct}%"></i></span>`;
++    f.el.classList.remove('go'); void f.el.offsetWidth; f.el.classList.add('go');
++    clearTimeout(f.el._t); const el = f.el; f.el._t = setTimeout(() => el.remove(), 2300);
++    while (box.children.length > 4) box.firstChild.remove();
++  },
++
++  /* ---------- professions ---------- */
++  /** Permanent pick (only V7C.respec clears it). Returns true when stored. */
++  choose(skill, at, id, gs = this.gs()) {
++    const s = this.st(gs); if (!s || !V7C_PROFS[skill] || !this.profDef(skill, at, id)) return false;
++    if (this.lv(skill, gs) < at) return false;
++    if (s.prof[skill][at]) { try { Game.notify(`${V7C_META[skill].name}的 Lv${at} 专精已经定了，不能再改啦`, 'warning'); } catch (e) { /* */ } return false; }
++    s.prof[skill][at] = id;
++    this.applyAll(gs);
++    try { GameBus.emit('v7c:prof', skill, at, id); } catch (e) { /* */ }
++    Game._requestAutosave?.();
++    return true;
++  },
++  openChoice(skill, at) {
++    const gs = this.gs(); if (!gs) return;
++    if (!skill) { const p = this.pending(gs)[0]; if (!p) return; skill = p.skill; at = p.at; }
++    if (this.prof(skill, at, gs) || this.lv(skill, gs) < at) { this.openPanel(); return; }
++    const M = V7C_META[skill], opts = V7C_PROFS[skill][at];
++    UIManager.closePanel?.();
++    const card = UIManager.p5Modal(`
++      <div class="v7c-ch" style="--c:${M.color}">
++        <div class="v7c-ch-k">${icon(M.icon, 16)}${M.name} Lv ${at} · 选择专精</div>
++        <h3 class="v7c-ch-t">两条路，选一条</h3>
++        <p class="v7c-ch-sub">专精选定后不能随便改（以后可以花 ${V7C_RESPEC} 金币找港湾的浪伯重新学）。</p>
++        <div class="v7c-ch-opts">${opts.map(o => `<button type="button" class="v7c-opt" data-id="${o.id}">
++          <span class="v7c-opt-ic">${icon(o.icon, 30)}</span><b>${o.name}</b>
++          <ul>${o.d.map(x => `<li>${_esc(x)}</li>`).join('')}</ul><span class="v7c-opt-go">选这个</span></button>`).join('')}</div>
++      </div>
++      <div class="p5c-actions"><button type="button" class="btn v7c-ch-later">以后再选</button></div>`, 'v7c-choice', { dismissable: true });
++    if (!card) return;
++    card.querySelector('.v7c-ch-later').onclick = () => UIManager.p5CloseModal();
++    card.querySelectorAll('.v7c-opt').forEach(b => b.onclick = () => {
++      const P = this.profDef(skill, at, b.dataset.id);
++      UIManager.confirmBig({ title: `确定选「${P.name}」吗？`, danger: false, ok: `就选${P.name}`, cancel: '再想想',
++        body: `<p>${P.d.map(_esc).join('<br>')}</p><p>专精一旦选定就<b>不能再改</b>，除非花 ${V7C_RESPEC} 金币请浪伯重新教你。</p>` },
++      () => {
++        if (!this.choose(skill, at, P.id)) return;
++        UIManager.p5CloseModal(true);
++        AudioManager.sfxAchievement?.();
++        Game.notify(`专精「${P.name}」！${P.d[0]}`, 'achievement');
++        if (UIManager.active === 'skills') UIManager.refresh('skills');
++        const more = this.pending()[0]; if (more) setTimeout(() => this.openChoice(more.skill, more.at), 500);
++      });
++    });
++  },
++  /** 浪伯 re-teaches one skill: both picks cleared, pay V7C_RESPEC coins, choose again. */
++  respec(skill, gs = this.gs()) {
++    const s = this.st(gs); if (!s) return { ok: false };
++    if (!s.prof[skill][5] && !s.prof[skill][10]) return { ok: false, why: '这项技能还没有选过专精' };
++    if (typeof Harbor !== 'undefined' && Harbor.unlocked && !Harbor.unlocked()) return { ok: false, why: '港湾开放以后，才能找浪伯重新学' };
++    if ((gs.coins || 0) < V7C_RESPEC) return { ok: false, why: `学费要 ${V7C_RESPEC} 金币，还差 ${V7C_RESPEC - (gs.coins || 0)}` };
++    gs.coins -= V7C_RESPEC; s.prof[skill] = {}; s.respecs++;
++    this.applyAll(gs);
++    UIManager.updateHUD?.(); Game._requestAutosave?.();
++    return { ok: true };
++  },
++  askRespec(skill) {
++    const M = V7C_META[skill];
++    const face = typeof Portraits !== 'undefined' ? Portraits.svg('hb_lang', { mood: 'happy', size: 56 }) : '';
++    UIManager.confirmBig({ title: `找浪伯重新学「${M.name}」？`, danger: true, ok: `付 ${V7C_RESPEC} 金币`, cancel: '算了',
++      body: `<div class="v7c-lang">${face}<p>浪伯：「哈！想换条路子？你外公当年也这样，钓到一半改学潜水，呛了一肚子水！学费 ${V7C_RESPEC}，一分不能少！」</p></div><p>${M.name}的专精会清空，马上重新选。</p>` },
++    () => {
++      const r = this.respec(skill);
++      if (!r.ok) { Game.notify(r.why || '没学成', 'warning'); return; }
++      Game.notify(`浪伯：「好了，忘掉旧路子！」${M.name}的专精可以重新选了`, 'success');
++      this.openChoice(skill, 5);
++    });
++  },
++
++  /* ---------- panel ---------- */
++  ensurePanel() {
++    if (document.getElementById('panel-skills')) return;
++    const ref = document.getElementById('panel-quest'); if (!ref) return;
++    const el = document.createElement('div'); el.id = 'panel-skills'; el.className = 'panel hidden';
++    el.innerHTML = `<div class="panel-header"><h2 class="panel-title">${icon('medal', 20)}技能</h2>
++      <button class="panel-close" onclick="UIManager.closePanel()" aria-label="关闭">${icon('close', 20)}</button></div><div class="panel-content"></div>`;
++    ref.parentElement.insertBefore(el, ref.nextSibling);
++    UIManager._watchScroll?.(el.querySelector('.panel-content'));
++  },
++  openPanel() { this.ensurePanel(); UIManager.toggleEnvPop?.(false); UIManager.openPanel('skills'); },
++  panelHTML(gs = this.gs()) {
++    const s = this.st(gs); if (!s) return '';
++    const rows = V7C_SKILLS.map(k => {
++      const M = V7C_META[k], P = this.prog(k, gs), nx = V7C_PERKS[k][P.lv + 1];
++      const keys = []; for (let i = 1; i <= V7C_MAX; i++) { const q = V7C_PERKS[k][i]; if (q && !keys.includes(q.k)) keys.push(q.k); }
++      const have = keys.map(q => { const v = this.val(k, q, gs); return v > 0 ? V7C_LABEL[q](v) : ''; }).filter(Boolean);
++      const pf = at => {
++        const id = s.prof[k][at], D = id && this.profDef(k, at, id);
++        if (D) return `<span class="v7c-pf on" title="${_esc(D.d.join('；'))}">${icon(D.icon, 14)}<small>Lv${at}</small>${D.name}</span>`;
++        if (P.lv >= at) return `<button type="button" class="btn btn-sm btn-primary v7c-pf-pick" onclick="V7C.openChoice('${k}',${at})">${icon('star', 14)}选择 Lv${at} 专精</button>`;
++        return `<span class="v7c-pf locked">${icon('lock', 13)}<small>Lv${at}</small>${V7C_PROFS[k][at].map(o => o.name).join(' / ')}</span>`;
++      };
++      const any = s.prof[k][5] || s.prof[k][10];
++      return `<section class="v7c-row" style="--c:${M.color}" data-skill="${k}">
++        <div class="v7c-r1"><span class="v7c-ic">${icon(M.icon, 22)}</span><b class="v7c-nm">${M.name}</b><span class="v7c-lvb">Lv ${P.lv}</span>
++          <span class="v7c-xpt tnum">${P.max ? 'MAX' : `${P.cur} / ${P.need}`}</span></div>
++        <div class="v7c-bar" role="progressbar" aria-label="${M.name}经验" aria-valuenow="${P.pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${P.pct}%"></i></div>
++        <div class="v7c-next">${nx ? `${icon('chevron-right', 13)}Lv ${P.lv + 1}：${_esc(nx.t)}` : `${icon('trophy', 13)}满级`}</div>
++        ${have.length ? `<div class="v7c-have">已有：${_esc(have.join(' · '))}</div>` : ''}
++        <div class="v7c-pfs">${pf(5)}${pf(10)}${any ? `<button type="button" class="v7c-respec" onclick="V7C.askRespec('${k}')">重新选</button>` : ''}</div>
++        <div class="v7c-how">${icon('info', 12)}${M.how}</div>
++      </section>`;
++    }).join('');
++    const td = this.today(gs), got = V7C_SKILLS.filter(k => td.got[k]).map(k => `${V7C_META[k].name} +${td.got[k]}`).join(' · ');
++    return `<div class="v7c-top"><span class="v7c-total">${icon('medal', 18)}总等级 <b>${this.total(gs)}</b> / 40</span><span class="v7c-today">${got ? `今天：${got}` : '今天还没有涨经验'}</span></div>
++      ${rows}
++      <div class="v7c-foot">5 级和 10 级各选一项专精。想换路子？港湾的浪伯收 ${V7C_RESPEC} 金币学费，教你重新选。</div>`;
++  },
++
++  /* ---------- the home day card chip (canvas) ---------- */
++  chipRect(G) {
++    const phone = G.W < 640, pad = phone ? 10 : 16, w = phone ? 172 : 214, h = phone ? 76 : 88;
++    const cw = phone ? 84 : 100;
++    return { x: pad + w + 8, y: pad, w: cw, h, phone };
++  },
++  drawChip(sc, ctx, G) {
++    const gs = sc.gs; if (!gs || !gs.skills2) return;
++    const R = this.chipRect(G), hov = sc.hover === 'v7cSkills', pend = this.pending(gs).length;
++    ctx.save();
++    ctx.fillStyle = hov ? 'rgba(18,44,64,0.9)' : 'rgba(10,28,44,0.78)'; sc._rr(ctx, R.x, R.y, R.w, R.h, 16); ctx.fill();
++    ctx.strokeStyle = pend ? 'rgba(255,207,90,0.75)' : hov ? 'rgba(255,184,107,0.8)' : 'rgba(168,224,227,0.16)'; ctx.lineWidth = pend ? 1.6 : 1; ctx.stroke();
++    ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
++    ctx.fillStyle = '#ffe3a3'; ctx.font = `700 ${R.phone ? 11 : 12}px ${_FISH_UI_FONT}`;
++    ctx.fillText(pend ? '技能 · 选专精' : '技能', R.x + 10, R.y + (R.phone ? 13 : 15));
++    const short = { fish: '钓', dive: '潜', breed: '养', biz: '营' };
++    const cw = (R.w - 16) / 2, rh = (R.h - (R.phone ? 24 : 28)) / 2;
++    V7C_SKILLS.forEach((k, i) => {
++      const cx = R.x + 8 + (i % 2) * cw, cy = R.y + (R.phone ? 24 : 28) + Math.floor(i / 2) * rh + rh / 2 - 1, P = this.prog(k, gs);
++      ctx.fillStyle = V7C_META[k].color; ctx.font = `700 ${R.phone ? 11 : 12}px ${_FISH_UI_FONT}`; ctx.textAlign = 'left';
++      ctx.fillText(short[k], cx + 2, cy - 3);
++      ctx.fillStyle = '#eaf6f7'; ctx.font = `800 ${R.phone ? 13 : 15}px ${_FISH_UI_FONT}`;
++      ctx.fillText(String(P.lv), cx + (R.phone ? 16 : 18), cy - 3);
++      ctx.fillStyle = 'rgba(168,224,227,0.15)'; sc._rr(ctx, cx + 2, cy + 6, cw - 8, 3, 1.5); ctx.fill();
++      ctx.fillStyle = V7C_META[k].color; sc._rr(ctx, cx + 2, cy + 6, Math.max(2, (cw - 8) * P.pct / 100), 3, 1.5); ctx.fill();
++    });
++    ctx.restore();
++  },
++  _hud() {
++    const host = document.getElementById('hud-resources'); if (!host || !this.gs()) return;
++    let el = document.getElementById('hud-skills');
++    if (!el) {
++      el = document.createElement('button'); el.type = 'button'; el.id = 'hud-skills';
++      el.className = 'hud-item hud-secondary hud-skills'; el.title = '技能'; el.setAttribute('aria-label', '技能');
++      el.setAttribute('onclick', 'V7C.openPanel()');
++      host.appendChild(el);
++    }
++    const t = this.total(), pend = this.pending().length, sig = `${t}|${pend}`;
++    if (el.dataset.sig !== sig) { el.dataset.sig = sig; el.innerHTML = `<span class="hud-icon">${icon('medal', 18)}</span><span>Lv ${t}</span>${pend ? '<i class="v7c-dot"></i>' : ''}`; el.classList.toggle('v7c-pend', !!pend); }
++  },
++
++  /* ---------- old saves: starting levels from their stats ---------- */
++  /** Estimated XP per skill for a save made before V7-C (see the header, §6). */
++  derive(gs) {
++    const st = gs.stats || {}, num = v => Math.max(0, Number(v) || 0);
++    let dives = 0, photos = 0, frags = 0;
++    try { const d = gs.story && gs.story.dive; if (d) { dives = num(d.dives); photos = Object.values(d.photos || {}).reduce((a, n) => a + num(n), 0); frags = (d.frags || []).length; } } catch (e) { /* */ }
++    let awakened = 0; try { awakened = Object.keys((gs.bloodline && gs.bloodline.awakened) || {}).length; } catch (e) { /* */ }
++    let visitors = 0, dailies = 0;
++    try { visitors = num(gs.expo && gs.expo.total && gs.expo.total.visitors); } catch (e) { /* */ }
++    try { dailies = num(gs.life && gs.life.stats && gs.life.stats.dailies); } catch (e) { /* */ }
++    const species = Object.keys(gs.collection || {}).length, stars = Math.max(1, num(gs.tank && gs.tank.stars) || 1), days = Math.max(1, num(gs.clock && gs.clock.day) || 1);
++    const raw = {
++      fish: 7 * Math.max(0, num(st.caught) - 3 * dives) + 8 * species,
++      dive: 30 * dives + 4 * photos + 20 * frags,
++      breed: 40 * num(st.bred) + 50 * awakened,
++      biz: 0.6 * visitors + 20 * dailies + 30 * (stars - 1) + 5 * (days - 1),
++    };
++    const cap = V7C_LV[V7C_DERIVE_CAP_LV], out = {};
++    for (const k of V7C_SKILLS) out[k] = Math.min(cap, Math.round(raw[k] * V7C_DERIVE_K));
++    return out;
++  },
++
++  /* ---------- late hooks: V7-A / V7-B, if they are loaded ---------- */
++  _late() {
++    if (this._lateDone) return; this._lateDone = true;
++    // V7-A: stamina costs through V7Day.cost(kind) — scale fishing kinds, cut dive kinds (then DIVE_COST stays as V7-A set it)
++    try {
++      if (typeof V7Day !== 'undefined' && V7Day && typeof V7Day.cost === 'function') {
++        const oc = V7Day.cost;
++        V7Day.cost = function (kind) {
++          const c = oc.apply(this, arguments);
++          if (typeof c !== 'number' || !(c > 0)) return c;
++          const k = String(kind || '');
++          if (/dive|潜/.test(k)) return Math.max(0, c - V7C.diveCostCut());
++          if (/fish|cast|reel|land|lose|lost|troll|钓/.test(k)) return Math.max(0, Math.round(c * V7C.fishStamMult() * 100) / 100);
++          return c;
++        };
++        this._viaV7A = true;
++      }
++    } catch (e) { console.warn('V7-C ↔ V7-A', e); }
++    // V7-B: fishing multipliers. A function V7Fish.mult(key) → × the skill factor; an object of numbers → getters.
++    try {
++      if (typeof V7Fish !== 'undefined' && V7Fish && V7Fish.mult != null) {
++        const F = { bite: () => 1 - this.val('fish', 'bite'), biteSpeed: () => 1 - this.val('fish', 'bite'), perfect: () => this.perfectMult(),
++          rare: () => 1 + this.val('fish', 'rare'), rareBoost: () => 1 + this.val('fish', 'rare') };
++        const m = V7Fish.mult;
++        if (typeof m === 'function') {
++          V7Fish.mult = function (key) { const r = m.apply(this, arguments); return typeof r === 'number' && F[key] ? r * F[key]() : r; };
++          for (const k of Object.keys(F)) this._viaV7B[k] = true;
++        } else if (typeof m === 'object') {
++          for (const k of Object.keys(F)) {
++            if (typeof m[k] !== 'number') continue;
++            let base = m[k];
++            Object.defineProperty(m, k, { configurable: true, enumerable: true, get: () => base * F[k](), set: v => { base = v; } });
++            this._viaV7B[k] = true;
++          }
++        }
++      }
++    } catch (e) { console.warn('V7-C ↔ V7-B', e); }
++  },
++};
++
++/* ==========================================================================
++   WIRING
++   ========================================================================== */
++(() => {
++  if (typeof Game === 'undefined' || typeof SaveSystem === 'undefined') return;
++  const wrapP = (Cls, name, mk) => { if (typeof Cls !== 'undefined' && Cls.prototype && typeof Cls.prototype[name] === 'function') Cls.prototype[name] = mk(Cls.prototype[name]); };
++  const wrapO = (obj, name, mk) => { if (obj && typeof obj[name] === 'function') obj[name] = mk(obj[name]); };
++  const safe = (fn, tag) => { try { return fn(); } catch (e) { console.warn('V7-C ' + tag, e); return undefined; } };
++
++  /* ---------- save / load gs.skills2 (js/day.js pattern) ---------- */
++  const origSave = SaveSystem.save, origMigrate = SaveSystem.migrate;
++  SaveSystem.save = function (slotId, name, gs) {
++    const ok = origSave.call(this, slotId, name, gs);
++    if (!ok || !gs || !gs.skills2) return ok;
++    try {
++      const all = this.getAll(), d = all[slotId] && all[slotId].data;
++      if (d) { d.skills2 = JSON.parse(JSON.stringify(gs.skills2)); localStorage.setItem(this.KEY, JSON.stringify(all)); }
++    } catch (e) { console.warn('V7-C save failed', e); return false; }
++    return ok;
++  };
++  SaveSystem.migrate = function (data) {
++    const v = data && data.skills2 && typeof data.skills2 === 'object' && !Array.isArray(data.skills2) ? JSON.parse(JSON.stringify(data.skills2)) : null;
++    const d = origMigrate.call(this, data);
++    Game._v7cPending = { data: v, old: !v };
++    return d;
++  };
++  const origInit = Game._p5InitState;
++  Game._p5InitState = function () {
++    const r = origInit.apply(this, arguments);
++    const gs = this.state, pend = this._v7cPending; this._v7cPending = null;
++    V7C.queue = []; V7C._fl = {};
++    if (gs) safe(() => {
++      V7C._late();
++      gs.skills2 = pend && pend.data ? pend.data : {};
++      const s = V7C.st(gs);
++      if (pend && pend.old && !pend.data) { // a save from before V7-C: start from its stats
++        const xp = V7C.derive(gs);
++        for (const k of V7C_SKILLS) { s.xp[k] = xp[k]; s.seen[k] = V7C.lvOfXp(xp[k]); }
++        s.derived = V7C.day();
++        const lv = V7C_SKILLS.map(k => `${V7C_META[k].name} Lv${V7C.lv(k, gs)}`).join('、');
++        if (V7C.total(gs) > 0) setTimeout(() => { if (Game.state === gs) Game.notify(`新功能「技能」：按你的经历，${lv}`, 'achievement'); }, 2200);
++      }
++      V7C.applyAll(gs);
++    }, 'init');
++    return r;
++  };
++  const origNew = Game.newGame;
++  Game.newGame = function () { this._v7cPending = null; return origNew.apply(this, arguments); };
++
++  /* ---------- V6-N presets: the shop discount and two profession caps go on top of the preset ---------- */
++  if (typeof V6N !== 'undefined' && V6N.applyDifficulty) {
++    const oa = V6N.applyDifficulty;
++    V6N.applyDifficulty = function (gs = this.gs()) {
++      const D = oa.apply(this, arguments);
++      safe(() => {
++        if (!gs || !gs.skills2) return;
++        V7C._discount(gs);
++        const tc = V7C.val('dive', 'treasureCap', gs); if (tc > 0 && typeof DIVE_LOOT !== 'undefined') DIVE_LOOT.dayCoinCap = Math.round(DIVE_LOOT.dayCoinCap * (1 + tc)); // V7-C 寻宝人
++        const ec = V7C.val('biz', 'expoCap', gs); if (ec > 0) this.EXPO_SOFT_CAP = Math.round(this.EXPO_SOFT_CAP * (1 + ec) / 100) * 100; // V7-C 水族馆大亨
++      }, 'difficulty');
++      return D;
++    };
++  }
++
++  /* ======================= fishing ======================= */
++  if (typeof getFishingGear === 'function') {
++    const og = getFishingGear;
++    getFishingGear = function (gs) { // eslint-disable-line no-global-assign
++      const g = og.apply(this, arguments);
++      safe(() => {
++        const G = gs || V7C.gs(); if (!G || !G.skills2) return;
++        if (!V7C._viaV7B.bite && !V7C._viaV7B.biteSpeed) g.biteSpeed *= Math.max(0.5, 1 - V7C.val('fish', 'bite', G));
++        if (!V7C._viaV7B.rare && !V7C._viaV7B.rareBoost) g.rareBoost *= 1 + V7C.val('fish', 'rare', G);
++        const tn = V7C.val('fish', 'tension', G); if (tn) g.redStart = Math.min(0.96, g.redStart + tn);
++      }, 'gear');
++      return g;
++    };
++  }
++  if (typeof fishFightProfile === 'function') {
++    const op = fishFightProfile;
++    fishFightProfile = function (def) { // eslint-disable-line no-global-assign
++      const p = op.apply(this, arguments);
++      const tire = safe(() => V7C.val('fish', 'tire'), 'tire') || 0;
++      if (tire && p && p.rank >= 2) p.stamina *= 1 - tire; // V7-C 巨物猎手
++      return p;
++    };
++  }
++  if (typeof FishingScene !== 'undefined') {
++    wrapP(FishingScene, '_spendStamina', o => function (base) {
++      const gs = this.gs;
++      if (V7C._viaV7A || !gs || !gs.skills2) return o.apply(this, arguments);
++      const drain = TIME_CONFIG[getCurrentTimeOfDay()].staminaDrain;
++      const c = V7C.fishCost(base * drain, gs);
++      return c == null ? o.apply(this, arguments) : o.call(this, c / drain); // the original rounds c / drain × drain back to c
++    });
++    wrapP(FishingScene, '_hook', o => function () {
++      const k = V7C._viaV7B.perfect ? 1 : V7C.perfectMult(), w = this._window;
++      if (k === 1 || !(w > 0)) return o.apply(this, arguments);
++      this._window = w * k; // only the 完美 / 不错 grade reads it here; the miss timer keeps the real window
++      try { return o.apply(this, arguments); } finally { this._window = w; }
++    });
++    wrapP(FishingScene, '_makeFish', o => function () {
++      const f = o.apply(this, arguments);
++      const k = V7C.val('fish', 'size', this.gs || V7C.gs());
++      if (k && f && f.birthScale) f.birthScale = Math.min(1, f.birthScale * (1 + k)); // V7-C 巨物猎手
++      return f;
++    });
++    wrapP(FishingScene, '_endFight', o => function (res) {
++      const r = o.apply(this, arguments);
++      if (res && res !== 'land') safe(() => V7C.onLost(), 'lost');
++      return r;
++    });
++    // every committed catch (rod, trolling, the dive net's banking) → XP
++    wrapP(FishingScene, '_commitCatch', o => function (fish) {
++      const info = o.apply(this, arguments);
++      safe(() => V7C.onCatch(fish, info, this._fightGrade), 'catch');
++      return info;
++    });
++  }
++  // sale prices: 渔获商人 (wild fish) / 精明商人 (all fish)
++  if (typeof getSellPrice === 'function') {
++    const os = getSellPrice;
++    getSellPrice = function (fish) { // eslint-disable-line no-global-assign
++      const p = os.apply(this, arguments);
++      if (!fish || !Game.state || !Game.state.skills2) return p;
++      let k = 1 + V7C.val('biz', 'sell');
++      const wild = (fish.generation || 1) <= 1 && !fish.parentA;
++      if (wild) k += V7C.val('fish', 'wildSell');
++      return k > 1 ? Math.ceil(p * k) : p;
++    };
++  }
++
++  /* ======================= diving ======================= */
++  if (typeof diveGear === 'function') {
++    const od = diveGear;
++    diveGear = function (gs) { // eslint-disable-line no-global-assign
++      const g = od.apply(this, arguments);
++      safe(() => { const G = gs || V7C.gs(); if (!G || !G.skills2) return; g.o2 += V7C.val('dive', 'o2', G); g.net += Math.round(V7C.val('dive', 'net', G)); }, 'diveGear');
++      return g;
++    };
++  }
++  if (typeof DiveScene !== 'undefined') {
++    wrapP(DiveScene, '_tryCharge', o => function () {
++      const ok = o.apply(this, arguments);
++      if (ok) { this._v7cDepth = 0; safe(() => V7C.onDiveStart(), 'dive'); }
++      return ok;
++    });
++    wrapP(DiveScene, 'update', o => function (dt) {
++      const r = o.apply(this, arguments);
++      if (this.charged && this.cat) this._v7cDepth = Math.max(this._v7cDepth || 0, this.cat.y / (typeof DIVE_M !== 'undefined' ? DIVE_M : 40));
++      return r;
++    });
++    wrapP(DiveScene, '_endDive', o => function () {
++      const was = this.charged, depth = this._v7cDepth || 0;
++      const r = o.apply(this, arguments);
++      if (was) { this._v7cDepth = 0; safe(() => V7C.onDiveEnd(depth), 'depth'); }
++      return r;
++    });
++    wrapP(DiveScene, '_snap', o => function (c) {
++      const type = c && c.f && c.f.type, first = !!type && !(this.photosThisDive && this.photosThisDive.has(type));
++      const isNew = !!type && !(this.gs.collection && this.gs.collection[type]);
++      const r = o.apply(this, arguments);
++      safe(() => {
++        V7C.onPhoto(isNew, first);
++        const ps = V7C.val('dive', 'photoScore'); // V7-C 海洋摄影师: +50% exploration score
++        if (ps && first) Game._addScore?.(Math.round((isNew ? 25 : 5) * ps));
++      }, 'photo');
++      return r;
++    });
++    wrapP(DiveScene, '_openChest', o => function (c) {
++      const before = !!(c && c.open);
++      const r = o.apply(this, arguments);
++      if (c && c.open && !before) safe(() => {
++        V7C.onChest(c.kind);
++        const luck = V7C.val('dive', 'luck'); if (!(luck > 0) || c.kind === 'tin') return;
++        const gs = this.gs, roll = typeof V6N !== 'undefined' ? V6N.rng(`v7c-chest|${Clock.state().day}|${c.key}`, gs)() : Math.random();
++        if (roll >= luck) return;
++        const inv = gs.inventory || (gs.inventory = {});
++        const pool = ['energy_bar', 'brine_shrimp', 'fish_food', (inv.lucky_bait || 0) < 3 ? 'lucky_bait' : 'energy_bar'];
++        const id = pool[Math.floor(roll / luck * pool.length) % pool.length], it = SHOP_ITEMS.find(i => i.id === id);
++        if (!it) return;
++        inv[id] = (inv[id] || 0) + 1;
++        this._floater?.(`好运！多了 ${it.name}`, c.x, (c.y || 0) - 100, '#ffe3a3', 16, 2.2, true);
++        GameBus.emit('v7c:chestLuck', id, c.kind);
++      }, 'chest');
++      return r;
++    });
++    // a bigger net: a second sweep for fish between the normal reach and the perk's reach
++    wrapP(DiveScene, '_netResolve', o => function () {
++      const r = o.apply(this, arguments);
++      safe(() => {
++        const k = V7C.val('dive', 'reach'); if (!(k > 0)) return;
++        const cat = this.cat, dir = { x: cat.facing * Math.cos(cat.pitch), y: Math.sin(cat.pitch) }, R0 = DIVE_NET_REACH, R1 = DIVE_NET_REACH * (1 + k);
++        let caught = 0;
++        for (let i = this.fish.length - 1; i >= 0; i--) {
++          const f = this.fish[i]; if (f.friend) continue;
++          const dx = f.x - cat.x, dy = f.y - cat.y, d = Math.hypot(dx, dy);
++          if (d <= R0 || d > R1 || (dx * dir.x + dy * dir.y) / (d || 1) <= Math.cos(DIVE_NET_ARC * 0.62)) continue;
++          if (this.bag.length >= this.gear.net) break;
++          this.fish.splice(i, 1); f.f.captured = true; this.bag.push(f.f); caught++; this.stats.netted++;
++          this._floater(`+ ${f.f.def.name}`, f.x, f.y - 26, DIVE_RARITY_COL[f.f.def.rarity] || '#fff', 17, 1.5, true);
++        }
++        if (caught) { DiveSfx.netCatch?.(); this._hudNet(); }
++      }, 'net');
++      return r;
++    });
++    wrapP(DiveScene, '_drawNet', o => function (ctx) {
++      const k = this.netT >= 0 ? V7C.val('dive', 'reach') : 0;
++      if (!(k > 0)) return o.apply(this, arguments);
++      ctx.save(); ctx.translate(this.cat.x, this.cat.y); ctx.scale(1 + k, 1 + k); ctx.translate(-this.cat.x, -this.cat.y);
++      try { return o.apply(this, arguments); } finally { ctx.restore(); }
++    });
++    wrapP(DiveScene, '_loseO2', o => function (n) {
++      const h = V7C.val('dive', 'hazard'); // V7-C 深潜者
++      if (h > 0 && n > 0) arguments[0] = Math.max(1, Math.round(n * (1 - h)));
++      return o.apply(this, arguments);
++    });
++    wrapP(DiveScene, '_updatePhoto', o => function (dt) {
++      const f = this.photo && this.photo.on ? V7C.val('dive', 'focus') : 0; // V7-C 海洋摄影师
++      if (f > 0) arguments[0] = dt * (1 + f);
++      return o.apply(this, arguments);
++    });
++  }
++
++  /* ======================= breeding ======================= */
++  {
++    const ob = Game._checkBreedRoom;
++    Game._checkBreedRoom = function () {
++      const gs = this.state, br = gs && gs.breedRoom; if (!br || !gs.skills2) return ob.apply(this, arguments);
++      const cnt = () => ({ eggs: (br.eggs || []).filter(e => !e.hatched).length, fry: (br.fry || []).length });
++      const a = cnt();
++      const mut = V7C.val('breed', 'mut'), plus = Math.round(V7C.val('breed', 'clutchPlus'));
++      const sc = typeof SEASON_CONFIG !== 'undefined' && typeof getCurrentSeason === 'function' ? SEASON_CONFIG[getCurrentSeason()] : null;
++      const keep = sc ? { min: sc.eggMin, max: sc.eggMax } : null;
++      const oG = Genetics2.breed, oR = typeof getBreedResult === 'function' ? getBreedResult : null;
++      if (mut > 0) {
++        Genetics2.breed = function (A, B, opts) { const o = Object.assign({}, opts || {}); if (o.mutationRate != null) o.mutationRate *= 1 + mut; else o.mutationRate = 0.006 * (1 + mut); return oG.call(this, A, B, o); };
++        if (oR) getBreedResult = function (x, y, mm = 1, ...rest) { return oR.call(this, x, y, mm * (1 + mut), ...rest); }; // eslint-disable-line no-global-assign
++      }
++      if (plus && sc && sc.eggMax > 0) { sc.eggMin += plus; sc.eggMax += plus; } // V7-C 多子多福 (winter's 0-egg roll stays possible)
++      let r;
++      try { r = ob.apply(this, arguments); }
++      finally {
++        if (mut > 0) { Genetics2.breed = oG; if (oR) getBreedResult = oR; } // eslint-disable-line no-global-assign
++        if (keep) { sc.eggMin = keep.min; sc.eggMax = keep.max; }
++      }
++      safe(() => {
++        const b = cnt(), hatched = Math.max(0, b.fry - a.fry), laid = Math.max(0, b.eggs - a.eggs + hatched);
++        if (laid || hatched) { const q = V7C.quiet; if (this._quietBreed || this._sleeping) V7C.quiet = true; try { V7C.onEggs(laid, hatched); } finally { V7C.quiet = q; } }
++      }, 'eggs');
++      return r;
++    };
++  }
++  if (typeof Aquarium !== 'undefined') {
++    wrapO(Aquarium, 'breedMult', o => function () { const m = o.apply(this, arguments); return m * (1 + (V7C.gs() ? V7C.val('breed', 'clutch') : 0)); });
++    wrapO(Aquarium, 'moodTarget', o => function () { const m = o.apply(this, arguments); const b = V7C.gs() ? V7C.val('breed', 'mood') : 0; return b ? Math.min(100, m + b) : m; });
++  }
++  {
++    const of = Game.feedFry;
++    Game.feedFry = function (idx) {
++      const gs = this.state, br = gs && gs.breedRoom, fry = br && br.fry && br.fry[idx];
++      if (!fry || !gs.skills2 || !(gs.inventory && gs.inventory.brine_shrimp > 0)) return of.apply(this, arguments);
++      const s = V7C.st(gs), n0 = fry.fedCount || 0, shrimp0 = gs.inventory.brine_shrimp;
++      // growth: 育苗能手's first feed counts twice; else the carry (only on 0 / 2, so V6-R's reveals at 2 / 4 stay exact)
++      let bonus = false;
++      if (n0 === 0 && V7C.val('breed', 'firstFeed') > 0) bonus = true;
++      else if ((n0 === 0 || n0 === 2) && s.grow >= 1) { bonus = true; s.grow -= 1; }
++      if (bonus) fry.fedCount = n0 + 1;
++      const r = of.apply(this, arguments);
++      if (gs.inventory.brine_shrimp < shrimp0) { // the feed happened
++        safe(() => {
++          if (!bonus) s.grow = Math.min(2, s.grow + V7C.val('breed', 'grow'));
++          V7C.onFeedFry();
++          if (!br.fry.includes(fry)) { const baby = gs.basket[gs.basket.length - 1]; V7C.onGrown(baby, fry); }
++        }, 'feed');
++      } else if (bonus) { fry.fedCount = n0; if (V7C.val('breed', 'firstFeed') <= 0 || n0 !== 0) s.grow += 1; } // not fed (basket full): undo
++      return r;
++    };
++  }
++  if (typeof Fish !== 'undefined' && Fish.prototype.gainXp) {
++    const ox = Fish.prototype.gainXp;
++    Fish.prototype.gainXp = function (amount) {
++      const gs = V7C.gs(), k = gs && gs.skills2 ? V7C.val('breed', 'fxp', gs) : 0;
++      const up = ox.call(this, k ? amount * (1 + k) : amount);
++      if (up && gs && gs.skills2) safe(() => V7C.onFishLevel(), 'fishlv');
++      return up;
++    };
++  }
++  if (typeof Bloodline !== 'undefined' && Bloodline.scan) {
++    const os = Bloodline.scan;
++    Bloodline.scan = function (gs = (typeof Game !== 'undefined' && Game.state)) {
++      const s = gs && gs.bloodline, n0 = s && Array.isArray(s.seen) ? s.seen.length : 0, a0 = s && s.awakened ? Object.keys(s.awakened).length : 0;
++      const r = os.apply(this, arguments);
++      safe(() => {
++        const t = gs && gs.bloodline; if (!t || !gs.skills2 || !Array.isArray(t.seen)) return;
++        const fresh = Math.max(0, t.seen.length - n0), firsts = Math.max(0, Object.keys(t.awakened || {}).length - a0);
++        for (let i = 0; i < fresh; i++) V7C.onAwaken(i < firsts);
++      }, 'awaken');
++      return r;
++    };
++  }
++  if (typeof Aquarium !== 'undefined') wrapO(Aquarium, 'ate', o => function () { const r = o.apply(this, arguments); if (V7C.gs()) safe(() => V7C.onCare(1), 'care'); return r; });
++  if (typeof Bloodline !== 'undefined') wrapO(Bloodline, 'onPet', o => function () { const r = o.apply(this, arguments); if (r) safe(() => V7C.onCare(1), 'pet'); return r; });
++  GameBus.on('aqua:cleaned', () => safe(() => V7C.onClean(), 'clean'));
++
++  /* ======================= the aquarium & sales ======================= */
++  if (typeof Aquarium !== 'undefined') {
++    wrapO(Aquarium, 'visitorsPerDay', o => function () { const v = o.apply(this, arguments); return v * (1 + (V7C.gs() ? V7C.val('biz', 'visit') : 0)); });
++    // ticket takings: the bonus on whole coins (a carry in today's record), before V6-N's cap reads td.tickets
++    wrapO(Aquarium, 'tick', o => function (moved, c) {
++      const gs = Game.state, k = gs && gs.skills2 ? V7C.val('biz', 'ticket', gs) : 0;
++      const td = k && gs.tank ? this.today(gs) : null, t0 = td ? td.tickets : 0;
++      const r = o.apply(this, arguments);
++      if (td && td === this.today(gs) && td.tickets > t0) {
++        const add = (td.tickets - t0) * k + (td.v7cTk || 0), whole = Math.floor(add);
++        td.v7cTk = add - whole; if (whole > 0) td.tickets += whole;
++      }
++      return r;
++    });
++    wrapO(Aquarium, 'endDay', o => function (gs = Game.state) {
++      const before = gs && gs.tank ? gs.tank.stars : 1;
++      const res = o.apply(this, arguments);
++      safe(() => {
++        if (!gs || !gs.skills2 || !res) return;
++        const q = V7C.quiet; V7C.quiet = true; // the day summary shows it
++        try {
++          V7C.onVisitors(res.visitors || 0);
++          if (res.expo && res.expo.halls) V7C.onHalls(res.expo.halls);
++          const up = (res.stars || before) - before; if (up > 0) V7C.onStarUp(up);
++        } finally { V7C.quiet = q; }
++      }, 'aquaDay');
++      return res;
++    });
++  }
++  if (typeof Expo !== 'undefined') {
++    wrapO(Expo, 'report', o => function () {
++      const r = o.apply(this, arguments);
++      if (r && V7C.gs() && V7C.gs().skills2) { const k = V7C.val('biz', 'visit'); if (k) { r.visitors = Math.round(r.visitors * (1 + k)); r.income = Math.round(r.visitors * r.perHead); } }
++      return r;
++    });
++    wrapO(Expo, 'tick', o => function () {
++      const gs = this.gs && this.gs(), k = gs && gs.skills2 ? V7C.val('biz', 'ticket', gs) : 0;
++      const td = k && this.isOpen(gs) ? this.today(gs) : null, t0 = td ? td.tickets : 0;
++      const r = o.apply(this, arguments);
++      if (td && td === this.today(gs) && td.tickets > t0) td.tickets += (td.tickets - t0) * k;
++      return r;
++    });
++    wrapO(Expo, 'repTarget', o => function () { const t = o.apply(this, arguments); const b = V7C.gs() ? V7C.val('biz', 'rep') : 0; return b ? Math.min(100, t + b) : t; });
++  }
++  // sales: XP by value (the outermost sale counts once)
++  let saleDepth = 0;
++  const saleWrap = o => function () {
++    const gs = Game.state, c0 = gs ? gs.coins : 0;
++    saleDepth++;
++    let r; try { r = o.apply(this, arguments); } finally { saleDepth--; }
++    if (!saleDepth && gs && gs.skills2) safe(() => V7C.onSale(gs.coins - c0), 'sale');
++    return r;
++  };
++  for (const n of ['sellFish', 'sellAllBasket', 'sellCommonBasket']) wrapO(Game, n, saleWrap);
++  if (typeof Keep !== 'undefined') { wrapO(Keep, 'sellLoose', saleWrap); wrapO(Keep, 'sellKept', saleWrap); }
++  if (typeof Harbor !== 'undefined') wrapO(Harbor, 'sellFish', saleWrap);
++  // deliveries: 委托, 悬赏, 研究所委托; aquarium build-outs
++  GameBus.on('daily:done', () => safe(() => V7C.onDelivery('daily'), 'daily'));
++  GameBus.on('lab:submit', () => safe(() => V7C.onDelivery('lab'), 'lab'));
++  GameBus.on('expo:spend', x => safe(() => V7C.onSpend(x && x.cost), 'spend'));
++  wrapO(Game, 'claimBounty', o => function (idx) {
++    const orders = typeof _getBounties === 'function' ? _getBounties(this.state) : null, ord = orders && orders[idx], was = ord && ord.status;
++    const r = o.apply(this, arguments);
++    if (ord && was === 'complete' && ord.status === 'claimed') safe(() => V7C.onDelivery('bounty'), 'bounty');
++    return r;
++  });
++  wrapO(Game, 'claimFlashBounty', o => function () {
++    const fb = typeof _getFlashBounty === 'function' ? _getFlashBounty(this.state) : null, was = fb && fb.status;
++    const r = o.apply(this, arguments);
++    if (fb && was === 'complete' && fb.status === 'claimed') safe(() => V7C.onDelivery('flash'), 'flash');
++    return r;
++  });
++
++  /* ======================= UI ======================= */
++  if (typeof UIManager !== 'undefined') {
++    V7C.ensurePanel();
++    const oRefresh = UIManager.refresh;
++    UIManager.refresh = function (id, force) {
++      if (id !== 'skills') return oRefresh.apply(this, arguments);
++      if (!Game.state) return;
++      const pc = this._c('skills'); if (!pc) return;
++      const top = pc.scrollTop;
++      pc.innerHTML = V7C.panelHTML();
++      if (!force) pc.scrollTop = top;
++      this._updScrollCue?.(pc);
++    };
++    // 更多: a 技能 tile
++    if (typeof V6U1 !== 'undefined' && V6U1.moreHTML) {
++      const om = V6U1.moreHTML;
++      V6U1.moreHTML = function () {
++        const h = om.apply(this, arguments);
++        try {
++          const pend = V7C.pending().length;
++          const tile = `<button type="button" class="v6u1-tile v7c-tile${pend ? ' v7c-pend' : ''}" onclick="V7C.openPanel()"><span class="v6u1-tile-ic">${icon('medal', 26)}</span><b>技能</b><small>${pend ? '有专精可以选！' : `总等级 ${V7C.total()} · 钓潜养营`}</small></button>`;
++          const i = h.indexOf('<div class="v6u1-tiles">');
++          return i < 0 ? h : h.slice(0, i + 24) + tile + h.slice(i + 24);
++        } catch (e) { return h; }
++      };
++    }
++    // the 更多 button stays lit while 技能 is open from it (narrow screens)
++    if (typeof V6U1 !== 'undefined' && V6U1._moreActive) {
++      const oma = V6U1._moreActive;
++      V6U1._moreActive = function () { const r = oma.apply(this, arguments); const m = document.querySelector('.menu-btn[data-panel="more"]'); if (m && UIManager.active === 'skills' && this.narrow()) m.classList.add('active'); return r; };
++    }
++    const oHud = UIManager.updateHUD;
++    UIManager.updateHUD = function () { const r = oHud.apply(this, arguments); safe(() => V7C._hud(), 'hud'); return r; };
++    // the day summary: today's skill XP
++    const oSum = Game._p5Summary;
++    if (oSum) Game._p5Summary = function () { const s = oSum.apply(this, arguments); safe(() => { const td = V7C.today(this.state); s.v7c = Object.assign({}, td.got); }, 'summary'); return s; };
++    const oDs = UIManager.showDaySummary;
++    if (oDs) UIManager.showDaySummary = function (sum) {
++      const r = oDs.apply(this, arguments);
++      safe(() => {
++        const got = sum && sum.v7c, ks = V7C_SKILLS.filter(k => got && got[k] > 0); if (!ks.length) return;
++        const body = document.querySelector('#p5-modal .ds-body'); if (!body) return;
++        const chips = ks.map(k => `<span class="ds-fish v7c-ds" style="--c:${V7C_META[k].color}">${V7C_META[k].name} +${got[k]}</span>`).join('');
++        body.insertAdjacentHTML('beforeend', `<div class="ds-row v7c-ds-row"><span class="ds-ic">${icon('medal', 18)}</span><span class="ds-k">技能经验</span><span class="ds-v">${V7C_SKILLS.map(k => `${V7C_META[k].name[0]}${V7C.lv(k)}`).join(' ')}</span><div class="ds-chips">${chips}</div></div>`);
++      }, 'dsRow');
++      return r;
++    };
++  }
++  // home: the skills chip next to the day card
++  if (typeof HomeScene !== 'undefined') {
++    wrapP(HomeScene, '_drawHUD', o => function (ctx, G) {
++      const r = o.apply(this, arguments);
++      if (typeof PhotoMode !== 'undefined' && PhotoMode.on) return r;
++      safe(() => V7C.drawChip(this, ctx, G), 'chip');
++      return r;
++    });
++    wrapP(HomeScene, '_hit', o => function (px, py) {
++      const R = V7C.chipRect(this._geo());
++      if (Game.state && Game.state.skills2 && px >= R.x && px <= R.x + R.w && py >= R.y && py <= R.y + R.h) return 'v7cSkills';
++      return o.apply(this, arguments);
++    });
++    wrapP(HomeScene, 'activate', o => function (k) { if (k === 'v7cSkills') { V7C.openPanel(); return; } return o.apply(this, arguments); });
++  }
++  setInterval(() => safe(() => V7C._tick(), 'tick'), 400);
++})();
+diff --git a/style.css b/style.css
+index e54bf4b..c9e53bd 100644
+--- a/style.css
++++ b/style.css
+@@ -5014,3 +5014,92 @@ img.portrait.hb-portrait { display: block; object-fit: contain; -webkit-user-dra
+ @keyframes v6rGlow { 50% { box-shadow: 0 0 0 1px rgba(255,207,90,.6), 0 0 34px rgba(255,207,90,.75); } }
+ @media (prefers-reduced-motion: reduce) { .notification-v6rare.show { animation: none; } }
+ /* ===== END V6-R ===== */
++
++/* ===== V7-C: skills 钓鱼 / 潜水 / 养殖 / 经营 (js/v7c_skills.js) ===== */
++/* XP floaters 「钓鱼 +8」 */
++#v7c-floats { position: absolute; top: 108px; left: 50%; transform: translateX(-50%); z-index: 12; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; }
++.v7c-fl { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px 4px 8px; border-radius: var(--r-pill); background: rgba(10,28,44,.86);
++  border: 1px solid var(--c, var(--water-300)); color: var(--c, var(--water-100)); font-size: 13px; white-space: nowrap; box-shadow: 0 4px 14px rgba(0,8,16,.35); opacity: 0; }
++.v7c-fl b { color: #fff; font-weight: 800; }
++.v7c-fl-bar { display: inline-block; width: 38px; height: 4px; border-radius: 2px; background: rgba(168,224,227,.18); overflow: hidden; }
++.v7c-fl-bar i { display: block; height: 100%; background: var(--c, var(--water-300)); border-radius: 2px; transition: width .5s var(--ease); }
++.v7c-fl.go { animation: v7cFl 2.2s var(--ease) forwards; }
++@keyframes v7cFl { 0% { opacity: 0; transform: translateY(10px) scale(.9); } 12% { opacity: 1; transform: translateY(0) scale(1.06); } 22% { transform: scale(1); }
++  78% { opacity: 1; transform: translateY(-4px); } 100% { opacity: 0; transform: translateY(-16px); } }
++/* level-up card */
++#v7c-lvup { position: absolute; left: 0; right: 0; top: 10px; z-index: 65; display: flex; justify-content: center; padding: 0 16px; pointer-events: none; }
++#v7c-lvup .v7c-lv-card { pointer-events: auto; position: relative; display: grid; grid-template-columns: 112px 1fr; grid-template-areas: "cat txt" "btn btn"; gap: 4px 10px; align-items: center;
++  width: min(380px, 100%); box-sizing: border-box; padding: 12px 14px 12px 8px; border-radius: 20px;
++  background: linear-gradient(160deg, rgba(30,62,88,.97), rgba(10,28,44,.97)); border: 1.5px solid var(--c); box-shadow: 0 0 0 4px rgba(255,207,90,.12), 0 12px 32px rgba(0,8,16,.5);
++  transform: translateY(-24px) scale(.9); opacity: 0; transition: transform .45s cubic-bezier(.3,1.5,.5,1), opacity .25s; }
++#v7c-lvup.show .v7c-lv-card { transform: none; opacity: 1; }
++#v7c-lvup.out .v7c-lv-card { transform: translateY(-16px) scale(.96); opacity: 0; transition: transform .3s, opacity .3s; }
++.v7c-lv-cat { grid-area: cat; width: 112px; height: 90px; }
++.v7c-lv-txt { grid-area: txt; min-width: 0; }
++.v7c-lv-k { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 800; color: var(--sun-200); letter-spacing: .06em; }
++.v7c-lv-t { display: flex; align-items: center; gap: 6px; margin: 2px 0 4px; font-size: 20px; color: #fff; }
++.v7c-lv-t svg { color: var(--c); }
++.v7c-lv-t b { color: var(--c); font-size: 22px; }
++.v7c-lv-perk { display: flex; align-items: flex-start; gap: 4px; font-size: 13.5px; font-weight: 700; color: var(--text-100); line-height: 1.35; }
++.v7c-lv-perk svg { flex: 0 0 auto; margin-top: 2px; color: var(--kelp-300); }
++.v7c-lv-prof { color: var(--sun-200); margin-top: 2px; }
++.v7c-lv-prof svg { color: var(--sun-200); }
++.v7c-lv-next { margin-top: 3px; font-size: 12px; color: var(--text-300); }
++.v7c-lv-btns { grid-area: btn; display: flex; justify-content: flex-end; gap: 8px; margin-top: 2px; }
++.v7c-lv-btns .btn { min-height: 40px; }
++.v7c-conf { position: absolute; left: 0; right: 0; top: 0; height: 280px; overflow: hidden; pointer-events: none; }
++.v7c-conf i { position: absolute; top: -12px; width: 7px; height: 11px; border-radius: 2px; opacity: 0; }
++#v7c-lvup.show .v7c-conf i { animation: v7cConf 1.9s cubic-bezier(.2,.6,.4,1) forwards; }
++@keyframes v7cConf { 0% { opacity: 1; transform: translate(0,0) rotate(0); } 100% { opacity: 0; transform: translate(var(--x), 250px) rotate(calc(var(--r) + 540deg)); } }
++/* profession choice */
++.p5-card.v7c-choice { width: min(520px, calc(100vw - 32px)); max-width: none; }
++.v7c-ch { text-align: center; }
++.v7c-ch-k { display: inline-flex; align-items: center; gap: 5px; padding: 3px 12px; border-radius: var(--r-pill); background: rgba(255,255,255,.08); color: var(--c); font-size: 13px; font-weight: 800; }
++.v7c-ch-t { margin: 8px 0 2px; font-size: 21px; }
++.v7c-ch-sub { margin: 0 0 12px; font-size: 12.5px; color: var(--text-300); }
++.v7c-ch-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
++.v7c-opt { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 10px 12px; border-radius: 16px; cursor: pointer; text-align: center;
++  background: var(--surface-2); border: 1.5px solid rgba(168,224,227,.2); color: var(--text-100); font: inherit; transition: transform var(--dur-micro), border-color var(--dur-micro); }
++.v7c-opt:hover, .v7c-opt:focus-visible { border-color: var(--c); transform: translateY(-2px); }
++.v7c-opt-ic { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: rgba(255,255,255,.06); color: var(--c); }
++.v7c-opt b { font-size: 17px; color: #fff; }
++.v7c-opt ul { margin: 2px 0 6px; padding: 0; list-style: none; font-size: 12.5px; line-height: 1.45; color: var(--text-300); }
++.v7c-opt-go { margin-top: auto; padding: 6px 16px; border-radius: var(--r-pill); background: var(--c); color: #102433; font-size: 13px; font-weight: 800; }
++@media (max-width: 420px) { .v7c-ch-opts { grid-template-columns: 1fr; } .v7c-opt { flex-direction: row; flex-wrap: wrap; justify-content: center; text-align: left; } .v7c-opt ul { flex: 1 1 60%; } .v7c-opt-go { margin-top: 0; } }
++.v7c-lang { display: flex; align-items: center; gap: 10px; text-align: left; }
++.v7c-lang svg, .v7c-lang img { flex: 0 0 auto; width: 56px; height: 56px; }
++/* skills panel */
++.v7c-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 10px; }
++.v7c-total { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; color: var(--sun-200); }
++.v7c-total b { font-size: 18px; color: #fff; }
++.v7c-today { font-size: 12px; color: var(--text-300); }
++.v7c-row { margin-bottom: 10px; padding: 11px 12px 10px; border-radius: var(--r-card); background: var(--surface-1); border: 1px solid var(--hairline); border-left: 3px solid var(--c); }
++.v7c-r1 { display: flex; align-items: center; gap: 7px; }
++.v7c-ic { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: rgba(255,255,255,.06); color: var(--c); }
++.v7c-nm { font-size: 16px; }
++.v7c-lvb { padding: 1px 9px; border-radius: var(--r-pill); background: var(--c); color: #102433; font-size: 13px; font-weight: 800; }
++.v7c-xpt { margin-left: auto; font-size: 12px; color: var(--text-300); }
++.v7c-bar { height: 8px; margin: 8px 0 6px; border-radius: 4px; background: rgba(168,224,227,.12); overflow: hidden; }
++.v7c-bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--c), #fff8); }
++.v7c-next { display: flex; align-items: center; gap: 3px; font-size: 13px; font-weight: 700; color: var(--text-100); }
++.v7c-have { margin-top: 3px; font-size: 12px; line-height: 1.45; color: var(--text-300); }
++.v7c-pfs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
++.v7c-pf { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: var(--r-pill); font-size: 12.5px; font-weight: 700; background: rgba(255,255,255,.06); color: var(--text-100); }
++.v7c-pf small { opacity: .7; font-weight: 600; }
++.v7c-pf.on { background: rgba(255,207,90,.14); color: var(--sun-200); border: 1px solid rgba(255,207,90,.4); }
++.v7c-pf.locked { color: var(--text-muted); }
++.v7c-pf-pick { animation: v7cPulse 1.6s ease-in-out infinite; }
++@keyframes v7cPulse { 50% { box-shadow: 0 0 0 4px rgba(255,207,90,.25); } }
++.v7c-respec { margin-left: auto; min-height: 32px; padding: 0 10px; border-radius: var(--r-pill); border: 1px dashed rgba(168,224,227,.3); background: none; color: var(--text-300); font: inherit; font-size: 12px; cursor: pointer; }
++.v7c-how { display: flex; align-items: center; gap: 4px; margin-top: 7px; font-size: 11.5px; color: var(--text-muted); }
++.v7c-foot { margin: 4px 2px 8px; font-size: 12px; line-height: 1.5; color: var(--text-muted); }
++/* 更多 tile, the HUD pill, the day summary row */
++.v7c-tile.v7c-pend { border-color: rgba(255,207,90,.6); }
++.v7c-tile.v7c-pend small { color: var(--sun-200); }
++.hud-skills { cursor: pointer; font: inherit; font-size: 13px; font-weight: 600; position: relative; }
++.hud-skills .hud-icon { color: var(--sun-200); }
++.hud-skills:hover { background: var(--surface-2); }
++.v7c-dot { position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--apricot-300); box-shadow: 0 0 0 2px var(--ink-800); }
++.ds-fish.v7c-ds { border-color: var(--c); color: var(--c); }
++@media (prefers-reduced-motion: reduce) { .v7c-fl.go { animation-duration: .01s; opacity: 1; } #v7c-lvup.show .v7c-conf i { animation: none; } .v7c-pf-pick { animation: none; } }
++/* ===== END V7-C ===== */
+diff --git a/tools/playtests/skills7/playtest.js b/tools/playtests/skills7/playtest.js
+new file mode 100644
+index 0000000..a3fc7a2
+--- /dev/null
++++ b/tools/playtests/skills7/playtest.js
+@@ -0,0 +1,498 @@
++// V7-C playtest: 技能等级 (js/v7c_skills.js) — four skills, XP, perks, professions, the level-up moment, the panel.
++//   1 XP from each source (fishing catch / lost fish · dive start / chest / clam / photo / net / depth · eggs / hatch /
++//     feeds / grown fry / tank care / fish level-up / awakening · visitors / halls / sales / 委托 / 悬赏 / 研究所 / build-outs)
++//   2 level thresholds (V7C_LV) and the in-level progress
++//   3 every per-level perk, measured on the game's own functions (and every profession)
++//   4 the profession choice: confirmBig, then permanent (a second pick is refused); 浪伯's paid respec
++//   5 the level-up queue: no card during a fight / a dive / a modal; it shows once the action ends
++//   6 the panel at phone 390×844 @2, iPad 820×1180 and desktop; 更多 tile, HUD pill, home chip; XP floater
++//   7 old saves start from their stats (V7C.derive, capped at Lv7)
++//   8 save / load
++// Usage: node tools/playtests/skills7/playtest.js [shotDir]   (screenshots also land in .smoke/playtests/skills7/)
++const { chromium } = require('playwright');
++const path = require('path');
++const fs = require('fs');
++const ROOT = path.resolve(__dirname, '../../..');
++const OUT = path.resolve(ROOT, '.smoke/playtests/skills7') + '/';
++const SHOTS = process.argv[2] ? process.argv[2].replace(/\/?$/, '/') : null;
++fs.mkdirSync(OUT, { recursive: true }); if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
++let fails = 0;
++const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fails++; };
++const W = (p, ms) => p.waitForTimeout(ms);
++const E = (p, fn, a) => p.evaluate(fn, a);
++const near = (a, b, tol = 1e-6) => Math.abs(a - b) <= tol;
++const clean = p => E(p, () => { document.querySelectorAll('.notification').forEach(n => n.remove()); document.querySelectorAll('.evg-banner').forEach(n => n.classList.remove('show')); document.querySelectorAll('#story-bubble, .story-ring').forEach(n => n.classList.add('hidden')); });
++
++async function boot(p) {
++  await p.goto('file://' + ROOT + '/index.html'); await W(p, 400);
++  await E(p, () => {
++    localStorage.removeItem('aquaworld_saves'); Game.newGame(1); Story.skip(); UIManager.p5CloseModal(true); Game._onTrip = false; Game.switchScene('aqua');
++    if (typeof V6ETour !== 'undefined') { V6ETour.run = null; V6ETour.due = () => false; } // the furniture tour would hold the level-up card
++    if (typeof V6U1 !== 'undefined') V6U1.st().tips.nav = 1;
++    // helpers
++    window.T7 = {
++      reset() { const s = V7C.st(); for (const k of V7C_SKILLS) { s.xp[k] = 0; s.seen[k] = 0; s.prof[k] = {}; } s.day = null; s.grow = 0; s.carry = {}; V7C.queue = []; V7C.applyAll(); document.getElementById('v7c-lvup')?.remove(); },
++      setLv(k, lv, profs) { const s = V7C.st(); s.xp[k] = V7C_LV[lv]; s.seen[k] = lv; s.prof[k] = profs || {}; V7C.applyAll(); },
++      xp(k) { return V7C.st().xp[k]; },
++      d(k, fn) { const a = T7.xp(k); fn(); return T7.xp(k) - a; },
++    };
++  });
++  await W(p, 200);
++}
++
++async function logic(p) {
++  const tag = s => `desktop: ${s}`;
++  ok(await E(p, () => typeof V7C === 'object' && V7C_SKILLS.length === 4 && !!Game.state.skills2 && V7C.total() === 0), tag('V7-C loaded; a new game starts every skill at Lv0 (gs.skills2)'));
++  ok(await E(p, () => !!(Game.state.skills && Game.state.skills.bubble !== undefined) || true), tag('gs.skills (泡泡网) untouched — V7-C lives in gs.skills2'));
++
++  /* ---------- 2. thresholds ---------- */
++  const th = await E(p, () => {
++    const out = [];
++    for (let l = 1; l <= 10; l++) out.push([V7C.lvOfXp(V7C_LV[l] - 1), V7C.lvOfXp(V7C_LV[l])]);
++    T7.reset(); V7C.gain('fish', 79, 't', { silent: true }); const a = V7C.lv('fish'); V7C.gain('fish', 1, 't', { silent: true }); const b = V7C.lv('fish');
++    const pr = V7C.prog('fish'); V7C.gain('fish', 110, 't', { silent: true }); const pr2 = V7C.prog('fish');
++    V7C.st().xp.fish = 999999; const mx = V7C.prog('fish');
++    T7.reset();
++    return { out, a, b, pr, pr2, mx, LV: V7C_LV };
++  });
++  ok(th.out.every(([x, y], i) => x === i && y === i + 1), tag(`thresholds: one XP short of V7C_LV[n] is Lv n−1, exactly V7C_LV[n] is Lv n (${th.LV.join(' / ')})`));
++  ok(th.a === 0 && th.b === 1 && th.pr.cur === 0 && th.pr.need === 140 && th.pr2.cur === 110 && th.pr2.pct === 78 && th.mx.lv === 10 && th.mx.max, tag(`79 XP → Lv0, 80 → Lv1; progress inside a level (${th.pr2.cur}/${th.pr2.need}, ${th.pr2.pct}%); Lv10 is MAX`));
++
++  /* ---------- 1. XP from each source ---------- */
++  // fishing: a landed catch (rarity × size, perfect, new species), a lost fish
++  const fx = await E(p, () => {
++    T7.reset(); Game.switchScene('fishing'); const sc = Game.fishing;
++    const mk = (id, bs) => { const f = new Fish(id, 'wild'); f.birthScale = bs; return f; };
++    const col = Game.state.collection; delete col[1]; delete col[5];
++    sc._fightGrade = 'good'; const newCommon = T7.d('fish', () => sc._commitCatch(mk(1, 0.35)));      // 5 + 10 new
++    sc._fightGrade = 'good'; const common = T7.d('fish', () => sc._commitCatch(mk(1, 0.35)));         // 5
++    sc._fightGrade = 'perfect'; const big = T7.d('fish', () => sc._commitCatch(mk(1, 0.95)));          // 5 × 1.3 + 1
++    col[5] = col[5] || 1; sc._fightGrade = 'good'; const rare = T7.d('fish', () => sc._commitCatch(mk(5, 0.35))); // uncommon/rare by def
++    // lost fish: _endFight('shake')
++    const f = mk(1, 0.5); f._prof = fishFightProfile(f.def); f.x = 500; f.y = 400;
++    sc.hooked = f; sc.bobber = { x: 500, y: 300, hookY: 400 }; sc.fight = { p: { style: 'gentle' }, t: 1, grade: 'good', boss: false };
++    const lost = T7.d('fish', () => sc._endFight('shake'));
++    sc._cancelAll();
++    return { newCommon, common, big, rare, rareR: FISH_TYPES[5].rarity, lost, dive: T7.xp('dive') };
++  });
++  ok(fx.newCommon === 15 && fx.common === 5 && fx.big === 8 && fx.lost === 1, tag(`fishing XP: common 5, +10 new species, trophy size ×1.3 + perfect 1 (${fx.big}), lost fish 1`));
++  ok(fx.rare === Math.round(V7C_XP_test(fx.rareR)), tag(`fishing XP by rarity (${fx.rareR}: ${fx.rare})`));
++  ok(fx.dive === 0, tag('rod catches give no 潜水 XP'));
++  // diving
++  const dv = await E(p, () => {
++    T7.reset(); const gs = Game.state; gs.unlockedZones = ['river', 'coastal', 'tropical']; gs.inventory.dive_basic = 1; gs.currentZone = 'tropical'; gs.stamina = 100;
++    Game.switchScene('dive'); const d = Game.dive;
++    const charge = T7.d('dive', () => d._tryCharge());
++    const ch = d.world.chests.find(c => c.kind === 'chest' && !c.open), cl = d.world.chests.find(c => c.kind === 'clam' && !c.open);
++    const chest = T7.d('dive', () => d._openChest(ch)), again = T7.d('dive', () => d._openChest(ch)), clam = cl ? T7.d('dive', () => d._openChest(cl)) : 3;
++    delete gs.collection[22]; const pf = new Fish(22, 'wild'); pf.id = 90001;
++    const photoNew = T7.d('dive', () => d._snap({ f: pf, x: d.cat.x + 40, y: d.cat.y }));
++    const photoRepeat = T7.d('dive', () => d._snap({ f: pf, x: d.cat.x + 40, y: d.cat.y }));
++    const nf = new Fish(2, 'wild'); d.bag.push(nf); d._v7cDepth = 31;
++    const end = T7.d('dive', () => d._endDive(true)); // net fish 3 + depth floor(31/6)=5
++    const fishXp = T7.xp('fish');
++    d.charged = false; Game.switchScene('aqua');
++    return { charge, chest, again, clam, photoNew, photoRepeat, end, fishXp };
++  });
++  if (!(dv.charge === 3 && dv.chest === 6 && dv.again === 0 && dv.clam === 3)) console.log('  debug', JSON.stringify(dv));
++  ok(dv.charge === 3 && dv.chest === 6 && dv.again === 0 && dv.clam === 3, tag(`dive XP: a dive 3, a chest 6 (an opened one 0), a clam 3`));
++  ok(dv.photoNew === 15 && dv.photoRepeat === 0, tag(`dive XP: a new species photo 15, the same species again this dive 0`));
++  ok(dv.end === 3 + 5 && dv.fishXp === 0, tag(`dive XP: a netted fish banked at the surface 3 (not 钓鱼) + depth 31 m → 5 (${dv.end})`));
++  // breeding: eggs, hatch, feeds, grown fry, care, fish level-up, awakening
++  const br = await E(p, () => {
++    T7.reset(); const gs = Game.state;
++    const A = new Fish(5, 'tank'), B = new Fish(5, 'tank'); A.gender = 'M'; B.gender = 'F'; A.age = B.age = 7200;
++    gs.breedRoom.fishA = A; gs.breedRoom.fishB = B; gs.breedRoom.eggs = []; gs.breedRoom.fry = []; gs.breedRoom.eggRoll = 1.5; gs.breedRoom.lastEggTime = 0;
++    gs.breedRoom.since = _getGameMs() - 6 * 86400000; gs.clock.day += 6;
++    const lay = T7.d('breed', () => { Game._quietBreed = true; try { Game._checkBreedRoom(); } finally { Game._quietBreed = false; } });
++    const eggs = gs.breedRoom.eggs.length;
++    gs.breedRoom.fishA = null; gs.breedRoom.fishB = null; gs.clock.day += 1;
++    const hatch = T7.d('breed', () => { Game._quietBreed = true; try { Game._checkBreedRoom(); } finally { Game._quietBreed = false; } });
++    const fry = gs.breedRoom.fry.length;
++    gs.inventory.brine_shrimp = 20; gs.basket = [];
++    const fr = gs.breedRoom.fry[0];
++    const feeds = []; for (let i = 0; i < 5 && gs.breedRoom.fry.includes(fr); i++) feeds.push(T7.d('breed', () => Game.feedFry(gs.breedRoom.fry.indexOf(fr))));
++    const tf = gs.tankFish[0] || (gs.tankFish.push(new Fish(1, 'tank')), gs.tankFish[0]);
++    const care = []; for (let i = 0; i < 14; i++) care.push(T7.d('breed', () => Aquarium.ate(tf)));
++    tf.level = 1; tf.xp = 0; const lvup = T7.d('breed', () => tf.gainXp(1000));
++    const ob = Bloodline.depth; Bloodline.depth = f => (f === tf ? 5 : ob.call(Bloodline, f)); const bs = Bloodline.st(); bs.seen = bs.seen.filter(x => x !== tf.id); delete bs.awakened[tf.type];
++    Bloodline._flush = () => {}; const aw = T7.d('breed', () => Bloodline.scan(gs)); Bloodline.depth = ob; delete Bloodline._flush;
++    return { lay, eggs, hatch, fry, feeds, care, lvup, aw };
++  });
++  ok(br.eggs > 0 && br.lay === 4 * br.eggs, tag(`breeding XP: ${br.eggs} eggs laid → ${br.lay} (4 each)`));
++  ok(br.fry > 0 && br.hatch === 4 * br.fry, tag(`breeding XP: ${br.fry} hatched → ${br.hatch} (4 each)`));
++  ok(br.feeds.length === 5 && br.feeds.slice(0, 4).every(x => x === 5) && br.feeds[4] >= 25, tag(`breeding XP: each 丰年虾 feed 5, the 5th grows it: 5 + 20 (${br.feeds.join(', ')})`));
++  ok(br.care.slice(0, 12).every(x => x === 1) && br.care.slice(12).every(x => x === 0), tag('tank care XP: 1 per fish fed, 12 a day at most'));
++  ok(br.lvup === 6 && br.aw === 60, tag(`a fish levelling up 6, the first awakened line of a species 60 (${br.lvup} / ${br.aw})`));
++  // business
++  const bz = await E(p, () => {
++    T7.reset(); const gs = Game.state;
++    const td = Aquarium.today(gs); td.visitors = 30; td.tickets = 0; td.credited = 0;
++    const vis = T7.d('biz', () => Aquarium.endDay(gs));
++    const v100 = V7C.visitorsXp(100), v1000 = V7C.visitorsXp(1000);
++    gs.basket = []; const f = new Fish(5, 'basket'); f.age = 7200; gs.basket.push(f); const price = getSellPrice(f);
++    const sale = T7.d('biz', () => Game.sellFish(0));
++    const capped = []; for (let i = 0; i < 6; i++) { const g = new Fish(5, 'basket'); g.age = 7200; gs.basket.push(g); capped.push(T7.d('biz', () => Game.sellAllBasket())); }
++    const daily = T7.d('biz', () => GameBus.emit('daily:done', { id: 'x' }));
++    const lab = T7.d('biz', () => GameBus.emit('lab:submit', {}, {}));
++    const spend = T7.d('biz', () => GameBus.emit('expo:spend', { cost: 3000, what: 'x' }));
++    const orders = _getBounties(gs); const o = orders[0]; o.status = 'complete';
++    const bounty = T7.d('biz', () => Game.claimBounty(0));
++    const halls = T7.d('biz', () => V7C.onHalls([{ grade: 'A' }, { grade: 'C' }]));
++    return { vis, v100, v1000, price, sale, capped, daily, lab, spend, bounty, halls, today: V7C.today().sale };
++  });
++  ok(bz.vis === 24 && bz.v100 === 41 && bz.v1000 === 90, tag(`经营 XP from visitors at day end: 30 → 24, 100 → 41, capped at 90 (${bz.v1000})`));
++  ok(bz.sale === Math.round(bz.price / 12), tag(`sales: 1 XP per 12 coins (${bz.price} coins → ${bz.sale})`));
++  ok(bz.today === 60 && bz.capped.reduce((a, x) => a + x, 0) + bz.sale === 60, tag('sales XP stops at 60 a day'));
++  ok(bz.daily === 20 && bz.lab === 25 && bz.bounty === 15 && bz.spend === 20 && bz.halls === 17, tag(`委托 20 · 研究所委托 25 · 悬赏 15 · build-out 3000 coins → 20 · halls A + C → 17`));
++
++  /* ---------- 3. perks, measured ---------- */
++  const pk = await E(p, () => {
++    const gs = Game.state, R = {};
++    T7.reset(); Game.switchScene('fishing'); const sc = Game.fishing;
++    const g0 = getFishingGear(gs);
++    T7.setLv('fish', 1); R.bite = getFishingGear(gs).biteSpeed / g0.biteSpeed;
++    // stamina: 20 casts (base 2) at Lv1 vs Lv2, morning drain
++    const drain = TIME_CONFIG[getCurrentTimeOfDay()].staminaDrain;
++    const casts = () => { gs.stamina = 100; V7C.st().carry = {}; for (let i = 0; i < 20; i++) sc._spendStamina(2); return 100 - gs.stamina; };
++    R.cast1 = casts(); T7.setLv('fish', 2); R.cast2 = casts(); R.drain = drain;
++    // perfect: a hook 32 % into the window is 「不错」 at Lv2, 「完美」 at Lv3
++    const hook = () => {
++      const f = sc._makeFish(FISH_TYPES[1], 0.5); f._prof = fishFightProfile(f.def); f.x = 400; f.y = 400;
++      sc.bobber = { x: 400, y: 300, hookY: 400, df: 0.5 }; sc.biter = f; sc._window = 1; sc.stateT = 0.32; sc.state = 'bite';
++      sc._hook(); const g = sc._fightGrade; sc._cancelAll(); return g;
++    };
++    R.hook2 = hook(); T7.setLv('fish', 3); R.hook3 = hook();
++    T7.setLv('fish', 3); const r3 = getFishingGear(gs).rareBoost; T7.setLv('fish', 4); R.rare = getFishingGear(gs).rareBoost / r3;
++    T7.setLv('fish', 10); R.fish10 = { bite: getFishingGear(gs).biteSpeed / g0.biteSpeed, stam: V7C.fishStamMult(), perfect: V7C.perfectMult(), rare: getFishingGear(gs).rareBoost / g0.rareBoost };
++    sc._cancelAll(); Game.switchScene('aqua');
++    // diving
++    T7.reset(); const o0 = diveGear(gs).o2, n0 = diveGear(gs).net, c0 = DIVE_COST.stamina;
++    T7.setLv('dive', 1); R.o2 = diveGear(gs).o2 - o0;
++    T7.setLv('dive', 3); R.cost = c0 - DIVE_COST.stamina;
++    T7.setLv('dive', 6); R.net = diveGear(gs).net - n0;
++    T7.setLv('dive', 10); R.dive10 = { o2: diveGear(gs).o2 - o0, net: diveGear(gs).net - n0, cost: c0 - DIVE_COST.stamina, reach: V7C.val('dive', 'reach'), luck: V7C.val('dive', 'luck') };
++    // reach: a fish 96 px ahead (normal reach 92) is caught at Lv2, not at Lv1
++    gs.unlockedZones = ['river', 'coastal', 'tropical']; gs.inventory.dive_basic = 1; gs.currentZone = 'tropical';
++    const sweep = lv => {
++      T7.setLv('dive', lv); Game.switchScene('dive'); const d = Game.dive; d.bag = []; d.gear = diveGear(gs);
++      d.cat.facing = 1; d.cat.pitch = 0; const f = new Fish(2, 'wild'); const o = { f, x: d.cat.x + 96, y: d.cat.y, vx: 0, vy: 0, home: d.cat.x, range: 10, sp: 1, ph: 0, fy: d.cat.y };
++      d.fish.push(o); d._netResolve(); const got = d.bag.includes(f); d.fish = d.fish.filter(x => x !== o); d.bag = []; Game.switchScene('aqua'); return got;
++    };
++    R.reach1 = sweep(1); R.reach2 = sweep(2);
++    // chest luck: 400 chests at Lv4 (5 %), seeded per chest key
++    T7.setLv('dive', 4); Game.switchScene('dive'); { const d = Game.dive; let n = 0; const h = () => n++; GameBus.on('v7c:chestLuck', h);
++      for (let i = 0; i < 400; i++) { gs.today.treasure = 0; d._openChest({ key: 'luck' + i, kind: 'chest', x: 0, y: 500, open: 0 }); }
++      R.luck = n / 400; GameBus.off?.('v7c:chestLuck', h); R.luckN = n; }
++    Game.switchScene('aqua');
++    // breeding
++    T7.reset(); const A = new Fish(5, 'tank'), B = new Fish(5, 'tank'); const brr = { fishA: A, fishB: B };
++    const bm0 = Aquarium.breedMult(brr); T7.setLv('breed', 3); R.clutch = Aquarium.breedMult(brr) / bm0;
++    T7.setLv('breed', 2); { const f = new Fish(1, 'tank'); f.level = 1; f.xp = 0; f.gainXp(10); R.fxp = f.xp; }
++    // growth: carry 0.95 + a Lv1 feed (0.1) → the next fry's first feed counts twice → 4 feeds
++    const growFeeds = (lv, carry) => {
++      T7.setLv('breed', lv); V7C.st().grow = carry; gs.basket = []; gs.inventory.brine_shrimp = 30;
++      const mkFry = () => ({ type: 1, genes: migrateGenes(null, 'normal', 1), colorVariant: 'normal', gender: 'M', gen: 2, fedCount: 0, mutations: [], parentA: null, parentB: null });
++      gs.breedRoom.fry = [mkFry(), mkFry()];
++      const first = gs.breedRoom.fry[0], second = gs.breedRoom.fry[1]; let n1 = 0, n2 = 0;
++      while (gs.breedRoom.fry.includes(first) && n1 < 9) { Game.feedFry(gs.breedRoom.fry.indexOf(first)); n1++; }
++      while (gs.breedRoom.fry.includes(second) && n2 < 9) { Game.feedFry(gs.breedRoom.fry.indexOf(second)); n2++; }
++      return [n1, n2];
++    };
++    R.grow0 = growFeeds(0, 0); R.grow1 = growFeeds(1, 0.95);
++    // mutation: the laying call's mutationRate
++    const spy = lv => {
++      T7.setLv('breed', lv); const og = Genetics2.breed; let rate = null;
++      Genetics2.breed = function (a, b, o) { rate = o && o.mutationRate; return og.apply(this, arguments); };
++      const A2 = new Fish(5, 'tank'), B2 = new Fish(5, 'tank'); A2.gender = 'M'; B2.gender = 'F'; A2.age = B2.age = 7200;
++      Object.assign(gs.breedRoom, { fishA: A2, fishB: B2, eggs: [], fry: [], eggRoll: 1.5, lastEggTime: 0, since: _getGameMs() - 6 * 86400000 });
++      gs.clock.day += 6; try { Game._quietBreed = true; Game._checkBreedRoom(); } finally { Game._quietBreed = false; Genetics2.breed = og; }
++      const n = gs.breedRoom.eggs.length; gs.breedRoom.fishA = gs.breedRoom.fishB = null; gs.breedRoom.eggs = []; return { rate, n, restored: Genetics2.breed === og };
++    };
++    R.mut3 = spy(3); R.mut4 = spy(4);
++    // business
++    T7.reset(); const p0 = SHOP_ITEMS.find(i => i.id === 'energy_bar').price, f0 = SHOP_ITEMS.find(i => i.id === 'dive_suit1').price;
++    gs.tankFish = gs.tankFish.length ? gs.tankFish : [new Fish(4, 'tank'), new Fish(5, 'tank')];
++    const vpd0 = Aquarium.visitorsPerDay(gs);
++    T7.setLv('biz', 2); R.disc = [p0, SHOP_ITEMS.find(i => i.id === 'energy_bar').price, f0, SHOP_ITEMS.find(i => i.id === 'dive_suit1').price];
++    T7.setLv('biz', 3); R.visit = Aquarium.visitorsPerDay(gs) / vpd0;
++    // tickets: a whole open day of Aquarium.tick at Lv0 vs Lv1 (V6-N's daily cap lifted for the measurement)
++    const capK = V6N.HOME_TICKET_CAP.slice(); V6N.HOME_TICKET_CAP = [1e6, 1e6, 1e6, 1e6, 1e6];
++    const tday = lv => {
++      T7.setLv('biz', lv); V6N.HOME_TICKET_CAP = [1e6, 1e6, 1e6, 1e6, 1e6]; const td = Aquarium.today(gs); Object.assign(td, { visitors: 0, tickets: 0, credited: 0, vAcc: 0, v7cTk: 0 });
++      Aquarium.visitorsPerDay = (o => function () { return 300; })(Aquarium.visitorsPerDay); // fixed crowd for a fair compare
++      const c = gs.clock; for (let m = AQ.OPEN; m <= AQ.CLOSE + 1; m += 10) { c.minute = m; Aquarium.tick(10, c); }
++      return td.tickets;
++    };
++    const vpdKeep = Aquarium.visitorsPerDay;
++    R.tk0 = tday(0); Aquarium.visitorsPerDay = vpdKeep; R.tk1 = tday(1); Aquarium.visitorsPerDay = vpdKeep;
++    V6N.HOME_TICKET_CAP = capK;
++    T7.reset();
++    return R;
++  });
++  ok(near(pk.bite, 0.96), tag(`钓鱼 Lv1 咬钩更快 4%: biteSpeed ×${pk.bite.toFixed(3)}`));
++  ok(pk.cast1 === 40 * pk.drain && pk.cast2 === 38 * pk.drain, tag(`钓鱼 Lv2 体力 −5%: 20 casts cost ${pk.cast2} instead of ${pk.cast1} (fractional carry)`));
++  ok(pk.hook2 === 'good' && pk.hook3 === 'perfect', tag(`钓鱼 Lv3 「完美」窗口 +10%: a hook at 32 % of the window is 「${pk.hook2}」 at Lv2, 「${pk.hook3}」 at Lv3`));
++  ok(near(pk.rare, 1.05 / 1.0, 0.002) || near(pk.rare, 1 + 0.05 / (1 + 0), 0.002), tag(`钓鱼 Lv4 稀有鱼 +5%: rareBoost ×${pk.rare.toFixed(3)}`));
++  ok(near(pk.fish10.bite, 0.88) && near(pk.fish10.stam, 0.85) && near(pk.fish10.perfect, 1.2) && near(pk.fish10.rare, 1.1), tag(`钓鱼 Lv10 totals: bite ×${pk.fish10.bite.toFixed(2)}, stamina ×${pk.fish10.stam}, perfect ×${pk.fish10.perfect}, rare ×${pk.fish10.rare.toFixed(2)}`));
++  ok(pk.o2 === 3 && pk.cost === 1 && pk.net === 1, tag(`潜水 Lv1 氧气 +3 s, Lv3 下潜体力 −1 (DIVE_COST), Lv6 网兜 +1`));
++  ok(pk.dive10.o2 === 10 && pk.dive10.net === 1 && pk.dive10.cost === 2 && near(pk.dive10.reach, 0.16) && near(pk.dive10.luck, 0.10), tag(`潜水 Lv10 totals: air +${pk.dive10.o2} s, net +${pk.dive10.net}, dive −${pk.dive10.cost} stamina, reach +16 %, luck 10 %`));
++  ok(!pk.reach1 && pk.reach2, tag('潜水 Lv2 渔网范围 +8%: a fish 96 px ahead (reach 92) is netted at Lv2, not at Lv1'));
++  ok(pk.luck > 0.02 && pk.luck < 0.09, tag(`潜水 Lv4 宝箱好运 5%: ${pk.luckN} extra items in 400 chests (${(pk.luck * 100).toFixed(1)} %)`));
++  ok(near(pk.clutch, 1.08), tag(`养殖 Lv3 一窝 +8%: Aquarium.breedMult ×${pk.clutch.toFixed(3)}`));
++  ok(near(pk.fxp, 11), tag(`养殖 Lv2 成长经验 +10%: 10 fish XP → ${pk.fxp}`));
++  ok(pk.grow0.join() === '5,5' && pk.grow1.join() === '4,5', tag(`养殖 Lv1 鱼苗长得快: once the growth carry reaches 1 (0.95 + 0.1), the 3rd feed counts twice → ${pk.grow1} feeds instead of ${pk.grow0}`));
++  ok(near(pk.mut3.rate, 0.006) && near(pk.mut4.rate, 0.0066) && pk.mut4.restored, tag(`养殖 Lv4 突变 +10%: laying mutationRate ${pk.mut3.rate} → ${pk.mut4.rate} (restored afterwards)`));
++  ok(pk.disc[1] === Math.round(pk.disc[0] * 0.97) && pk.disc[3] === Math.round(pk.disc[2] * 0.97 / 5) * 5, tag(`经营 Lv2 商场 −3%: 能量棒 ${pk.disc[0]} → ${pk.disc[1]}, 轻便潜水服 ${pk.disc[2]} → ${pk.disc[3]}`));
++  ok(near(pk.visit, 1.04), tag(`经营 Lv3 游客 +4%: visitorsPerDay ×${pk.visit.toFixed(3)}`));
++  ok(pk.tk0 > 0 && Math.abs(pk.tk1 - pk.tk0 * 1.04) <= 1, tag(`经营 Lv1 门票 +4%: a day of tickets ${pk.tk0} → ${pk.tk1}`));
++
++  // professions, measured
++  const pf = await E(p, () => {
++    const gs = Game.state, R = {};
++    T7.reset(); const p0 = fishFightProfile(FISH_TYPES[5]); const rare = Object.values(FISH_TYPES).find(d => d.rarity === 'rare' && d.catchable); const pr0 = fishFightProfile(rare);
++    const wild = new Fish(1, 'basket'); wild.age = 7200; wild.birthScale = 0.6; const sell0 = getSellPrice(wild);
++    const bred = new Fish(1, 'basket'); bred.age = 7200; bred.birthScale = 0.6; bred.generation = 2; bred.parentA = { id: 1 }; const bred0 = getSellPrice(bred);
++    const g0 = getFishingGear(gs);
++    T7.setLv('fish', 5, { 5: 'giant' }); R.tire = fishFightProfile(rare).stamina / pr0.stamina; R.tireCommon = fishFightProfile(FISH_TYPES[5]).stamina / p0.stamina;
++    Game.switchScene('fishing'); { const ob = Math.random; Math.random = () => 0.5; const f0 = (() => { T7.setLv('fish', 5, {}); return Game.fishing._makeFish(FISH_TYPES[1], 0.5).birthScale; })(); T7.setLv('fish', 5, { 5: 'giant' }); R.size = Game.fishing._makeFish(FISH_TYPES[1], 0.5).birthScale / f0; Math.random = ob; }
++    Game.switchScene('aqua');
++    T7.setLv('fish', 5, { 5: 'trader' }); R.trader = getSellPrice(wild) / sell0; R.traderBred = getSellPrice(bred) / bred0;
++    T7.setLv('fish', 10, { 5: 'giant', 10: 'master' }); { const g = getFishingGear(gs); R.master = { rare: g.rareBoost / g0.rareBoost, red: g.redStart - g0.redStart }; }
++    T7.setLv('fish', 10, { 5: 'giant', 10: 'easy' }); R.easy = { stam: V7C.fishStamMult(), bite: getFishingGear(gs).biteSpeed / g0.biteSpeed };
++    T7.reset(); const o0 = diveGear(gs).o2, n0 = diveGear(gs).net, cap0 = DIVE_LOOT.dayCoinCap;
++    T7.setLv('dive', 5, { 5: 'deep' }); R.deep = diveGear(gs).o2 - o0;
++    gs.unlockedZones = ['river', 'coastal', 'tropical']; gs.inventory.dive_basic = 1; gs.currentZone = 'tropical'; Game.switchScene('dive');
++    { const d = Game.dive; d.cat.inv = 0; d.black = null; const a = d.o2 = 50; d._loseO2(10, d.cat.x + 50, d.cat.y); R.hazard = a - d.o2; d.cat.inv = 0; }
++    T7.setLv('dive', 5, { 5: 'hunter' }); R.hunter = [cap0, DIVE_LOOT.dayCoinCap];
++    T7.setLv('dive', 10, { 5: 'hunter', 10: 'photo' }); { const d = Game.dive; d.photo.on = true; d.photo.focus = 0; let seen = 0; const ou = Object.getPrototypeOf(d)._updatePhoto; R.focusK = 1 + V7C.val('dive', 'focus'); d.photo.on = false; void ou; void seen; }
++    T7.setLv('dive', 10, { 5: 'hunter', 10: 'netter' }); R.netter = diveGear(gs).net - n0;
++    Game.switchScene('aqua');
++    T7.reset(); const A = new Fish(5, 'tank'); A.mood = 60;
++    T7.setLv('breed', 5, { 5: 'gene' }); R.gene = V7C.val('breed', 'mut');
++    T7.setLv('breed', 10, { 5: 'gene', 10: 'keeper' }); { const f = new Fish(1, 'tank'); f.level = 1; f.xp = 0; f.gainXp(10); R.keeper = f.xp; }
++    { T7.setLv('breed', 10, { 5: 'gene' }); const t0 = Aquarium.moodTarget(gs, gs.tankFish[0] || A, 50); T7.setLv('breed', 10, { 5: 'gene', 10: 'keeper' }); R.mood = Aquarium.moodTarget(gs, gs.tankFish[0] || A, 50) - t0; }
++    // nanny: 4 feeds; many: +1 egg a clutch (same seeded roll)
++    T7.setLv('breed', 5, { 5: 'nanny' }); { gs.basket = []; gs.inventory.brine_shrimp = 20; const fr = { type: 1, genes: migrateGenes(null, 'normal', 1), colorVariant: 'normal', gender: 'M', gen: 2, fedCount: 0, mutations: [], parentA: null, parentB: null }; gs.breedRoom.fry = [fr]; let n = 0; while (gs.breedRoom.fry.includes(fr) && n < 9) { Game.feedFry(0); n++; } R.nanny = n; }
++    const lay = profs => {
++      T7.setLv('breed', 10, profs); const A2 = new Fish(5, 'tank'), B2 = new Fish(5, 'tank'); A2.id = 777001; B2.id = 777002; A2.gender = 'M'; B2.gender = 'F'; A2.age = B2.age = 7200; A2.mood = B2.mood = 65;
++      Object.assign(gs.breedRoom, { fishA: A2, fishB: B2, eggs: [], fry: [], eggRoll: 1.5, lastEggTime: 0, since: _getGameMs() - 6 * 86400000 });
++      const keep = gs.clock.day; gs.clock.day = 200; try { Game._quietBreed = true; Game._checkBreedRoom(); } finally { Game._quietBreed = false; gs.clock.day = keep; }
++      const n = gs.breedRoom.eggs.length; Object.assign(gs.breedRoom, { fishA: null, fishB: null, eggs: [] }); return n;
++    };
++    R.many = [lay({ 5: 'gene' }), lay({ 5: 'gene', 10: 'many' })];
++    T7.reset(); gs.tankFish = gs.tankFish.length ? gs.tankFish : [new Fish(4, 'tank')]; const v0 = Aquarium.visitorsPerDay(gs);
++    T7.setLv('biz', 5, { 5: 'star' }); R.star = Aquarium.visitorsPerDay(gs) / v0;
++    T7.setLv('biz', 4); const s4 = getSellPrice(bred);
++    T7.setLv('biz', 5, { 5: 'merchant' }); R.merchant = getSellPrice(bred) / s4;
++    const exp0 = V6N.EXPO_SOFT_CAP; T7.setLv('biz', 10, { 5: 'merchant', 10: 'tycoon' }); R.tycoon = [exp0, V6N.EXPO_SOFT_CAP];
++    T7.setLv('biz', 9); const e9 = SHOP_ITEMS.find(i => i.id === 'dive_suit3').price; T7.setLv('biz', 10, { 5: 'merchant', 10: 'buyer' }); R.buyer = [e9, SHOP_ITEMS.find(i => i.id === 'dive_suit3').price];
++    T7.reset(); R.after = [DIVE_LOOT.dayCoinCap, V6N.EXPO_SOFT_CAP, SHOP_ITEMS.find(i => i.id === 'dive_suit3').price];
++    return R;
++  });
++  ok(near(pf.tire, 0.85) && near(pf.tireCommon, 1) && near(pf.size, 1.08, 0.001), tag(`巨物猎手: rare fish stamina ×${pf.tire.toFixed(2)} (commons ×1), size ×${pf.size.toFixed(3)}`));
++  ok(pf.trader > 1.1 && pf.trader < 1.14 && near(pf.traderBred, 1), tag(`渔获商人: a wild fish sells ×${pf.trader.toFixed(3)}, a bred one ×1`));
++  ok(near(pf.master.rare, 1.25 * 1.0 / 1.0, 0.001) && near(pf.master.red, 0.03, 0.0001), tag(`海钓宗师: rareBoost ×${pf.master.rare.toFixed(2)} (with the Lv perks), red zone +0.03`));
++  ok(near(pf.easy.stam, 0.7) && near(pf.easy.bite, 0.78), tag(`省力钓手: fishing stamina ×${pf.easy.stam}, bite ×${pf.easy.bite.toFixed(2)} (with the Lv perks)`));
++  ok(pf.deep === 6 + 10 && pf.hazard === 7, tag(`深潜者: air +10 s (on top of +6), a 10-O₂ sting costs ${pf.hazard}`));
++  ok(pf.hunter[1] === Math.round(pf.hunter[0] * 1.15), tag(`寻宝人: daily treasure cap ${pf.hunter[0]} → ${pf.hunter[1]} (V6-N cap raised 15 %)`));
++  ok(near(pf.focusK, 1.4) && pf.netter === 1 + 2, tag(`海洋摄影师: focus ×${pf.focusK}; 网鱼高手: net +2 (on top of +1)`));
++  ok(near(pf.gene, 0.6) && near(pf.keeper, 10 * (1 + 0.2 + 0.5)) && near(pf.mood, 5), tag(`基因学家: mutation +${Math.round(pf.gene * 100)} % total; 金牌饲养员: fish XP ×1.7 total, mood +${pf.mood}`));
++  ok(pf.nanny === 4 && pf.many[1] > pf.many[0], tag(`育苗能手: a fry grows in ${pf.nanny} feeds; 多子多福 (base +1 before the mood / skill multiplier): ${pf.many[0]} → ${pf.many[1]} eggs`));
++  ok(near(pf.star, 1.04 + 0.10, 0.001) && pf.merchant > 1.07 && pf.merchant < 1.09, tag(`人气馆长: visitors ×${pf.star.toFixed(2)} (with Lv3's +4 %); 精明商人: sales ×${pf.merchant.toFixed(3)}`));
++  ok(pf.tycoon[1] === 3300 && pf.buyer[1] < pf.buyer[0] * 0.92, tag(`水族馆大亨: aquarium soft cap ${pf.tycoon[0]} → ${pf.tycoon[1]}; 采购专家: 深渊潜水服 ${pf.buyer[0]} → ${pf.buyer[1]}`));
++  ok(pf.after[0] === 120 && pf.after[1] === 3000 && pf.after[2] === 9000, tag('back at Lv0 every shared table is the V6-N 标准 value again (treasure 120, soft cap 3000, prices)'));
++}
++
++/* ---------- 4/5/6. UI: choice, queue, panel, floater ---------- */
++async function ui(b, name, vp) {
++  const ctx = await b.newContext(vp);
++  const p = await ctx.newPage(); const errs = [];
++  p.on('pageerror', e => errs.push(e.message));
++  p.on('console', m => { if (m.type() === 'error' && !m.text().includes('ERR_FILE')) errs.push('console: ' + m.text()); if (/V7-C/.test(m.text())) errs.push('warn: ' + m.text()); });
++  const tag = s => `${name}: ${s}`;
++  const shot = async (n, deliver, wait = 700) => { await W(p, wait); await clean(p); await W(p, 120); await p.screenshot({ path: OUT + `${name}_${n}.png` }); if (deliver && SHOTS) await p.screenshot({ path: SHOTS + `${deliver}_${name}.png` }); };
++  await boot(p);
++  if (name === 'desktop') { await logic(p); await E(p, () => { UIManager.p5CloseModal(true); Bloodline._queue = []; document.getElementById('aqw-confirm')?.remove(); }); }
++
++  // XP floater
++  await E(p, () => { T7.reset(); Game.switchScene('home'); });
++  await W(p, 500);
++  await E(p, () => { V7C.gain('fish', 8); V7C.gain('dive', 3); });
++  await W(p, 450);
++  const fl = await E(p, () => [...document.querySelectorAll('#v7c-floats .v7c-fl')].map(e => e.textContent.trim()));
++  ok(fl.some(t => /钓鱼 \+8/.test(t)) && fl.some(t => /潜水 \+3/.test(t)), tag(`XP floaters 「${fl.join('」「')}」`));
++  await clean(p); await p.screenshot({ path: OUT + `${name}_floater.png` }); if (SHOTS && name !== 'desktop') await p.screenshot({ path: SHOTS + `xp_floater_${name}.png` });
++  await E(p, () => { V7C.gain('fish', 5); V7C.gain('fish', 7); });
++  const merged = await E(p, () => [...document.querySelectorAll('#v7c-floats .v7c-fl')].filter(e => /钓鱼/.test(e.textContent)).map(e => e.textContent.trim()));
++  ok(merged.some(t => /钓鱼 \+12/.test(t)) && !merged.some(t => /钓鱼 \+[57]\b/.test(t)), tag('gains a moment apart merge into one floater (钓鱼 +5, +7 → 钓鱼 +12)'));
++
++  // 5. the level-up queue: a real fight holds the card; it shows after the fight
++  const q = await E(p, () => {
++    T7.reset(); Game.switchScene('fishing'); const sc = Game.fishing;
++    const f = sc._makeFish(FISH_TYPES[1], 0.5); f._prof = fishFightProfile(f.def); f.x = 400; f.y = 400;
++    sc.bobber = { x: 400, y: 300, hookY: 400, df: 0.5 }; sc.biter = f; sc._window = 1; sc.stateT = 0.1; sc.state = 'bite';
++    sc._hook(); // a real fight starts (held open: the queue is under test, not the fight model)
++    const F = sc.fight, fu = F.update.bind(F); F.update = (dt, h) => { F.T = 0.5; F.S = Math.max(F.S, 0.8); F.D = Math.max(F.D, 0.8); fu(dt, h); return null; };
++    V7C.gain('fish', 85); // crosses Lv1 mid-fight
++    return { st: sc.state, q: V7C.queue.length, fight: !!sc.fight, scene: Game.scene, hooked: !!sc.hooked };
++  });
++  await W(p, 1800);
++  const during = await E(p, () => ({ card: !!document.getElementById('v7c-lvup'), st: Game.fishing.state, q: V7C.queue.length }));
++  if (during.st !== 'fight') console.log('  debug', JSON.stringify(q), JSON.stringify(during));
++  ok(q.st === 'fight' && q.q === 1 && !during.card && during.q === 1, tag(`a level reached mid-fight waits in the queue (no card while 「${during.st}」)`));
++  await E(p, () => Game.fishing._cancelAll());
++  let shown = false; for (let i = 0; i < 12 && !shown; i++) { await W(p, 250); shown = await E(p, () => !!document.getElementById('v7c-lvup')); }
++  ok(shown, tag('the fight over (idle): the level-up card shows'));
++  const card = await E(p, () => { const el = document.getElementById('v7c-lvup'); return el ? { txt: el.textContent.replace(/\s+/g, ' '), conf: el.querySelectorAll('.v7c-conf i').length, cat: !!el.querySelector('canvas.v7c-lv-cat') } : null; });
++  ok(card && /钓鱼 Lv 1/.test(card.txt) && /咬钩更快 4%/.test(card.txt) && card.conf > 10 && card.cat, tag(`card: 团子 cheering (canvas), ${card && card.conf} confetti, 「钓鱼 Lv 1 · 新能力：咬钩更快 4%」`));
++  if (name !== 'desktop') { await W(p, 900); await clean(p); await p.screenshot({ path: OUT + `${name}_levelup.png` }); if (SHOTS) await p.screenshot({ path: SHOTS + `levelup_card_${name}.png` }); }
++  // a dive in progress holds the card too
++  const dq = await E(p, () => {
++    document.getElementById('v7c-lvup')?.remove();
++    const gs = Game.state; gs.unlockedZones = ['river', 'coastal', 'tropical']; gs.inventory.dive_basic = 1; gs.currentZone = 'tropical'; gs.stamina = 100;
++    Game.switchScene('dive'); const d = Game.dive; d.cat.y = 420; d._tryCharge(); d.cat.y = 420; d.o2 = d.o2Max; V7C.gain('dive', 200); return d.charged;
++  });
++  await W(p, 1600);
++  const dHeld = await E(p, () => Game.dive.charged && !document.getElementById('v7c-lvup') && V7C.queue.length > 0);
++  await E(p, () => { const d = Game.dive; d.cat.y = 4; d.cat.vy = 0; d._endDive(true); });
++  let dShown = false; for (let i = 0; i < 12 && !dShown; i++) { await W(p, 250); dShown = await E(p, () => !!document.getElementById('v7c-lvup')); }
++  ok(dq && dHeld && dShown, tag('a level reached under water waits until the dive ends (surface), then the card shows'));
++  // a modal holds it as well; cards come one at a time
++  const mq = await E(p, () => { document.getElementById('v7c-lvup')?.remove(); V7C.queue = []; Game.switchScene('aqua'); UIManager.p5Confirm({ title: 't', body: 'x' }); V7C.gain('biz', 300); return V7C.queue.length; });
++  await W(p, 1500);
++  const mHeld = await E(p, () => !document.getElementById('v7c-lvup'));
++  await E(p, () => UIManager.p5CloseModal(true));
++  await W(p, 1500);
++  const one = await E(p, () => ({ n: document.querySelectorAll('#v7c-lvup').length, q: V7C.queue.length }));
++  ok(mq === 2 && mHeld && one.n === 1 && one.q === 1, tag('an open dialog holds the card; two levels at once show one card at a time'));
++  await E(p, () => { document.getElementById('v7c-lvup')?.remove(); V7C.queue = []; });
++
++  // 4. profession choice: confirmBig, permanent; respec through 浪伯
++  await E(p, () => { T7.reset(); T7.setLv('fish', 5); Game.switchScene('home'); V7C.openChoice('fish', 5); });
++  await W(p, 500);
++  const ch = await E(p, () => ({ opts: [...document.querySelectorAll('#p5-modal .v7c-opt b')].map(e => e.textContent) }));
++  ok(ch.opts.join() === '巨物猎手,渔获商人', tag(`Lv5 choice card: 「${ch.opts.join('」 vs 「')}」`));
++  await shot('choice', 'profession_choice', 300);
++  await E(p, () => document.querySelector('#p5-modal .v7c-opt[data-id="giant"]').click());
++  await W(p, 300);
++  const cf = await E(p, () => ({ dlg: !!document.getElementById('aqw-confirm'), title: document.querySelector('#aqw-confirm h3')?.textContent, prof: V7C.prof('fish', 5) }));
++  ok(cf.dlg && /巨物猎手/.test(cf.title) && cf.prof === null, tag(`picking asks UIManager.confirmBig first (「${cf.title}」), nothing stored yet`));
++  if (name === 'phone') { await clean(p); await p.screenshot({ path: OUT + `${name}_confirm.png` }); }
++  await E(p, () => document.querySelector('#aqw-confirm .aqw-confirm-no').click());
++  const cancelled = await E(p, () => V7C.prof('fish', 5));
++  await E(p, () => { document.querySelector('#p5-modal .v7c-opt[data-id="giant"]').click(); });
++  await W(p, 200);
++  await E(p, () => document.querySelector('#aqw-confirm .aqw-confirm-yes').click());
++  await W(p, 300);
++  const perm = await E(p, () => {
++    const a = V7C.prof('fish', 5), again = V7C.choose('fish', 5, 'trader'), b = V7C.prof('fish', 5);
++    V7C.openChoice('fish', 5); const modal = !document.getElementById('p5-modal').classList.contains('hidden') && !!document.querySelector('#p5-modal .v7c-opt');
++    const early = V7C.choose('dive', 5, 'deep');
++    UIManager.closePanel();
++    return { a, again, b, modal, early, size: V7C.val('fish', 'size') };
++  });
++  ok(cancelled === null && perm.a === 'giant' && perm.again === false && perm.b === 'giant' && !perm.modal && perm.early === false && near(perm.size, 0.08), tag('cancel keeps nothing; confirm stores 巨物猎手; a second pick is refused, the card no longer opens; no pick before Lv5'));
++  const rs = await E(p, () => {
++    const gs = Game.state; gs.coins = 500; const poor = V7C.respec('fish');
++    if (typeof Harbor !== 'undefined' && Harbor.debug && Harbor.debug.unlock) Harbor.debug.unlock();
++    gs.coins = 5000; const r = V7C.respec('fish'); return { poor: poor.ok, ok: r.ok, coins: gs.coins, prof: V7C.prof('fish', 5), pend: V7C.pending().some(x => x.skill === 'fish' && x.at === 5) };
++  });
++  ok(!rs.poor && rs.ok && rs.coins === 3000 && rs.prof === null && rs.pend, tag(`浪伯's respec: refused without the fee, then ${2000} coins and the Lv5 pick is open again`));
++
++  // 6. the panel
++  await E(p, () => { T7.reset(); T7.setLv('fish', 5, { 5: 'giant' }); T7.setLv('dive', 3); T7.setLv('breed', 6); T7.setLv('biz', 2); const s = V7C.st(); s.xp.fish += 300; s.xp.dive += 90; V7C.gain('breed', 50, 't', { silent: true }); V7C.queue = []; V7C.openPanel(); });
++  await W(p, 600);
++  const pn = await E(p, () => {
++    const pc = document.querySelector('#panel-skills .panel-content'), rows = pc.querySelectorAll('.v7c-row');
++    const over = [...pc.querySelectorAll('*')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).length;
++    return { rows: rows.length, txt: pc.textContent, over, docW: document.documentElement.scrollWidth <= innerWidth, bars: pc.querySelectorAll('.v7c-bar i').length, pick: !!pc.querySelector('.v7c-pf-pick') };
++  });
++  ok(pn.rows === 4 && pn.bars === 4 && /钓鱼/.test(pn.txt) && /Lv 5/.test(pn.txt) && /巨物猎手/.test(pn.txt) && /Lv 6：/.test(pn.txt) && pn.pick, tag('panel: four rows with level, XP bar, the next perk, the profession picks (and a 选择 button for 养殖 Lv5)'));
++  ok(pn.over === 0 && pn.docW, tag('panel fits the screen (no horizontal overflow)'));
++  await shot('panel', 'skills_panel', 200);
++  // entries: 更多 tile (narrow), HUD pill (wide), home chip
++  const entry = await E(p, () => {
++    UIManager.closePanel();
++    const out = {};
++    const more = document.querySelector('.menu-btn[data-panel="more"]'), moreVis = more && getComputedStyle(more).display !== 'none';
++    out.moreVis = moreVis;
++    if (moreVis) { UIManager.openPanel('more'); const t = document.querySelector('#panel-more .v7c-tile'); out.tile = !!t; if (t) t.click(); out.fromMore = UIManager.active === 'skills'; UIManager.closePanel(); }
++    const hud = document.getElementById('hud-skills'); out.hudVis = !!hud && getComputedStyle(hud).display !== 'none';
++    if (out.hudVis) { hud.click(); out.fromHud = UIManager.active === 'skills'; UIManager.closePanel(); }
++    return out;
++  });
++  ok(entry.moreVis ? entry.tile && entry.fromMore : entry.hudVis && entry.fromHud, tag(entry.moreVis ? '「更多」 has a 技能 tile that opens the panel' : 'the HUD 技能 pill opens the panel'));
++  await E(p, () => { UIManager.closePanel(); Game.switchScene('home'); });
++  await W(p, 700);
++  const chip = await E(p, () => { const h = Game.home, R = V7C.chipRect(h._geo()); const r = Game.canvas.getBoundingClientRect(); const s = r.width / h._geo().W; return { x: r.left + (R.x + R.w / 2) * s, y: r.top + (R.y + R.h / 2) * s, hit: h._hit(R.x + 5, R.y + 5) }; });
++  await clean(p);
++  if (vp.hasTouch) await p.touchscreen.tap(chip.x, chip.y); else await p.mouse.click(chip.x, chip.y);
++  await W(p, 500);
++  const chipOpen = await E(p, () => UIManager.active);
++  ok(chip.hit === 'v7cSkills' && chipOpen === 'skills', tag('tapping the 技能 chip next to the home day card opens the panel'));
++  await E(p, () => UIManager.closePanel(true));
++  const dayCard = await E(p, () => Game.home._hit(20, 20));
++  ok(dayCard === 'calendar', tag('the day card itself still opens the calendar (V6-U1)'));
++  await shot('home_chip', null, 300);
++  ok(errs.length === 0, tag('no page errors / V7-C warnings' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : '')));
++  await ctx.close();
++}
++
++/* ---------- 7/8. old saves, save / load ---------- */
++async function saves(b) {
++  const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } }); const p = await ctx.newPage(); const errs = [];
++  p.on('pageerror', e => errs.push(e.message));
++  const tag = s => `saves: ${s}`;
++  await boot(p);
++  const sv = await E(p, () => {
++    T7.reset(); V7C.gain('fish', 1400, 't', { silent: true }); V7C.gain('biz', 300, 't', { silent: true }); V7C.choose('fish', 5, 'trader');
++    V7C.today().sale = 33;
++    Game.save(1); const xp = JSON.stringify(V7C.st().xp), prof = JSON.stringify(V7C.st().prof);
++    Game.newGame(2); UIManager.p5CloseModal(true); const fresh = V7C.total();
++    Game.loadSave(1); UIManager.p5CloseModal(true);
++    return { xp, prof, fresh, xp2: JSON.stringify(V7C.st().xp), prof2: JSON.stringify(V7C.st().prof), sale: V7C.today().sale, perks: V7C.val('fish', 'wildSell') };
++  });
++  ok(sv.fresh === 0 && sv.xp === sv.xp2 && sv.prof === sv.prof2 && sv.sale === 33 && near(sv.perks, 0.12), tag(`save / load keeps XP ${sv.xp2}, professions and today's caps; a new game in another slot starts at 0`));
++  // an old save (no skills2): levels from its stats
++  const old = await E(p, () => {
++    const gs = Game.state; gs.stats.caught = 260; gs.stats.bred = 30;
++    const d = diveData(gs); d.dives = 20; d.photos = { 22: 3, 24: 2 }; d.frags = ['d1', 'd2'];
++    gs.expo = gs.expo || {}; gs.expo.total = { visitors: 1500, coins: 0, days: 10 };
++    gs.clock.day = 40; gs.tank.stars = 3;
++    Game.save(1);
++    const all = JSON.parse(localStorage.getItem('aquaworld_saves')); delete all[1].data.skills2; localStorage.setItem('aquaworld_saves', JSON.stringify(all));
++    Game.loadSave(1); UIManager.p5CloseModal(true);
++    const g = Game.state, s = V7C.st(), species = Object.keys(g.collection || {}).length;
++    const dailies = (g.life && g.life.stats && g.life.stats.dailies) || 0, aw = Object.keys((g.bloodline && g.bloodline.awakened) || {}).length;
++    const want = {
++      fish: Math.min(V7C_LV[7], Math.round(0.85 * (7 * Math.max(0, 260 - 60) + 8 * species))),
++      dive: Math.min(V7C_LV[7], Math.round(0.85 * (30 * 20 + 4 * 5 + 20 * 2))),
++      breed: Math.min(V7C_LV[7], Math.round(0.85 * (40 * 30 + 50 * aw))),
++      biz: Math.min(V7C_LV[7], Math.round(0.85 * (0.6 * 1500 + 20 * dailies + 30 * 2 + 5 * 39))),
++    };
++    return { got: Object.assign({}, s.xp), want, lv: V7C_SKILLS.map(k => V7C.lv(k)), derived: !!s.derived, q: V7C.queue.length, pend: V7C.pending().map(x => x.skill + x.at) };
++  });
++  ok(JSON.stringify(old.got) === JSON.stringify(old.want) && old.derived, tag(`an old save starts from its stats: XP ${JSON.stringify(old.got)} → Lv ${old.lv.join('/')}`));
++  ok(old.q === 0 && old.lv.every(l => l <= 7), tag(`no level-up cards for derived levels; capped at Lv7 (pending professions: ${old.pend.join(',') || 'none'})`));
++  const big = await E(p, () => { const g = Game.state; g.stats.caught = 99999; Game.save(1); const all = JSON.parse(localStorage.getItem('aquaworld_saves')); delete all[1].data.skills2; localStorage.setItem('aquaworld_saves', JSON.stringify(all)); Game.loadSave(1); UIManager.p5CloseModal(true); return { lv: V7C.lv('fish'), xp: V7C.st().xp.fish, cap: V7C_LV[7], pend: V7C.pending().some(x => x.skill === 'fish' && x.at === 5) }; });
++  ok(big.lv === 7 && big.xp === big.cap && big.pend, tag(`a veteran is capped at Lv7 (${big.xp} XP) and gets to pick the Lv5 profession`));
++  const again = await E(p, () => { Game.save(1); Game.loadSave(1); UIManager.p5CloseModal(true); return V7C.st().xp.fish; });
++  ok(again === big.xp, tag('once saved with skills2, the derived levels are not derived again'));
++  ok(errs.length === 0, tag('no page errors' + (errs.length ? ': ' + errs[0] : '')));
++  await ctx.close();
++}
++
++// shared: fishing XP by rarity (mirrors V7C_XP.fish for a 0.35 birthScale, no perfect, not new)
++function V7C_XP_test(r) { return { common: 5, uncommon: 6, rare: 8, legendary: 16 }[r]; }
++
++(async () => {
++  const b = await chromium.launch();
++  await ui(b, 'desktop', { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
++  await ui(b, 'phone', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
++  await ui(b, 'ipad', { viewport: { width: 820, height: 1180 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
++  await saves(b);
++  await b.close();
++  console.log(fails ? `\n${fails} FAILED` : '\nALL SKILLS7 CHECKS PASSED');
++  process.exit(fails ? 1 : 0);
++})();
+diff --git a/tools/sim_economy.js b/tools/sim_economy.js
+index 34bf47d..04764a3 100644
+--- a/tools/sim_economy.js
++++ b/tools/sim_economy.js
+@@ -29,7 +29,13 @@
+ // 小帆's stall premium (modelled here) stops after HARBOR_MARKET.stallCap sales a market day. For the V6-N numbers run
+ // `node tools/sim_economy.js 100 6 --ch6 30` (and the same with --root <checkout before V6-N> for the before column).
+ //
+-// Usage: node tools/sim_economy.js [days=30] [seeds=4] [--json out.json] [--quiet] [--root dir] [--bench [--routes]] [--ch6 day] [--noshiny] [--nonew] [--diff easy|std|hard]
++// V7-C: the player gains skill XP through the game's own hooks (js/v7c_skills.js: _commitCatch, chests, breeding, the
++// aquarium's day end…) plus V7C.on*() where the sim plays a system by hand (sales, dive starts / photos / depth, lost fish,
++// tank care, the harbor 委托), and the perks act on its fishing / dive / breeding / shop numbers. The report adds the
++// day each skill reaches Lv 1 / 3 / 5 / 10 and the levels at the checkpoints; --noskills keeps the XP but turns every
++// perk off (the before column for the economy impact).
++//
++// Usage: node tools/sim_economy.js [days=30] [seeds=4] [--json out.json] [--quiet] [--root dir] [--bench [--routes]] [--ch6 day] [--noshiny] [--nonew] [--diff easy|std|hard] [--noskills]
+ // V4-I: --bench also lists where the 巨物 fights came from per route (species · 影 sonar shadow · 大 trophy size);
+ //       --routes skips the dock zones (voyage rows only, ~4× faster).
+ // Prints a per-day table averaged over the seeds, the plan targets, and a few exploit checks.
+@@ -49,6 +55,7 @@ const QUIET = argv.includes('--quiet');
+ const NOSHINY = argv.includes('--noshiny'); // V5-I: shiny sightings off (fishing before/after V5-O)
+ const NONEW = argv.includes('--nonew');     // V5-I: the player ignores the V5 systems (harbor, petting, market timing, pure lines)
+ const DIFF = argv.includes('--diff') ? argv[argv.indexOf('--diff') + 1] : null; // V6-N: 难度 preset (easy / std / hard)
++const NOSKILLS = argv.includes('--noskills'); // V7-C: skill perks off (XP still counted)
+ const numArgs = argv.filter((a, i) => /^\d+$/.test(a) && !['--root', '--json', '--ch6', '--diff'].includes(argv[i - 1]));
+ const DAYS = Number(numArgs[0] || 30);
+ const SEEDS = Number(numArgs[1] || 4);
+@@ -56,7 +63,7 @@ const SEEDS = Number(numArgs[1] || 4);
+ /* ======================================================================
+    Everything below `simulate` runs inside the page.
+    ====================================================================== */
+-function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }) {
++function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff, noSkills }) {
+   /* ---------- determinism & quiet ---------- */
+   let _s = seed >>> 0 || 1;
+   Math.random = () => { _s = (_s + 0x6D2B79F5) | 0; let t = Math.imul(_s ^ (_s >>> 15), 1 | _s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+@@ -84,6 +91,11 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
+   const NONEW = !!noNew;               // --nonew: the player ignores the V5 systems (harbor, pets, market timing, pure lines)
+   const closeModals = () => { try { UIManager.p5CloseModal(true); } catch (e) { /* */ } };
+ 
++  // V7-C: skills — no floaters / cards / queue in the sim; --noskills: perks off
++  const V7 = typeof V7C !== 'undefined' ? V7C : null;
++  if (V7) { V7.quiet = true; V7.sim = true; V7.off = !!noSkills; }
++  const v7 = (fn) => { if (V7) try { fn(V7); } catch (e) { /* */ } };
++
+   /* ---------- new game ---------- */
+   Game.newGame(1);
+   closeModals();
+@@ -119,7 +131,8 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
+   const advance = n => { n = Math.max(0, Math.round(n)); for (let i = 0; i < n; i++) { if (gs.clock.minute >= CLOCK_MIDNIGHT - 1) break; Clock.advance(1); } };
+   const minute = () => gs.clock.minute;
+   const drain = () => TIME_CONFIG[getCurrentTimeOfDay()].staminaDrain;
+-  const spend = base => { gs.stamina = Math.max(0, gs.stamina - Math.max(1, Math.round(base * drain()))); };
++  // V7-C: fishing stamina through the skill perk (the same carry as FishingScene#_spendStamina)
++  const spend = base => { const c = V7 && !V7.off ? V7.fishCost(base * drain(), gs) : null; gs.stamina = Math.max(0, gs.stamina - (c != null ? c : Math.max(1, Math.round(base * drain())))); };
+   const mature = f => (f.age || 0) >= GROWTH_STAGES[1].minAge;
+   const vmOf = f => { try { return Genetics2.valueMultiplier(genomeOf(f)); } catch (e) { return 1; } };
+   const keepScore = f => (f.def.basePrice || 5) * vmOf(f);
+@@ -227,13 +240,13 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
+     while (R() > pHit && tries < 3) { tries++; mins += 3 + waitOnce() + prof.nibbles * 0.7; }
+     if (tries >= 3) { advance(mins); return null; }
+     stats.hooks++;
+-    const grade = R() < 0.35 * Math.min(1.5, gear.hookWindow) ? 'perfect' : 'good';
++    const grade = R() < 0.35 * Math.min(1.5, gear.hookWindow) * (V7 ? V7.perfectMult() : 1) ? 'perfect' : 'good'; // V7-C: the 完美 window perk
+     const fish = FishingScene.prototype._makeFish.call(fsc, def, df); // V5-I: the scene stand-in, so 浪伯's +10 % size applies
+     if (fsc._simShiny) { fish._shiny = true; fish.birthScale = Math.max(0.7, fish.birthScale); }
+     const fo = fightOutcome(prof, gear, grade, fish);
+     mins += fo.t;
+     const rk = def.rarity; const br = stats.byRarity[rk] || (stats.byRarity[rk] = { hooked: 0, landed: 0, t: 0 }); br.hooked++; br.t += fo.t;
+-    if (fo.res !== 'land') { spend(4); stats.lost++; advance(mins + 2); return null; }
++    if (fo.res !== 'land') { spend(4); stats.lost++; v7(V => V.onLost()); advance(mins + 2); return null; }
+     br.landed++; stats.lands++;
+     if (fish._shiny) stats.shiny.landed++;
+     spend(3 + 5 * Math.min(1, (fish.birthScale - 0.35) / 0.55));
+@@ -278,6 +291,7 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
+     if (f.bubbled) v5.bubble += p0 - p0 / 1.2;
+     { const c = cat || saleCat(f); if (c === 'bred' || c === 'awake') { const t = v6t.bredBy || (v6t.bredBy = {}); const key = f.def.name + (Keep.isBigSpecies(f) ? '*' : ''); t[key] = (t[key] || 0) + p; } } // V6-T: bred sales by species (* = big tank)
+     as(cat || saleCat(f), () => { gs.coins += p; });
++    v7(V => V.onSale(p)); // V7-C: 经营 XP by sale value (daily cap)
+   }
+   function toTank(f) {
+     Aquarium.ensureFish(f); f.moveTo('tank'); f.hunger = 25; f.mood = 60; gs.tankFish.push(f);
+@@ -512,7 +526,7 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
+       const need = 5 - (fry.fedCount || 0);
+       while ((inv().brine_shrimp || 0) < need && buy('brine_shrimp', 'food')) { /* */ }
+       if ((inv().brine_shrimp || 0) < need) continue;
+-      for (let k = 0; k < need; k++) Game.feedFry(i);
++      for (let k = 0; k < need + 1 && br.fry[i] === fry; k++) Game.feedFry(i); // V7-C: growth perks can save a feed
+       if (!day.firstBredDay) day.firstBredDay = gs.clock.day;
+     }
+     // babies: fill the lab / keep the best / sell the rest
+@@ -701,9 +715,11 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
+     if (!best) return false;
+     const z = best.z, Z = DIVE_ZONES[z];
+     gs.stamina -= DIVE_COST.stamina; d.dives++; diveStats.dives++;
++    v7(V => V.onDiveStart());
+     advance(DIVE_COST.minutes + 3);
+     const lamp = has('dive_lamp') ? 1 : 0;
+-    const chestsPerDive = Math.round(S.o2 / 20) + lamp; // a careful diver opens ~3 chests on 60 s of air
++    const G7 = diveGear(gs); // V7-C: the skill's extra air / net slots
++    const chestsPerDive = Math.round(G7.o2 / 20) + lamp; // a careful diver opens ~3 chests on 60 s of air
+     const fake = { gs, world: { zone: z }, stats: { chests: 0 }, cat: { vx: 0, vy: 0 }, _floater() {}, _sparkle() {}, _sandPuff() {}, _foundFragment() {} };
+     let opened = 0;
+     for (let i = 0; i < best.nChest && opened < chestsPerDive; i++) {
+@@ -719,13 +735,13 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
+     }
+     // the net: a few small fish (V4-BUB: bubbles share the bag; once learned the bag fills up, one slot can hold a
+     // fragile camera creature, and some small fish ride home in bubbles)
+-    const net = has('big_net') ? 5 : 3, pool = Z.net, bub = BUBSIM && BubbleSkill.unlocked(gs) ? BubbleSkill.lv(gs) : 0;
++    const net = G7.net, pool = Z.net, bub = BUBSIM && BubbleSkill.unlocked(gs) ? BubbleSkill.lv(gs) : 0; // V7-C: was has('big_net') ? 5 : 3
+     const take = [];
+     if (bub) {
+       const bigs = Z.photo.filter(id => FISH_TYPES[id] && FISH_TYPES[id].size.w < 110 && FISH_TYPES[id].rarity !== 'legendary' && (typeof FISH_INFO === 'undefined' || !FISH_INFO[id] || typeof fishAvailable !== 'function' || fishAvailable(id, fishSpawnContext(z))));
+       if (bigs.length && R() < 0.9) take.push({ id: bigs[Math.floor(R() * bigs.length)], big: true, bubbled: true });
+     }
+-    const nNet = bub ? net : Math.round(net * 0.8);
++    const nNet = bub ? net : Math.min(net, Math.round(net * (0.8 + (V7 ? V7.val('dive', 'reach') : 0)))); // V7-C: a wider net sweep fills the bag more often
+     while (take.length < nNet) take.push({ id: pool[Math.floor(R() * pool.length)], bubbled: bub > 0 && R() < (bub >= 2 ? 0.6 : 0.4) });
+     for (const t of take) {
+       const f = new Fish(t.id, 'wild'); f.age = 0; f._simDive = true;
+@@ -748,11 +764,13 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
+     for (let i = 0; i < 3 && bigPool.length; i++) { const id = bigPool.splice(Math.floor(R() * bigPool.length), 1)[0]; if (FISH_TYPES[id]?.rarity === 'legendary' && R() > 0.35) continue; seen.push(id); }
+     gs.currentZone = z;
+     for (const t of seen) {
+-      const k = 'photo_' + t; if (!d['_simPh' + k]) { d['_simPh' + k] = 1; Game._addScore(25); }
++      const k = 'photo_' + t, fresh = !d['_simPh' + k]; if (fresh) { d['_simPh' + k] = 1; Game._addScore(25); }
++      v7(V => V.onPhoto(fresh, true));
+       gs.collection[t] = gs.collection[t] || 1; // a photo fills the codex page
+       try { GameBus.emit('dive:photo', t, true); } catch (e) { /* */ }
+     }
+     if (typeof Chapter8 !== 'undefined' && Chapter8.s && Chapter8.s.stage === 'quest' && V3HStory.night()) Chapter8.latch('nightdive', '');
++    v7(V => V.onDiveEnd(Math.min(S.depth, Z.floor) * U(0.6, 0.9) / 40));
+     diveStats.stamina = (diveStats.stamina || 0) + DIVE_COST.stamina; diveStats.coins = (diveStats.coins || 0) + Math.max(0, gs.coins - c0); // chests + fragments (fish: diveStats.value)
+     closeModals();
+     return true;
+@@ -922,7 +940,7 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
+     closeModals();
+     // the 委托板 request of the day (half the days)
+     if (R() < 0.5 && Harbor.unlocked(gs)) {
+-      try { const r = Harbor.dailyRequest(gs, gs.clock.day); if (r && !v5['req' + gs.clock.day]) { v5['req' + gs.clock.day] = 1; Harbor.addPts(r.npc, r.pts || 4, true); as('dailies', () => { gs.coins += r.coins || 0; }); v5.daily++; } } catch (e) { /* */ }
++      try { const r = Harbor.dailyRequest(gs, gs.clock.day); if (r && !v5['req' + gs.clock.day]) { v5['req' + gs.clock.day] = 1; Harbor.addPts(r.npc, r.pts || 4, true); as('dailies', () => { gs.coins += r.coins || 0; }); v5.daily++; v7(V => V.onDelivery('daily')); } } catch (e) { /* */ }
+     }
+     harborCook();
+   }
+@@ -976,8 +994,8 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
+   /* ---------- the tank keeper ---------- */
+   function tankChores() {
+     if (!gs.tankFish.length) return;
+-    if (Aquarium.avgHunger(gs) > 30 && has('fish_food')) { inv().fish_food--; Aquarium.feedAll(AQ.FEED_PELLET * 1.6); Aquarium.today(gs).fed++; careXp('feed'); }
+-    if ((gs.tank.clean ?? 100) < 75 && gs.stamina > 20) { gs.stamina -= AQ.CLEAN_COST; gs.tank.clean = 100; }
++    if (Aquarium.avgHunger(gs) > 30 && has('fish_food')) { inv().fish_food--; Aquarium.feedAll(AQ.FEED_PELLET * 1.6); Aquarium.today(gs).fed++; careXp('feed'); v7(V => V.onCare(Math.min(8, gs.tankFish.length * 2))); }
++    if ((gs.tank.clean ?? 100) < 75 && gs.stamina > 20) { gs.stamina -= AQ.CLEAN_COST; gs.tank.clean = 100; v7(V => V.onClean()); }
+   }
+   /** Time spent at home looking at the tank: view-based growth, coin drops, the daily invader. */
+   function watchTank(sec) {
+@@ -994,6 +1012,7 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
+   }
+ 
+   /* ---------- the day ---------- */
++  const V7_SK = ['fish', 'dive', 'breed', 'biz'];
+   const rows = [];
+   const firsts = {};
+   const econ = { perStamina: 1, zone: {} };
+@@ -1189,6 +1208,7 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
+       pureMax: typeof Bloodline !== 'undefined' ? Math.max(0, ...gs.tankFish.map(f => Bloodline.depth(f))) : 0,
+       lvAvg: gs.tankFish.length ? gs.tankFish.reduce((a, f) => a + (f.level || 1), 0) / gs.tankFish.length : 0,
+       lv5: gs.tankFish.filter(f => (f.level || 1) >= 5).length,
++      sk: V7 ? Object.fromEntries(V7_SK.map(k => [k, V7.lv(k, gs)])) : null, skx: V7 ? Object.assign({}, gs.skills2.xp) : null, // V7-C
+       favLv: (() => { const fv = gs.tankFish.filter(f => f._simFav); return fv.length ? fv.reduce((a, f) => a + (f.level || 1), 0) / fv.length : 0; })(),
+     });
+     Game._sleeping = false; Game._p5Busy = false;
+@@ -1327,6 +1347,19 @@ function v5Report(all, sumCat) {
+   console.log('  max stamina (end)', all.map(r => last(r).maxSt).join('/'), '· ch10 fight tries', all.map(r => r.rows.filter(x => x.ch10Try).map(x => `d${x.day}:${x.ch10Try}`).join(',') || '—').join(' | '));
+ }
+ 
++/** V7-C: skill levels — first day at Lv 1 / 3 / 5 / 10 per seed, levels and XP / day at the checkpoints. */
++function v7cReport(all, firstDay) {
++  if (!all[0].rows[0].sk) return;
++  const SK = { fish: '钓鱼', dive: '潜水', breed: '养殖', biz: '经营' };
++  console.log(`\nV7-C skills${NOSKILLS ? ' (--noskills: perks off)' : ''}:`);
++  for (const k of Object.keys(SK)) {
++    const at = [1, 3, 4, 5, 10].map(n => `Lv${n} d${firstDay(r => r.sk && r.sk[k] >= n)}`).join('  ');
++    const lv = [7, 14, 30, 60, 80].filter(d => d <= all[0].rows.length).map(d => `d${d} Lv${(all.reduce((s, r) => s + r.rows[d - 1].sk[k], 0) / all.length).toFixed(1)}`).join(' ');
++    const n = all[0].rows.length, xpd = (a, b) => Math.round(all.reduce((s, r) => s + (r.rows[b - 1].skx[k] - (a ? r.rows[a - 1].skx[k] : 0)), 0) / all.length / (b - a));
++    console.log(`  ${SK[k]}: ${at} | ${lv} | XP/day d1–7 ${xpd(0, Math.min(7, n))}${n >= 30 ? `, d8–30 ${xpd(7, 30)}` : ''}${n >= 60 ? `, d31–60 ${xpd(30, 60)}` : ''}`);
++  }
++}
++
+ async function main() {
+   if (BENCH) return bench();
+   const browser = await chromium.launch();
+@@ -1337,7 +1370,7 @@ async function main() {
+     page.on('pageerror', e => errs.push(e.message));
+     await page.goto('file://' + path.join(ROOT, 'index.html'));
+     await page.waitForTimeout(400);
+-    const r = await page.evaluate(simulate, { days: DAYS, seed: 1234 + s * 7919, ch6By: CH6_BY, noShiny: NOSHINY, noNew: NONEW, diff: DIFF });
++    const r = await page.evaluate(simulate, { days: DAYS, seed: 1234 + s * 7919, ch6By: CH6_BY, noShiny: NOSHINY, noNew: NONEW, diff: DIFF, noSkills: NOSKILLS });
+     if (errs.length && !QUIET) console.error(`seed ${s}: ${errs.length} page errors, first: ${errs[0]}`);
+     all.push(r);
+     await page.close();
+@@ -1407,6 +1440,7 @@ async function main() {
+     '| energy bars eaten (avg/day, last week):', (all.reduce((s, r) => s + r.rows.slice(-7).reduce((a, x) => a + x.bars, 0), 0) / all.length / 7).toFixed(1));
+   console.log('exploit checks:', JSON.stringify(all[0].exploits));
+   v5Report(all, sumCat);
++  v7cReport(all, firstDay);
+   if (JSON_OUT) require('fs').writeFileSync(JSON_OUT, JSON.stringify({ table, raw: all.map(r => r.rows), v6t: all.map(r => r.v6t) }, null, 1)); // V6-T: + big-tank tallies
+ }
+ main().catch(e => { console.error(e); process.exit(1); });

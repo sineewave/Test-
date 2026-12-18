@@ -1,0 +1,1553 @@
+diff --git a/index.html b/index.html
+index d6889d7..e14151f 100644
+--- a/index.html
++++ b/index.html
+@@ -814,5 +814,7 @@
+ <script src="js/keepall.js"></script><!-- V6-T -->
+ <!-- V6-R: fry traits reveal step by step (colours at 2 feeds, pattern at 4, rare genes when grown) -->
+ <script src="js/v6r_reveal.js"></script>
++<!-- V7-A: a day's rhythm & stamina (costs, beachcombing, snacks, lunch nap) -->
++<script src="js/v7a_day.js"></script>
+ </body>
+ </html>
+diff --git a/js/day.js b/js/day.js
+index d1f2400..4163047 100644
+--- a/js/day.js
++++ b/js/day.js
+@@ -121,14 +121,15 @@ Object.assign(Game, {
+     const gs = this.state, td = gs.today;
+     if (this._p5Busy || this._sleeping) return false;
+     if (td.exercised) { this.notify('今天已经锻炼过啦，明天再来吧', 'info'); return false; }
+-    if ((gs.stamina ?? 0) < 10) { this.notify('体力不够了…先休息一下吧', 'warning'); return false; }
++    const cost = typeof V7Day !== 'undefined' ? V7Day.cost('exercise') : 10; // V7-A: costs live in one helper
++    if ((gs.stamina ?? 0) < cost) { this.notify('体力不够了…先休息一下吧', 'warning'); return false; }
+     if (Clock.minutesUntilPassOut() <= 60) { this.notify('太晚了，先睡觉吧', 'warning'); return false; }
+     this._p5Busy = true;
+     if (this.home) this.home.startTreadmill(2.6);
+     this._p5SpendTime(60, 2600, 'exercise', () => {
+       this._p5Busy = false;
+       td.exercised = true;
+-      gs.stamina = Math.max(0, (gs.stamina ?? 0) - 10);
++      gs.stamina = Math.max(0, (gs.stamina ?? 0) - cost); // V7-A
+       const before = gs.maxStamina || 100;
+       gs.maxStamina = Math.min(P5_MAX_STAMINA_CAP, before + 2);
+       if (gs.maxStamina > before) this.notify(`锻炼完成！体力上限 +2（现在 ${gs.maxStamina}）`, 'achievement');
+diff --git a/js/scenes/tank_p7.js b/js/scenes/tank_p7.js
+index a648853..1f36b18 100644
+--- a/js/scenes/tank_p7.js
++++ b/js/scenes/tank_p7.js
+@@ -404,7 +404,7 @@ Object.assign(TankScene.prototype, {
+       if (t.clean >= 99) { if (!P.cleanHint) { Game.notify('玻璃已经亮晶晶的啦', 'info'); P.cleanHint = true; } return; }
+       if ((gs.stamina ?? 0) < AQ.CLEAN_COST) { Game.notify(`体力不够擦玻璃了…（需要 ${AQ.CLEAN_COST}）`, 'warning'); return; }
+       gs.stamina -= AQ.CLEAN_COST; UIManager._updateStaminaBar?.(gs);
+-      this._p7Label(x, y - 24, `−${AQ.CLEAN_COST} 体力`, '#a8e0e3');
++      if (AQ.CLEAN_COST) this._p7Label(x, y - 24, `−${AQ.CLEAN_COST} 体力`, '#a8e0e3'); // V7-A: free (no −0 label)
+       const A = this._p7AlgaeLayer(), dirt = 1 - t.clean / 100;
+       for (const sp of A.spots) sp.wiped = false;
+       for (const c of A.cells) c.wiped = false;
+diff --git a/js/v7a_day.js b/js/v7a_day.js
+new file mode 100644
+index 0000000..a50ca32
+--- /dev/null
++++ b/js/v7a_day.js
+@@ -0,0 +1,763 @@
++'use strict';
++// AquaWorld — V7-A 一天的节奏和体力：重算体力、海边拾取点（贝壳 / 漂流木 / 海玻璃 / 漂流瓶 / 珍珠）、零食与午睡、按钮上标体力
++/* ==========================================================================
++   V7-A — A DAY'S RHYTHM & STAMINA (docs/PLAN_V7.md §2 A). Hooks / wraps only, plus a few lines marked // V7-A in
++   shared files (js/day.js exercise cost, js/scenes/tank_p7.js the free glass wipe, index.html, style.css).
++
++   1. COSTS. Every stamina cost goes through ONE helper, V7Day.cost(kind, opt), so perks (V7-C skills) can wrap it:
++        const base = V7Day.cost; V7Day.cost = function (kind, opt) { let c = base.call(this, kind, opt); …; return c; };
++      kinds: 'cast' · 'land' (opt.size 0..1) · 'lost' · 'troll' (opt.base = the route's stamina) · 'dive' · 'blackout'
++             · 'clean' · 'exercise'. Fishing kinds (cast / land / lost / troll) are multiplied by V7Day.drain() (time of day).
++      The old call sites keep working: DIVE_COST.stamina / .blackoutStamina and AQ.CLEAN_COST are getters onto cost(),
++      FishingScene#_spendStamina (fishing, ice fishing, trolling) asks cost() with the kind of the action that called it,
++      Game.exercise (js/day.js) asks cost('exercise'). TIME_CONFIG[*].staminaDrain is set from V7_DRAIN.
++   2. BEACHCOMBING (拾取点): a few glinting spots each morning — on the town beach (town map), in the harbor (quay,
++      pier, lighthouse rocks) and one floating by the dock where you fish. Seeded by the save's seed + the game day
++      (V6N.rng, like V6-N: reloading never re-rolls a spot or its loot). A pickup costs no stamina, takes 团子 a moment
++      (a little crouch; +V7_COMB.minutes game minutes) and gives a material, sometimes a 漂流瓶 (a tip or a few coins)
++      or a rare 珍珠. Driftwood still counts toward 小鲸号 while chapter 3's repair wants it.
++   3. SNACKS & REST: cheap snacks in the shop (V7_SNACK_ITEMS, at most V7_SNACK.perDay a day), a lunch nap in bed
++      at home (11:00–15:00, once a day), a beginner recipe at 酥饼's (鱼松饭团: 1 common fish). V6-N's caps stay:
++      energy bars 2 a day, 小憩 2 a day (one per trip), harbor meals 3 a day.
++   4. UI: costs on the buttons (sea chart pills, fishing HUD, dive surface, treadmill / bed labels, tank wipe hint) and
++      a 体力 card (tap the stamina meter): what costs what, what is free, today's rests and snacks (eat from here).
++
++   MATERIALS (shared with V7-D crafting): stored as counts in gs.inventory[id] (saved by save.js, old saves → 0).
++      mat_shell 贝壳 · mat_driftwood 漂流木 · mat_seaglass 海玻璃      (see V7_MATS; read/write with V7Mats.n / add / take)
++      Other materials that already exist: 沉船铜片 / 深海锰结核 in gs.air.mats (js/v6u2_care.js U2_MATS).
++   State: gs.v7a = { v, combed, finds: {id: n}, bottles, snacks, lunches } (totals, SaveSystem hooks, js/day.js pattern);
++          today's counters live in gs.today (saved with the day): v7comb: [spot ids taken], v7snacks, v7lunch.
++   ========================================================================== */
++
++/* ---------- 1. costs ---------- */
++const V7_COST = {        // stamina per action before the time-of-day factor (V7-A: old → new)
++  cast: 1,               // a cast                          2 → 1
++  land: 1.5, landBig: 2, // landing: land + landBig × size  3 + 5×size (3–8) → 1.5 + 2×size, rounded (2–4)
++  lost: 1,               // a fish that got away            4 → 1
++  dive: 5,               // one dive (+ 1 fill of air)      15 → 5
++  blackout: 5,           // passing out underwater          10 → 5
++  clean: 0,              // wiping the tank glass           3 → 0 (tank care is free)
++  exercise: 10,          // the treadmill (+2 max stamina)  10 (unchanged)
++  trollK: 1.4,           // trolling: the route's stamina × this (offshore 6 → 8; was 6 × 1 / 1.4 / 2.5 by time of day)
++};
++const V7_SELL = { common: 0.8 }; // wild commons sell for a little less (more catches a day must not mean a flood of coins)
++const V7_DRAIN = { morning: 1, noon: 1, evening: 1, night: 1.5 }; // fishing × time of day (was 1 / 1 / 1.4 / 2.5)
++
++const V7Day = {
++  gs() { return (typeof Game !== 'undefined' && Game.state) || null; },
++  /** Time-of-day factor for fishing kinds right now. */
++  drain() { try { return V7_DRAIN[getCurrentTimeOfDay()] || 1; } catch (e) { return 1; } },
++  /** Stamina for one action of `kind` now (integer ≥ 0). V7-C wraps this. */
++  cost(kind, opt = {}) {
++    const C = V7_COST;
++    let base;
++    switch (kind) {
++      case 'cast': base = C.cast; break;
++      case 'land': base = C.land + C.landBig * Math.max(0, Math.min(1, Number(opt.size) || 0)); break;
++      case 'lost': base = C.lost; break;
++      case 'troll': base = (Number(opt.base) || 6) * C.trollK; break;
++      case 'dive': return C.dive;
++      case 'blackout': return C.blackout;
++      case 'clean': return C.clean;
++      case 'exercise': return C.exercise;
++      default: base = Number(opt.base) || 1; // an unknown fishing spend (a later feature): the old rule
++    }
++    return Math.max(1, Math.round(base * this.drain()));
++  },
++  /** Size 0..1 of a hooked fish for 'land' (the old formula's (birthScale − 0.35) / 0.55). */
++  sizeOf(f) { return Math.max(0, Math.min(1, (((f && f.birthScale) || 0.35) - 0.35) / 0.55)); },
++  /** A typical catch (cast + a mid-size fish) — the number shown on buttons. */
++  catchCost() { return this.cost('cast') + this.cost('land', { size: 0.38 }); },
++  /** "2–4": stamina to land a small … a big fish now. */
++  landRange() { const a = this.cost('land', { size: 0 }), b = this.cost('land', { size: 1 }); return a === b ? `${a}` : `${a}–${b}`; },
++  /** Small cost chip for buttons: ⚡5 (or 免费). */
++  chip(n, cls = '') { return `<small class="v7a-cost${cls ? ' ' + cls : ''}">${n === 0 ? '免费' : `${icon('stamina', 11)}${n}`}</small>`; },
++};
++// a wild common fish (not bred) sells for V7_SELL.common of its old price — every price label reads getSellPrice too
++if (typeof getSellPrice === 'function') {
++  const oSell = getSellPrice;
++  getSellPrice = function (fish) { // eslint-disable-line no-global-assign
++    const p = oSell.apply(this, arguments);
++    return fish && fish.def && fish.def.rarity === 'common' && (fish.generation || 1) <= 1 && V7_SELL.common !== 1 ? Math.max(1, Math.round(p * V7_SELL.common)) : p;
++  };
++}
++// the old drain table: the UI (stamina bar ×N, env popover) and the sim read TIME_CONFIG
++if (typeof TIME_CONFIG !== 'undefined') for (const k of Object.keys(V7_DRAIN)) if (TIME_CONFIG[k]) TIME_CONFIG[k].staminaDrain = V7_DRAIN[k];
++if (typeof DIVE_COST !== 'undefined') {
++  Object.defineProperty(DIVE_COST, 'stamina', { configurable: true, enumerable: true, get() { return V7Day.cost('dive'); } });
++  Object.defineProperty(DIVE_COST, 'blackoutStamina', { configurable: true, enumerable: true, get() { return V7Day.cost('blackout'); } });
++}
++if (typeof AQ !== 'undefined') Object.defineProperty(AQ, 'CLEAN_COST', { configurable: true, enumerable: true, get() { return V7Day.cost('clean'); } });
++
++// fishing / ice fishing / trolling: every _spendStamina asks cost() with the kind of the action that called it
++if (typeof FishingScene !== 'undefined') {
++  const P = FishingScene.prototype, oCast = P._cast, oEnd = P._endFight;
++  P._spendStamina = function (base, kind) {
++    const k = kind || this._v7Kind || null;
++    const cost = k === 'paid' ? Math.max(0, Math.round(base)) : V7Day.cost(k || 'other', { base, size: this._v7Size }); // 'paid': already cost()-ed (trolling)
++    this.gs.stamina = Math.max(0, (this.gs.stamina ?? 100) - cost);
++    this._staminaFlash = { v: cost, t: 0 };
++    UIManager._updateStaminaBar(this.gs);
++    return V7Day.drain();
++  };
++  P._cast = function () { this._v7Kind = 'cast'; try { return oCast.apply(this, arguments); } finally { this._v7Kind = null; } };
++  P._endFight = function (res) {
++    this._v7Kind = res === 'land' ? 'land' : 'lost'; this._v7Size = V7Day.sizeOf(this.hooked);
++    try { return oEnd.apply(this, arguments); } finally { this._v7Kind = null; this._v7Size = 0; }
++  };
++}
++// trolling: a trip's stamina is cost('troll') of the route's own number — the start card, the voyage list and the
++// can-start check all read Trolling#cost / Voyage.cost, so they show and check what the trip really takes
++if (typeof Trolling !== 'undefined' && Trolling.prototype && Trolling.prototype.startRun) {
++  const T = Trolling.prototype, oRun = T.startRun, oCost = T.cost;
++  T.cost = function () { const c = Object.assign({}, oCost.apply(this, arguments)); if (!('baseStamina' in c)) { c.baseStamina = c.stamina; c.stamina = V7Day.cost('troll', { base: c.stamina }); } return c; }; // (a route's cost comes from Voyage.cost, already done)
++  T.startRun = function () { const sc = this.sc; if (sc) sc._v7Kind = 'paid'; try { return oRun.apply(this, arguments); } finally { if (sc) sc._v7Kind = null; } };
++}
++if (typeof Voyage !== 'undefined' && Voyage.cost) {
++  const oV = Voyage.cost;
++  Voyage.cost = function () { const c = oV.apply(this, arguments); if (c && !('baseStamina' in c)) { c.baseStamina = c.stamina; c.stamina = V7Day.cost('troll', { base: c.stamina }); } return c; };
++}
++// time-of-day toasts: evening no longer costs more
++if (typeof _checkTimeTransition === 'function') {
++  _checkTimeTransition = function () { // eslint-disable-line no-global-assign
++    if (typeof Game === 'undefined' || !Game.state || !Game.state.clock) return;
++    const key = Game.state.clock.day + ':' + getCurrentTimeOfDay();
++    if (key === _p5LastTodKey) return;
++    const first = !_p5LastTodKey; _p5LastTodKey = key;
++    if (first) return;
++    const tod = getCurrentTimeOfDay(), tc = TIME_CONFIG[tod];
++    if (tod === 'evening') setTimeout(() => Game.notify(`${tc.icon} 傍晚了。海边的夕阳很好看，去捡捡贝壳、找邻居聊聊天吧`, 'info'), 50);
++    if (tod === 'night') setTimeout(() => Game.notify(`${tc.icon} 天黑了：夜里钓鱼更累（体力 ×${V7_DRAIN.night}）。凌晨 2 点前要回到床上哦`, 'warning'), 50);
++  };
++}
++
++/* ---------- materials (shared with V7-D) ---------- */
++const V7_MATS = {
++  mat_shell:     { id: 'mat_shell',     name: '贝壳',   icon: 'shell',     tone: '#f2b8a8', desc: '海浪送上岸的扇贝壳，洗干净亮晶晶的。' },
++  mat_driftwood: { id: 'mat_driftwood', name: '漂流木', icon: 'driftwood', tone: '#b48a5a', desc: '被海浪磨得光溜溜的木头，很结实。' },
++  mat_seaglass:  { id: 'mat_seaglass',  name: '海玻璃', icon: 'seaglass',  tone: '#8fd3c8', desc: '碎玻璃在海里滚了好多年，变成了磨砂的小宝石。' },
++};
++const V7Mats = {
++  n(id, gs = V7Day.gs()) { return Math.max(0, Math.floor(((gs && gs.inventory) || {})[id] || 0)); },
++  add(id, k = 1, gs = V7Day.gs()) { if (!gs || !V7_MATS[id]) return 0; const inv = gs.inventory || (gs.inventory = {}); inv[id] = this.n(id, gs) + k; GameBus.emit('v7a:mat', id, k); return inv[id]; },
++  take(id, k = 1, gs = V7Day.gs()) { if (!gs || this.n(id, gs) < k) return false; gs.inventory[id] -= k; GameBus.emit('v7a:mat', id, -k); return true; },
++  name(id) { return (V7_MATS[id] && V7_MATS[id].name) || id; },
++};
++if (typeof ICON_FOR !== 'undefined') Object.assign(ICON_FOR, { mat_shell: 'shell', mat_driftwood: 'driftwood', mat_seaglass: 'seaglass', snack_fish: 'fish', snack_rice: 'onigiri' });
++if (typeof _ICON_BODIES !== 'undefined') {
++  const D = ' fill="currentColor" fill-opacity=".2"';
++  Object.assign(_ICON_BODIES, {
++    shell: `<path${D} d="M4 15.5C4 10 7.6 5.5 12 5.5S20 10 20 15.5L17 18H7z"/><path d="M12 5.5V18M8.6 7.2 9.6 18M15.4 7.2 14.4 18M5.4 11.2 8 18M18.6 11.2 16 18"/><path d="M10 18v2.2h4V18"/>`,
++    seaglass: `<path${D} d="M6 9.5 11 5l7 2.6 1.4 6.8L14.6 19l-7.2-1.8L5 13z"/><path d="M9 9.5l3 2 3.4-1.2M12 11.5v4.2"/>`,
++    driftwood: `<path${D} d="M3 15.5c3.4-2.4 6.6-3.4 10.4-3.4H18l3-2.1-.6 3.6-2.6 1.6c-4.2 2.2-10.4 2.6-14.8.3z"/><path d="M14.6 12l1.8-4.2M8.4 14.2h.01M12 15h.01"/>`,
++    bottle: `<path${D} d="M10 3h4v3.2l2 2.6V19a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V8.8l2-2.6z"/><path d="M10 6.2h4M10.3 11.5h3.4v4.5h-3.4z"/>`,
++    onigiri: `<path${D} d="M12 4.2 19.2 16a2 2 0 0 1-1.7 3H6.5a2 2 0 0 1-1.7-3z"/><path d="M8.8 13.4h6.4V19H8.8z" fill="currentColor" fill-opacity=".7"/>`,
++  });
++}
++
++/* ---------- 3. snacks ---------- */
++const V7_SNACK = { perDay: 3, lunch: 20, lunchFrom: 11, lunchTo: 15, lunchMin: 60 };
++const V7_SNACK_ITEMS = [
++  { id: 'snack_fish', name: '小鱼干', icon: '🐟', desc: '嘎嘣脆，随时吃一包：体力 +12（零食每天最多 3 份）', price: 20, maxOwn: 9, stamina: 12 },
++  { id: 'snack_rice', name: '海苔饭团', icon: '🍙', desc: '外公最爱的口味：体力 +20（零食每天最多 3 份）', price: 35, maxOwn: 9, stamina: 20 },
++];
++if (typeof SHOP_ITEMS !== 'undefined') {
++  for (const it of V7_SNACK_ITEMS) if (!SHOP_ITEMS.some(x => x.id === it.id)) SHOP_ITEMS.push({ id: it.id, name: it.name, icon: it.icon, desc: it.desc, price: it.price, maxOwn: it.maxOwn });
++  const feed = typeof SHOP_TABS !== 'undefined' && SHOP_TABS.find(t => t.id === 'feed');
++  if (feed && feed.items) for (const it of V7_SNACK_ITEMS) if (!feed.items.includes(it.id)) feed.items.push(it.id);
++}
++// 酥饼's beginner recipe: everyone knows it from the start
++if (typeof HARBOR_RECIPES !== 'undefined' && !HARBOR_RECIPES.onigiri) {
++  const R = { onigiri: { name: '鱼松饭团', desc: '一条普通的鱼 → 体力 +20', need: { rarity: ['common'], n: 1 }, stamina: 20 } };
++  const rest = Object.assign({}, HARBOR_RECIPES);
++  for (const k of Object.keys(HARBOR_RECIPES)) delete HARBOR_RECIPES[k];
++  Object.assign(HARBOR_RECIPES, R, rest); // first in 酥饼's list
++}
++
++Object.assign(V7Day, {
++  today(gs = this.gs()) { return (gs && gs.today) || {}; },
++  st(gs = this.gs()) {
++    if (!gs) return null;
++    const s = gs.v7a && typeof gs.v7a === 'object' && !Array.isArray(gs.v7a) ? gs.v7a : (gs.v7a = {});
++    s.v = 1;
++    for (const k of ['combed', 'bottles', 'snacks', 'lunches', 'pearls']) if (!Number.isFinite(s[k])) s[k] = 0;
++    if (!s.finds || typeof s.finds !== 'object') s.finds = {};
++    return s;
++  },
++  snacksLeft(gs = this.gs()) { return Math.max(0, V7_SNACK.perDay - (this.today(gs).v7snacks || 0)); },
++  snack(id) { return V7_SNACK_ITEMS.find(s => s.id === id) || null; },
++  /** Eat a snack from the bag. → { ok, text } */
++  eat(id, gs = this.gs()) {
++    const S = this.snack(id), inv = gs && gs.inventory;
++    if (!S || !inv) return { ok: false, text: '没有这种零食' };
++    if (!(inv[id] > 0)) return { ok: false, text: `没有${S.name}了，商场「饲料」货架有卖（${S.price} 金币）` };
++    const mx = gs.maxStamina || 100;
++    if ((gs.stamina ?? 0) >= mx) return { ok: false, text: '体力是满的，先留着吧' };
++    if (this.snacksLeft(gs) <= 0) return { ok: false, text: `今天已经吃了 ${V7_SNACK.perDay} 份零食，再吃要撑坏啦` };
++    inv[id]--; const td = gs.today; if (td) td.v7snacks = (td.v7snacks || 0) + 1;
++    const before = gs.stamina ?? 0; gs.stamina = Math.min(mx, before + S.stamina);
++    this.st(gs).snacks++;
++    AudioManager.sfxCoin?.(); UIManager.updateHUD?.(); UIManager._updateStaminaBar?.(gs); Game._requestAutosave?.();
++    GameBus.emit('v7a:snack', id);
++    return { ok: true, text: `吃了${S.name}，体力 +${Math.round(gs.stamina - before)}（今天还能吃 ${this.snacksLeft(gs)} 份）` };
++  },
++  ownedSnacks(gs = this.gs()) { const inv = (gs && gs.inventory) || {}; return V7_SNACK_ITEMS.filter(s => inv[s.id] > 0); },
++
++  /* ---------- lunch nap (bed, 11:00–15:00, once a day) ---------- */
++  lunchOpen(gs = this.gs()) {
++    if (!gs || !gs.clock) return false;
++    const h = getGameHour(); return h >= V7_SNACK.lunchFrom && h < V7_SNACK.lunchTo && gs.clock.minute < CLOCK_MIDNIGHT;
++  },
++  lunchUsed(gs = this.gs()) { return !!this.today(gs).v7lunch; },
++  lunchNap() {
++    const gs = this.gs(); if (!gs || Game._sleeping || Game._p5Busy) return false;
++    if (!this.lunchOpen(gs) || this.lunchUsed(gs)) return false;
++    Game._p5Busy = true; Clock.hold('lunch');
++    const done = () => {
++      gs.today.v7lunch = 1; this.st(gs).lunches++;
++      const before = gs.stamina ?? 0; gs.stamina = Math.min(gs.maxStamina || 100, before + V7_SNACK.lunch);
++      Clock.release('lunch'); Clock.advance(V7_SNACK.lunchMin); UIManager._updateEnvStrip?.();
++      UIManager.p5Fade(false, { ms: 700 }, () => {
++        Game._p5Busy = false; if (Game.home) Game.home.wakeUp();
++        Game.notify(`午睡醒啦，神清气爽！体力 +${Math.round(gs.stamina - before)}（午睡每天一次）`, 'success');
++        UIManager.updateHUD(); Game._requestAutosave?.(); GameBus.emit('v7a:lunch');
++      });
++    };
++    const go = () => UIManager.p5Fade(true, { text: '午睡中…', sub: `${Clock.hhmm()} → ${Clock.hhmm(gs.clock.minute + V7_SNACK.lunchMin)}`, ms: 700, hold: 700 }, done);
++    if (Game.scene === 'home' && Game.home) Game.home.goToBed(go); else go();
++    return true;
++  },
++});
++
++// the bed at noon: 午睡 first; 睡到明天 stays one tap away (V6-N's preview confirm)
++(() => {
++  if (typeof Game === 'undefined') return;
++  const oAsk = Game.askSleep;
++  Game.askSleep = function () {
++    const gs = this.state;
++    if (!gs || this._sleeping || this._p5Busy || this.scene !== 'home' || !V7Day.lunchOpen(gs) || V7Day.lunchUsed(gs) || (gs.stamina ?? 0) >= (gs.maxStamina || 100)) return oAsk.apply(this, arguments);
++    const card = UIManager.p5Modal(`
++      <div class="p5c-ic">${icon('rest', 28)}</div>
++      <h3 class="p5c-title">午睡一会儿？</h3>
++      <div class="p5c-body">中午在自己床上眯一小时：体力 <b>+${V7_SNACK.lunch}</b>，${Clock.hhmm()} → ${Clock.hhmm(gs.clock.minute + V7_SNACK.lunchMin)}。<br><small>午睡每天一次（11:00–15:00）。</small></div>
++      <div class="p5c-actions"><button class="btn" data-a="night">睡到明天…</button><button class="btn btn-primary" data-a="nap">午睡 · +${V7_SNACK.lunch} 体力</button></div>`, 'p5-confirm v7a-lunch', { dismissable: true });
++    if (!card) return oAsk.apply(this, arguments);
++    card.querySelector('[data-a=nap]').onclick = () => { UIManager.p5CloseModal(true); V7Day.lunchNap(); };
++    card.querySelector('[data-a=night]').onclick = () => { UIManager.p5CloseModal(true); oAsk.call(this); };
++  };
++})();
++
++/* ---------- 2. beachcombing ---------- */
++const V7_COMB = {
++  minutes: 5,                       // game minutes a pickup takes
++  perDay: { town: 3, harbor: 2, shore: 1 },
++  // town map (#city-map-svg units): on the sand band along the shore, clear of the 码头 label and the pier
++  town: [[490, 830], [565, 812], [650, 800], [985, 758], [1040, 708], [1100, 660], [1165, 652]],
++  // harbor world (HB_W × HB_H): quay edge, the pier, the lighthouse rocks
++  harbor: [[150, 528], [470, 532], [905, 556], [1070, 540], [1130, 566]],
++  // what washes up where (weights)
++  loot: {
++    town:   { mat_shell: 38, mat_seaglass: 28, mat_driftwood: 18, bottle: 12, pearl: 4 },
++    harbor: { mat_shell: 40, mat_seaglass: 20, mat_driftwood: 20, bottle: 15, pearl: 5 },
++    shore:  { mat_driftwood: 40, mat_shell: 25, mat_seaglass: 15, bottle: 15, pearl: 5 },
++  },
++  twoChance: 0.25,                  // shells / sea glass sometimes come in pairs
++  bottleCoins: [15, 40],
++  where: { town: '小镇海滩', harbor: '猫邻港湾', shore: '码头边' },
++};
++const V7_TIPS = [
++  '夜里钓鱼更累：深夜每一竿的体力 ×1.5。早点出海最划算。',
++  '潜水主要看氧气：每天船长免费帮你充 3 瓶气，每次下潜只要 5 体力。',
++  '小憩每次出海能用一次，一天两次，每次 +25 体力。',
++  '中午 11 点到 15 点回家，在床上午睡一小时：体力 +20。',
++  '商场「饲料」货架有小鱼干和饭团，零食一天最多吃 3 份。',
++  '聊天、送礼、逛店、布置鱼缸、喂鱼擦玻璃，都不花体力。',
++  '每天早上，海边都会冲上来新的贝壳、海玻璃和漂流木。',
++  '酥饼的厨房：一条普通的鱼就能做鱼松饭团，体力 +20。',
++  '鱼汛日去对应的海域，鱼咬钩又快又多。',
++  '睡前看看明天的天气和鱼汛，想好明天先去哪儿。',
++  '「外公的字迹：潮水退了，再涨上来。今天捡不完的，明天还会有。」',
++  '「瓶子里画着一只歪歪扭扭的猫，旁边写着：你好呀，捡到瓶子的人！」',
++];
++
++const V7Comb = {
++  day() { try { return Clock.state().day || 1; } catch (e) { return 1; } },
++  rng(key, gs = V7Day.gs()) {
++    if (typeof V6N !== 'undefined' && V6N.rng) return V6N.rng(key, gs);
++    let a = _strHash(key) || 1; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
++  },
++  /** Beachcombing opens once the tutorial is done. */
++  open(gs = V7Day.gs()) { return !!(gs && gs.story && gs.story.done); },
++  harborOpen(gs = V7Day.gs()) { try { return typeof Harbor !== 'undefined' && Harbor.unlocked(gs) && !!(gs.harbor && gs.harbor.intro); } catch (e) { return false; } },
++  /** Today's spots: [{ id, where, x, y }] — the same for a save on a given day, whatever you reload. */
++  spots(day = this.day(), gs = V7Day.gs()) {
++    if (!gs) return [];
++    const r = this.rng(`comb|${day}`, gs), out = [];
++    const pick = (where, list, n) => {
++      const idx = list.map((_, i) => i);
++      for (let k = 0; k < n && idx.length; k++) { const i = idx.splice(Math.floor(r() * idx.length), 1)[0]; out.push({ id: `${where[0]}${i}`, where, x: list[i][0], y: list[i][1] }); }
++    };
++    pick('town', V7_COMB.town, V7_COMB.perDay.town);
++    if (this.harborOpen(gs)) pick('harbor', V7_COMB.harbor, V7_COMB.perDay.harbor);
++    out.push({ id: 's0', where: 'shore', side: r() < 0.5 ? 0 : 1, x: 0, y: 0 });
++    return out;
++  },
++  taken(gs = V7Day.gs()) { const td = gs && gs.today; if (!td) return []; if (!Array.isArray(td.v7comb)) td.v7comb = []; return td.v7comb; },
++  /** Spots still waiting today (optionally only in one place). */
++  left(where, gs = V7Day.gs()) {
++    if (!this.open(gs)) return [];
++    const t = this.taken(gs); return this.spots(this.day(), gs).filter(s => !t.includes(s.id) && (!where || s.where === where));
++  },
++  /** The loot of a spot (seeded by the day + spot). */
++  loot(spot, day = this.day(), gs = V7Day.gs()) {
++    const r = this.rng(`comb|${day}|${spot.id}`, gs), T = V7_COMB.loot[spot.where] || V7_COMB.loot.town;
++    const tot = Object.values(T).reduce((a, b) => a + b, 0); let x = r() * tot, kind = 'mat_shell';
++    for (const [k, w] of Object.entries(T)) { x -= w; if (x <= 0) { kind = k; break; } }
++    if (kind === 'bottle') {
++      const coins = r() < 0.5, [a, b] = V7_COMB.bottleCoins;
++      return coins ? { kind: 'bottle', coins: Math.round(a + r() * (b - a)) } : { kind: 'bottle', tip: V7_TIPS[Math.floor(r() * V7_TIPS.length)] };
++    }
++    if (kind === 'pearl') return { kind: 'pearl', n: 1 };
++    const n = kind !== 'mat_driftwood' && r() < V7_COMB.twoChance ? 2 : 1;
++    return { kind: 'mat', id: kind, n };
++  },
++  /** Pick a spot up. → { spot, loot, text } or null. No stamina; a few game minutes. */
++  pick(id, gs = V7Day.gs()) {
++    if (!gs || !this.open(gs) || Game._sleeping) return null;
++    const spot = this.spots(this.day(), gs).find(s => s.id === id); if (!spot) return null;
++    const t = this.taken(gs); if (t.includes(id)) return null;
++    const L = this.loot(spot);
++    t.push(id);
++    const S = V7Day.st(gs); S.combed++;
++    let text = '';
++    if (L.kind === 'mat') {
++      // 小鲸号's repair still wants driftwood: the beach piece goes to the captain's list
++      const c3 = typeof Chapter3 !== 'undefined' && Chapter3.s;
++      if (L.id === 'mat_driftwood' && c3 && c3.stage === 'repair' && (c3.scrap || 0) < CH3_REPAIR.scrap && Chapter3.addScrap(null)) { L.boat = true; text = `捡到一块漂流木，正好拿去修小鲸号（${Math.min(CH3_REPAIR.scrap, c3.scrap)}/${CH3_REPAIR.scrap}）`; }
++      else { V7Mats.add(L.id, L.n, gs); text = `捡到了${V7Mats.name(L.id)}${L.n > 1 ? ' ×' + L.n : ''}（现在有 ${V7Mats.n(L.id, gs)}）`; }
++      S.finds[L.id] = (S.finds[L.id] || 0) + L.n;
++    } else if (L.kind === 'pearl') {
++      gs.pearls = (gs.pearls || 0) + L.n; S.pearls++; S.finds.pearl = (S.finds.pearl || 0) + 1;
++      text = '沙子里闪着光……是一颗珍珠！';
++    } else {
++      S.bottles++; S.finds.bottle = (S.finds.bottle || 0) + 1;
++      if (L.coins) { gs.coins += L.coins; text = `漂流瓶里卷着几枚旧硬币：+${L.coins} 金币`; }
++      else text = '捡到一个漂流瓶，里面有张纸条';
++    }
++    Clock.advance(V7_COMB.minutes); UIManager._updateEnvStrip?.();
++    UIManager.updateHUD?.(); Game._requestAutosave?.();
++    GameBus.emit('v7a:comb', spot, L);
++    return { spot, loot: L, text };
++  },
++
++  /* ---------- the find card (town / dock): a little 团子 crouches, then the find pops ---------- */
++  _cardHost() { return document.getElementById('viewport') || document.body; },
++  /** Run the pickup with its little moment. at = {x, y} (client px) where the card appears. */
++  play(id, at, opts = {}) {
++    if (this._busy) return false;
++    const gs = V7Day.gs(); if (!gs || this.taken(gs).includes(id)) return false;
++    this._busy = true;
++    AudioManager.sfxButton?.();
++    const host = this._cardHost(), hr = host.getBoundingClientRect();
++    const el = document.createElement('div'); el.className = 'v7a-find'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
++    el.innerHTML = `${opts.noCat ? '' : '<canvas class="v7a-find-cat" width="96" height="84" aria-hidden="true"></canvas>'}<div class="v7a-find-t"><b>${opts.noCat ? '' : '蹲下来看看…'}</b><small></small></div>`;
++    host.appendChild(el);
++    const W = el.offsetWidth || 180, H = el.offsetHeight || 70;
++    const x = Math.max(8, Math.min(hr.width - W - 8, at.x - hr.left - W / 2)), y = Math.max(8, Math.min(hr.height - H - 8, at.y - hr.top - H - 26));
++    el.style.left = x + 'px'; el.style.top = y + 'px';
++    requestAnimationFrame(() => el.classList.add('show'));
++    const cv = el.querySelector('canvas'); let t0 = performance.now(), phase = 'crouch', raf = 0;
++    const drawCat = () => {
++      if (!cv || !el.isConnected) return;
++      const g = cv.getContext('2d'), dpr = Math.min(2, window.devicePixelRatio || 1);
++      if (cv.width !== 96 * dpr) { cv.width = 96 * dpr; cv.height = 84 * dpr; }
++      g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, 96, 84);
++      const t = (performance.now() - t0) / 1000;
++      g.fillStyle = 'rgba(241,221,176,.9)'; g.beginPath(); g.ellipse(48, 76, 40, 7, 0, 0, Math.PI * 2); g.fill();
++      try {
++        const look = typeof Wardrobe !== 'undefined' ? Wardrobe.look('home') : null;
++        if (phase === 'crouch') { g.save(); g.translate(48, 78); g.scale(1.04, 0.88 + Math.sin(t * 9) * 0.02); Cat.draw(g, 0, 0, { pose: 'sit', t, scale: 1.05, facing: 1, mood: 'happy', outfit: look }); g.restore(); }
++        else Cat.draw(g, 48, 78, { pose: 'celebrate', t, scale: 1.05, facing: 1, mood: 'happy', outfit: look });
++      } catch (e) { /* decoration */ }
++      raf = requestAnimationFrame(drawCat);
++    };
++    if (cv) drawCat();
++    const reveal = () => {
++      const r = this.pick(id);
++      this._busy = false;
++      if (!r) { el.remove(); cancelAnimationFrame(raf); return; }
++      phase = 'hop'; t0 = performance.now();
++      const L = r.loot, ic = L.kind === 'mat' ? V7_MATS[L.id].icon : L.kind === 'pearl' ? 'pearl' : 'bottle';
++      el.classList.add('got', 'k-' + (L.kind === 'mat' ? L.id : L.kind));
++      el.querySelector('.v7a-find-t').innerHTML = `<b>${icon(ic, 20)}${_esc(L.kind === 'mat' ? V7Mats.name(L.id) + (L.n > 1 ? ' ×' + L.n : '') : L.kind === 'pearl' ? '珍珠 ×1' : '漂流瓶')}</b><small>${_esc(r.text)}</small>`;
++      AudioManager.sfxCoin?.();
++      Game.notify(r.text, L.kind === 'pearl' ? 'achievement' : 'success');
++      if (opts.onDone) try { opts.onDone(r); } catch (e) { console.warn(e); }
++      setTimeout(() => { el.classList.remove('show'); setTimeout(() => { cancelAnimationFrame(raf); el.remove(); }, 300); }, 2300);
++      if (L.kind === 'bottle' && L.tip) setTimeout(() => this.showTip(L.tip), 900);
++      this.refresh();
++    };
++    setTimeout(reveal, opts.delay ?? 900);
++    return true;
++  },
++  showTip(tip) {
++    if (document.querySelector('#p5-modal:not(.hidden)')) { Game.notify('漂流瓶的纸条：' + tip, 'info'); return; }
++    const card = UIManager.p5Modal(`
++      <div class="p5c-ic">${icon('bottle', 28)}</div>
++      <h3 class="p5c-title">漂流瓶里的纸条</h3>
++      <div class="p5c-body v7a-tip">${_esc(tip)}</div>
++      <div class="p5c-actions"><button class="btn btn-primary" data-a="ok">收好</button></div>`, 'p5-confirm v7a-tip-card', { dismissable: true });
++    if (card) card.querySelector('[data-a=ok]').onclick = () => UIManager.p5CloseModal();
++  },
++
++  /* ---------- town map spots (#city-view) ---------- */
++  _townLayer() {
++    const v = document.getElementById('city-view'); if (!v) return null;
++    let L = document.getElementById('v7a-comb-town');
++    if (!L) { L = document.createElement('div'); L.id = 'v7a-comb-town'; L.className = 'v7a-comb-layer'; v.appendChild(L); }
++    return L;
++  },
++  layoutTown() {
++    const L = this._townLayer(), svg = document.getElementById('city-map-svg'), v = document.getElementById('city-view');
++    if (!L || !svg || !v) return;
++    const spots = Game.scene === 'city' ? this.left('town') : [];
++    const key = spots.map(s => s.id).join(',');
++    if (L._k !== key) {
++      L._k = key;
++      L.innerHTML = spots.map(s => `<button type="button" class="v7a-spot" data-id="${s.id}" aria-label="海滩上有东西在闪光（捡起来不花体力）" title="海滩上有东西在闪光 · 不花体力"><i></i></button>`).join('');
++      L.querySelectorAll('.v7a-spot').forEach(b => b.onclick = e => {
++        e.stopPropagation(); const r = b.getBoundingClientRect();
++        if (this.play(b.dataset.id, { x: r.left + r.width / 2, y: r.top })) b.classList.add('taking');
++      });
++    }
++    const vb = (svg.getAttribute('viewBox') || '').split(/\s+/).map(Number), r = v.getBoundingClientRect();
++    if (vb.length < 4 || !r.width) return;
++    const s = r.width / vb[2];
++    for (const b of L.querySelectorAll('.v7a-spot')) {
++      const sp = spots.find(q => q.id === b.dataset.id); if (!sp) continue;
++      b.style.left = `${Math.round((sp.x - vb[0]) * s)}px`; b.style.top = `${Math.round((sp.y - vb[1]) * s)}px`; // whole px: no jitter
++    }
++  },
++
++  /* ---------- the dock spot (over the fishing canvas) ---------- */
++  shoreAt() {
++    const fs = Game.fishing, gs = V7Day.gs(); if (!fs || !gs || !Game.canvas) return null;
++    if (typeof TROLL_ZONE !== 'undefined' && gs.currentZone === TROLL_ZONE) return null;
++    const sp = this.left('shore')[0]; if (!sp) return null;
++    const G = fs._geo(), { W } = viewSize(Game.canvas), cr = Game.canvas.getBoundingClientRect(), k = cr.width / (W || cr.width);
++    const lx = sp.side ? G.dockW + 22 : Math.max(22, G.dockW * 0.42), ly = G.waterY + (sp.side ? 12 : 26); // by the pilings / under the dock
++    return { sp, x: cr.left + lx * k, y: cr.top + ly * k };
++  },
++  layoutShore() {
++    const host = this._cardHost();
++    let b = document.getElementById('v7a-comb-shore');
++    const live = Game.scene === 'fishing' && Game.fishing && !Game._sleeping && !Game._p5Busy && ['idle', 'wait', 'charge'].includes(Game.fishing.state) && !(Game.fishing._trollMode && Game.fishing._trollMode());
++    const at = live ? this.shoreAt() : null;
++    if (!at) { if (b) b.classList.add('hidden'); return; }
++    if (!b) {
++      b = document.createElement('button'); b.type = 'button'; b.id = 'v7a-comb-shore'; b.className = 'v7a-spot v7a-spot-shore';
++      b.innerHTML = '<i></i>'; b.title = '码头边漂来了什么 · 不花体力'; b.setAttribute('aria-label', '码头边漂来了什么（捡起来不花体力）');
++      const stop = e => e.stopPropagation();
++      b.addEventListener('pointerdown', stop); b.addEventListener('mousedown', stop); b.addEventListener('touchstart', stop, { passive: true });
++      b.onclick = e => { e.stopPropagation(); const a = this.shoreAt(); if (a && this.play(a.sp.id, a)) b.classList.add('hidden'); };
++      host.appendChild(b);
++    }
++    const hr = host.getBoundingClientRect();
++    b.style.left = `${Math.round(at.x - hr.left)}px`; b.style.top = `${Math.round(at.y - hr.top)}px`;
++    b.classList.remove('hidden');
++  },
++  /** Fishing HUD: an invisible button over the canvas stamina pill (→ the 体力 card) with a per-catch caption. */
++  layoutFishStam() {
++    const host = this._cardHost();
++    let b = document.getElementById('v7a-fish-stam');
++    const fs = Game.fishing, on = Game.scene === 'fishing' && fs && Game.canvas && !Game._sleeping && !(fs._trollMode && fs._trollMode()) && fs.state !== 'reveal' && fs.state !== 'bossshow';
++    if (!on) { if (b) b.classList.add('hidden'); return; }
++    if (!b) {
++      b = document.createElement('button'); b.type = 'button'; b.id = 'v7a-fish-stam';
++      const stop = e => e.stopPropagation();
++      b.addEventListener('pointerdown', stop); b.addEventListener('mousedown', stop); b.addEventListener('touchstart', stop, { passive: true });
++      b.onclick = e => { e.stopPropagation(); V7Day.openCard(); };
++      host.appendChild(b);
++    }
++    const { W } = viewSize(Game.canvas), cr = Game.canvas.getBoundingClientRect(), hr = host.getBoundingClientRect(), k = cr.width / (W || cr.width);
++    const phone = W < 640, pad = phone ? 10 : 14, h = phone ? 30 : 34, sw = phone ? 126 : 156;
++    b.style.left = `${cr.left - hr.left + pad * k}px`; b.style.top = `${cr.top - hr.top + pad * k}px`; b.style.width = `${sw * k}px`; b.style.height = `${h * k}px`;
++    const d = V7Day.drain(), cap = `钓一条约 ${V7Day.catchCost()} 体力${d > 1 ? '（深夜）' : ''}`;
++    if (b._cap !== cap) { b._cap = cap; b.innerHTML = `<small${d > 1 ? ' style="margin-top:22px"' : ''}>${icon('stamina', 11)}${cap}</small>`; b.title = '体力：点开看看什么花体力、怎么补'; b.setAttribute('aria-label', `体力 · ${cap}，点开看看`); }
++    b.classList.remove('hidden');
++  },
++  refresh() { try { this.layoutTown(); this.layoutShore(); this.layoutFishStam(); } catch (e) { console.warn('V7-A comb', e); } },
++};
++
++/* ---------- harbor: glints on the quay / pier / rocks; 团子 walks over and crouches ---------- */
++(() => {
++  if (typeof HarborScene === 'undefined') return;
++  const H = HarborScene, oFrame = H.frame, oTap = H._tap, oDrawMe = H._drawMe, oUpdMe = H._updateMe;
++  H.v7Spots = function () { return V7Comb.left('harbor'); };
++  H._v7Hit = function (px, py) {
++    const w = this.toWorld(px, py), rad = Math.max(30, 26 / this.cam.s);
++    return this.v7Spots().find(s => Math.hypot(s.x - w.x, s.y - 10 - w.y) < rad) || null;
++  };
++  H._tap = function (px, py) {
++    const sp = this._v7Hit(px, py);
++    if (sp && this.me && !this.me.v7) {
++      AudioManager.sfxButton?.();
++      const m = this.me; m.with = null; m.goal = null; m.idleT = 12;
++      m.v7 = { id: sp.id, x: sp.x, y: sp.y, t: -1 };
++      m.path = this.route({ x: m.x, y: m.y }, { x: sp.x - 22, y: sp.y });
++      return;
++    }
++    return oTap.apply(this, arguments);
++  };
++  H._updateMe = function (dt) {
++    const r = oUpdMe.apply(this, arguments), m = this.me;
++    if (m && m.v7) {
++      m.idleT = Math.max(m.idleT, 4);
++      if (!m.path.length && m.v7.t < 0) { m.v7.t = 0; m.facing = 1; }
++      if (m.v7.t >= 0) {
++        m.v7.t += dt;
++        if (m.v7.t >= 0.9 && !m.v7.done) {
++          m.v7.done = true;
++          const res = V7Comb.pick(m.v7.id);
++          if (res) {
++            const L = res.loot; this._v7Pop = { text: L.kind === 'mat' ? `${V7Mats.name(L.id)}${L.n > 1 ? ' ×' + L.n : ''}` : L.kind === 'pearl' ? '珍珠！' : '漂流瓶', x: m.v7.x, y: m.v7.y - 70, t: 0 };
++            AudioManager.sfxCoin?.(); Game.notify(res.text, L.kind === 'pearl' ? 'achievement' : 'success');
++            if (L.kind === 'bottle' && L.tip) setTimeout(() => V7Comb.showTip(L.tip), 900);
++          }
++        }
++        if (m.v7.t >= 2.1) m.v7 = null;
++      }
++    }
++    return r;
++  };
++  H._drawMe = function (g, env) {
++    const m = this.me;
++    if (!m || !m.v7 || m.v7.t < 0 || typeof Cat === 'undefined') return oDrawMe.apply(this, arguments);
++    try {
++      const look = typeof Wardrobe !== 'undefined' ? Wardrobe.look('home') : null;
++      if (m.v7.t < 0.9) { g.save(); g.translate(m.x, m.y); g.scale(1.04, 0.88 + Math.sin(this.t * 9) * 0.02); Cat.draw(g, 0, 0, { pose: 'sit', t: this.t, scale: this.ME_SCALE, facing: m.facing, mood: 'happy', light: 1, lantern: !!env.lightsOn, outfit: look }); g.restore(); }
++      else Cat.draw(g, m.x, m.y, { pose: 'celebrate', t: this.t, scale: this.ME_SCALE, facing: m.facing, mood: 'happy', light: 1, lantern: !!env.lightsOn, outfit: look });
++    } catch (e) { /* decoration */ }
++  };
++  H.frame = function (dt) {
++    const r = oFrame.apply(this, arguments);
++    try {
++      const spots = this.v7Spots(); if (!spots.length && !this._v7Pop) return r;
++      const ctx = this.ctx, k = this.cam.s * this.dpr;
++      ctx.save(); ctx.setTransform(k, 0, 0, k, -this.cam.x * k, -this.cam.y * k);
++      for (const s of spots) V7Comb.drawGlint(ctx, s.x, s.y - 4, this.t + s.x * 0.01, 1 / Math.max(0.8, this.cam.s));
++      const P = this._v7Pop;
++      if (P) {
++        P.t += dt; const u = Math.min(1, P.t / 1.6);
++        ctx.globalAlpha = 1 - u * u; ctx.font = `800 ${16 / Math.max(0.8, this.cam.s) * 1.1}px ${typeof _FISH_UI_FONT !== 'undefined' ? _FISH_UI_FONT : 'sans-serif'}`; ctx.textAlign = 'center';
++        ctx.lineWidth = 4 / this.cam.s; ctx.strokeStyle = 'rgba(60,40,30,.7)'; ctx.fillStyle = '#fff6d6';
++        ctx.strokeText(P.text, P.x, P.y - u * 26); ctx.fillText(P.text, P.x, P.y - u * 26);
++        if (P.t > 1.6) this._v7Pop = null;
++      }
++      ctx.restore();
++    } catch (e) { /* decoration */ }
++    return r;
++  };
++})();
++/** A twinkling glint (canvas): a soft glow, a 4-point star and a small sparkle. */
++V7Comb.drawGlint = function (g, x, y, t, sc = 1) {
++  const p = 0.5 + 0.5 * Math.sin(t * 3.2), R = (9 + 3 * p) * sc;
++  g.save(); g.translate(x, y);
++  const gr = g.createRadialGradient(0, 0, 0, 0, 0, R * 2.2); gr.addColorStop(0, 'rgba(255,246,200,.75)'); gr.addColorStop(1, 'rgba(255,230,160,0)');
++  g.fillStyle = gr; g.beginPath(); g.arc(0, 0, R * 2.2, 0, Math.PI * 2); g.fill();
++  g.rotate(Math.sin(t * 1.3) * 0.25); g.fillStyle = '#fffaf0';
++  g.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, rr = i % 2 ? R * 0.28 : R; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } g.closePath(); g.fill();
++  g.globalAlpha = 0.5 + 0.5 * (1 - p); g.beginPath(); g.arc(R * 0.9, -R * 0.8, 2 * sc, 0, Math.PI * 2); g.fill();
++  g.restore();
++};
++
++/* ---------- 4. UI: costs on buttons, the 体力 card ---------- */
++Object.assign(V7Day, {
++  /** The 体力 card: what costs what, what is free, today's rests and snacks. */
++  openCard() {
++    const gs = this.gs(); if (!gs) return null;
++    const td = gs.today || {}, inv = gs.inventory || {}, mx = gs.maxStamina || 100, st = Math.round(gs.stamina ?? mx);
++    const night = V7_DRAIN.night, fills = typeof AirTanks !== 'undefined' ? AirTanks.fills(gs) : null;
++    const naps = typeof V6N !== 'undefined' ? V6N.NAPS_PER_DAY : 2, bars = typeof P5_BARS_PER_DAY !== 'undefined' ? P5_BARS_PER_DAY : 2;
++    const meals = typeof Harbor !== 'undefined' && V7Comb.harborOpen(gs) ? Harbor.mealsLeft() : null;
++    const combLeft = V7Comb.left(null, gs).length;
++    const row = (ic, k, v) => `<div class="v7a-row"><span class="v7a-row-ic">${icon(ic, 18)}</span><span class="v7a-row-k">${k}</span><span class="v7a-row-v">${v}</span></div>`;
++    const snackRows = [...V7_SNACK_ITEMS.map(S => ({ S, n: inv[S.id] || 0 })), { S: { id: 'energy_bar', name: '能量棒', stamina: typeof P5_BAR_STAMINA !== 'undefined' ? P5_BAR_STAMINA : 30 }, n: inv.energy_bar || 0, bar: true }]
++      .map(({ S, n, bar }) => `<div class="v7a-snack${n ? '' : ' none'}"><span class="v7a-row-ic">${iconFor(S.id, 18)}</span><span class="v7a-row-k">${S.name} <small>+${S.stamina}</small></span><span class="v7a-row-v">×${n}</span>
++        <button class="btn btn-sm ${n ? 'btn-primary' : ''}" data-eat="${S.id}" ${n ? '' : 'disabled'}>吃</button></div>`).join('');
++    const card = UIManager.p5Modal(`
++      <div class="v7a-card">
++        <h3 class="p5c-title">${icon('stamina', 22)}体力 <b class="v7a-st">${st}/${mx}</b></h3>
++        <div class="v7a-sec">花体力的事</div>
++        ${row('fishing', '钓鱼', `每竿 ${this.cost('cast')} · 上鱼 ${this.landRange()}${night > 1 ? `（深夜 ×${night}）` : ''}`)}
++        ${row('mask', '潜水', `每次 ${this.cost('dive')} + 1 瓶气${fills != null ? `（今天还能潜 ${fills} 次）` : ''}`)}
++        ${typeof TROLL_COST !== 'undefined' ? row('boat', '拖钓', `每趟 ${this.cost('troll', { base: TROLL_COST.stamina })} + 油费`) : ''}
++        ${row('stamina', '跑步机', `${this.cost('exercise')}（体力上限 +2，每天一次）`)}
++        <div class="v7a-sec v7a-free">不花体力 ${this.chip(0, 'free')}</div>
++        <p class="v7a-freelist">聊天 · 送礼 · 逛店买卖 · 布置鱼缸 · 喂鱼和擦玻璃 · 配对繁育 · 捡海边的小东西${combLeft ? `（今天还有 <b>${combLeft}</b> 处在闪光）` : '（今天的都捡完啦）'}</p>
++        <div class="v7a-sec">补体力</div>
++        ${row('rest', '小憩', `+25 · 每次出海一次（今天 ${td.naps || 0}/${naps}）`)}
++        ${row('sleep', '午睡', `+${V7_SNACK.lunch} · 11–15 点在家的床上（今天 ${td.v7lunch ? 1 : 0}/1）`)}
++        ${meals != null ? row('food', '酥饼的厨房', `用鱼做饭（今天还能吃 ${meals} 顿）`) : ''}
++        ${row('energy', '零食', `今天 ${td.v7snacks || 0}/${V7_SNACK.perDay} · 能量棒 ${td.bars || 0}/${bars}`)}
++        <div class="v7a-snacks">${snackRows}</div>
++        <p class="v7a-note">商场「饲料」货架有小鱼干、饭团和能量棒。回家睡一觉，体力全满。</p>
++        <div class="p5c-actions"><button class="btn" data-a="close">关闭</button></div>
++      </div>`, 'p5-confirm v7a-stam-card', { dismissable: true });
++    if (!card) return null;
++    card.querySelector('[data-a=close]').onclick = () => UIManager.p5CloseModal();
++    card.querySelectorAll('[data-eat]').forEach(b => b.onclick = () => {
++      const id = b.dataset.eat;
++      if (id === 'energy_bar') { if (Game.useEnergyBar()) this.openCard(); return; }
++      const r = this.eat(id); Game.notify(r.text, r.ok ? 'success' : 'warning'); if (r.ok) this.openCard();
++    });
++    return card;
++  },
++  /** Costs on the fishing HUD buttons (小憩 / 潜水 / 零食). */
++  hudTags() {
++    const gs = this.gs(); if (!gs) return;
++    const nap = document.getElementById('nap-btn');
++    if (nap && !nap.querySelector('.v7a-cost')) nap.insertAdjacentHTML('beforeend', '<small class="v7a-cost gain">+25</small>');
++    const db = document.getElementById('v6u1-dive-btn');
++    if (db) { let c = db.querySelector('.v7a-cost'); const n = this.cost('dive'); if (!c || c._n !== n) { if (c) c.remove(); db.insertAdjacentHTML('beforeend', this.chip(n)); c = db.querySelector('.v7a-cost'); c._n = n; } }
++    const ov = document.getElementById('stamina-overlay'); if (!ov) return;
++    let sb = document.getElementById('v7a-snack-btn');
++    if (!sb) {
++      sb = document.createElement('button'); sb.type = 'button'; sb.id = 'v7a-snack-btn'; sb.className = 'stamina-rest-btn btn btn-sm v7a-snack-btn hidden';
++      sb.onclick = () => this.openCard(); sb.title = '零食：点开吃一份';
++      ov.insertBefore(sb, document.getElementById('energy-btn') || document.getElementById('home-btn') || null);
++    }
++    const n = this.ownedSnacks(gs).reduce((a, s) => a + (gs.inventory[s.id] || 0), 0);
++    sb.classList.toggle('hidden', n <= 0);
++    if (sb._n !== n) { sb._n = n; sb.innerHTML = `${icon('onigiri', 16)}<span>零食</span><small class="v7a-cost gain">×${n}</small>`; }
++    const lab = ov.querySelector('.stamina-label');
++    if (lab && !lab._v7) { lab._v7 = 1; lab.setAttribute('role', 'button'); lab.tabIndex = 0; lab.title = '体力：点开看看什么花体力、怎么补'; lab.onclick = () => this.openCard(); lab.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.openCard(); } }; }
++  },
++  /** Sea chart: a cost badge on each 钓鱼 / 潜水 pill. */
++  chartTags() {
++    const svg = document.querySelector('#zone-view .zone-chart-svg'); if (!svg) return;
++    const NS = 'http://www.w3.org/2000/svg', fish = this.catchCost(), dive = this.cost('dive');
++    svg.querySelectorAll('.zc-act').forEach(g => {
++      if (g.querySelector('.v7a-zc-cost')) return;
++      const bg = g.querySelector('.zc-act-bg'), tx = g.querySelector('.zc-act-t'); if (!bg || !tx) return;
++      const w = Number(bg.getAttribute('width')), h = Number(bg.getAttribute('height')), fs = parseFloat(tx.getAttribute('font-size')) || 12;
++      const isDive = g.classList.contains('zc-act-dive'), n = isDive ? dive : fish, label = `${n}`;
++      const bh = fs * 1.3, bw = fs * (0.62 * label.length + 1.35);
++      const b = document.createElementNS(NS, 'g'); b.setAttribute('class', 'v7a-zc-cost'); b.setAttribute('transform', `translate(${(w / 2 - bw * 0.6).toFixed(1)} ${(-h / 2 - bh * 0.5).toFixed(1)})`);
++      const k = bh * 0.7 / 20; // the bolt: 20 units tall → 70 % of the badge
++      b.innerHTML = `<rect x="0" y="0" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="${(bh / 2).toFixed(1)}"/><path transform="translate(${(bh * 0.3 - 5 * k).toFixed(1)} ${(bh * 0.15 - 2 * k).toFixed(1)}) scale(${k.toFixed(3)})" d="M14 2 5 14h6l-1 8 9-12h-6z"/><text x="${(bh * 0.3 + 10 * k).toFixed(1)}" y="${(bh * 0.72).toFixed(1)}" font-size="${(fs * 0.82).toFixed(1)}" text-anchor="start">${label}</text>`;
++      g.appendChild(b);
++      const t = isDive ? `潜水：每次 ${n} 体力 + 1 瓶气` : `钓鱼：钓一条约 ${n} 体力（每竿 ${this.cost('cast')}，上鱼 ${this.landRange()}）`;
++      g.setAttribute('aria-label', `${g.getAttribute('aria-label') || ''}（${t}）`);
++      const ti = document.createElementNS(NS, 'title'); ti.textContent = t; g.appendChild(ti);
++    });
++  },
++  /** A stamina pill on the town map (phones / iPad hide the HUD meter): tap → the 体力 card. */
++  townPill() {
++    const v = document.getElementById('city-view'), gs = this.gs(); if (!v || !gs) return;
++    let p = document.getElementById('v7a-town-stam');
++    if (!p) { p = document.createElement('button'); p.type = 'button'; p.id = 'v7a-town-stam'; p.className = 'v7a-town-stam'; p.onclick = () => this.openCard(); v.appendChild(p); }
++    const st = Math.round(gs.stamina ?? 100), mx = gs.maxStamina || 100, left = V7Comb.left('town', gs).length;
++    const key = `${st}|${mx}|${left}`;
++    if (p._k === key) return; p._k = key;
++    p.innerHTML = `${icon('stamina', 16)}<span class="v7a-ts-bar"><i style="width:${Math.round(st / mx * 100)}%"></i></span><b>${st}</b>${left ? `<small>${icon('sparkle', 12)}海边 ${left}</small>` : ''}`;
++    p.setAttribute('aria-label', `体力 ${st}/${mx}${left ? `，海边还有 ${left} 处可以捡` : ''}，点开看看`);
++    p.classList.toggle('low', st / mx <= 0.25);
++  },
++});
++
++/* ---------- wiring ---------- */
++(() => {
++  if (typeof UIManager === 'undefined' || typeof Game === 'undefined') return;
++  // town map: spots + the stamina pill follow the map layout
++  const oLay = UIManager._layoutCity;
++  UIManager._layoutCity = function () { const r = oLay.apply(this, arguments); try { V7Comb.layoutTown(); V7Day.townPill(); } catch (e) { console.warn('V7-A town', e); } return r; };
++  const oZone = UIManager._refreshZoneView;
++  UIManager._refreshZoneView = function () { const r = oZone.apply(this, arguments); try { V7Day.chartTags(); } catch (e) { console.warn('V7-A chart', e); } return r; };
++  const oSt = UIManager._updateStaminaBar;
++  UIManager._updateStaminaBar = function (gs) { const r = oSt.apply(this, arguments); try { V7Day.hudTags(); } catch (e) { /* */ } return r; };
++  // the desktop HUD meter opens the card too
++  const hs = document.getElementById('hud-stamina');
++  if (hs) { hs.style.cursor = 'pointer'; hs.setAttribute('role', 'button'); hs.tabIndex = 0; hs.addEventListener('click', () => V7Day.openCard()); hs.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); V7Day.openCard(); } }); }
++  // tank: the glass wipe is free — say so
++  const oHint = UIManager._p7Hint;
++  if (oHint) UIManager._p7Hint = function (show) {
++    const r = oHint.apply(this, arguments);
++    const sm = show && document.querySelector('#p7-hint small');
++    if (sm) sm.textContent = AQ.CLEAN_COST ? `每次清洁消耗 ${AQ.CLEAN_COST} 体力` : '照顾鱼缸不花体力';
++    return r;
++  };
++  // fishing ⇄ dive button on the fishing HUD: show the cost
++  if (typeof V6U1 !== 'undefined' && V6U1._diveBtn) {
++    const oDb = V6U1._diveBtn;
++    V6U1._diveBtn = function () { const r = oDb.apply(this, arguments); try { V7Day.hudTags(); } catch (e) { /* */ } return r; };
++  }
++  // home: the treadmill / bed labels carry the cost / the lunch nap
++  if (typeof HOME_TARGETS !== 'undefined') {
++    if (HOME_TARGETS.treadmill) Object.defineProperty(HOME_TARGETS.treadmill, 'label', { configurable: true, enumerable: true, get() { return `锻炼 · ${V7Day.cost('exercise')} 体力`; } });
++    if (HOME_TARGETS.bed) Object.defineProperty(HOME_TARGETS.bed, 'label', { configurable: true, enumerable: true, get() {
++      const gs = V7Day.gs(); return gs && V7Day.lunchOpen(gs) && !V7Day.lunchUsed(gs) ? `午睡 +${V7_SNACK.lunch}` : '睡觉';
++    } });
++  }
++  // the dock spot follows the fishing scene; the town spots refresh on a new day
++  setInterval(() => { if (Game.state) { V7Comb.layoutShore(); V7Comb.layoutFishStam(); if (Game.scene === 'city') V7Day.townPill(); } }, 300);
++  GameBus.on('scene', () => { document.querySelectorAll('.v7a-find.got').forEach(e => e.remove()); setTimeout(() => V7Comb.refresh(), 0); });
++  GameBus.on('day:start', () => { V7Comb.refresh(); const n = V7Comb.left(null).length; if (n && V7Comb.open()) setTimeout(() => Game.notify(`海边冲上来了新东西：今天有 ${n} 处在闪光（捡起来不花体力）`, 'info'), 1600); });
++  window.addEventListener('resize', () => setTimeout(() => V7Comb.refresh(), 60));
++})();
++
++// 酥饼's beginner recipe is known from the start (old saves too)
++if (typeof Harbor !== 'undefined') {
++  const oEnsure = Harbor.ensure;
++  Harbor.ensure = function () { const h = oEnsure.apply(this, arguments); if (h && Array.isArray(h.recipes) && HARBOR_RECIPES.onigiri && !h.recipes.includes('onigiri')) h.recipes.unshift('onigiri'); return h; };
++}
++// dive HUD (V6-U2): 「可潜 N 次」 counts the air too, now that stamina is cheap
++if (typeof DiveScene !== 'undefined') {
++  const D = DiveScene.prototype, oUpd = D._updateHud;
++  D._updateHud = function () {
++    const r = oUpd.apply(this, arguments);
++    try {
++      const el = this.hudEl, gs = this.gs, t = el && el.querySelector('.dv-stam-t'); if (!t || !gs) return r;
++      const st = Math.round(gs.stamina ?? 0), c = V7Day.cost('dive'), air = typeof AirTanks !== 'undefined' ? AirTanks.fills(gs) : 99;
++      const n = Math.min(Math.floor(st / Math.max(1, c)), air), key = `${st}|${c}|${air}`;
++      if (this._v7HudKey !== key) {
++        this._v7HudKey = key;
++        t.innerHTML = `${st}<small> · 可潜 ${n} 次</small>`;
++        const sm = el.querySelector('.dv-stam'); if (sm) { sm.classList.toggle('low', n < 1); sm.title = `体力：每次下潜 ${c}（还要 1 瓶气：今天还有 ${air} 瓶）`; }
++      }
++    } catch (e) { /* */ }
++    return r;
++  };
++}
++
++/* ---------- save / load gs.v7a (pattern of js/day.js) ---------- */
++(() => {
++  if (typeof SaveSystem === 'undefined' || typeof Game === 'undefined') return;
++  const origSave = SaveSystem.save, origMigrate = SaveSystem.migrate;
++  SaveSystem.save = function (slotId, name, gs) {
++    const ok = origSave.call(this, slotId, name, gs);
++    if (!ok || !gs || !gs.v7a) return ok;
++    try {
++      const all = this.getAll(), d = all[slotId] && all[slotId].data;
++      if (d) { d.v7a = JSON.parse(JSON.stringify(gs.v7a)); localStorage.setItem(this.KEY, JSON.stringify(all)); }
++    } catch (e) { console.warn('V7-A save failed', e); return false; }
++    return ok;
++  };
++  SaveSystem.migrate = function (data) {
++    const v = data && data.v7a && typeof data.v7a === 'object' && !Array.isArray(data.v7a) ? JSON.parse(JSON.stringify(data.v7a)) : null;
++    const d = origMigrate.call(this, data);
++    Game._v7aPending = v;
++    return d;
++  };
++  const origInit = Game._p5InitState;
++  Game._p5InitState = function () {
++    const r = origInit.apply(this, arguments);
++    const gs = this.state, pend = this._v7aPending; this._v7aPending = null;
++    if (gs) { gs.v7a = pend || {}; V7Day.st(gs); }
++    V7Comb._busy = false;
++    setTimeout(() => V7Comb.refresh(), 0);
++    return r;
++  };
++  const origNew = Game.newGame;
++  Game.newGame = function () { this._v7aPending = null; return origNew.apply(this, arguments); };
++})();
+diff --git a/style.css b/style.css
+index e54bf4b..77e8bd3 100644
+--- a/style.css
++++ b/style.css
+@@ -5014,3 +5014,82 @@ img.portrait.hb-portrait { display: block; object-fit: contain; -webkit-user-dra
+ @keyframes v6rGlow { 50% { box-shadow: 0 0 0 1px rgba(255,207,90,.6), 0 0 34px rgba(255,207,90,.75); } }
+ @media (prefers-reduced-motion: reduce) { .notification-v6rare.show { animation: none; } }
+ /* ===== END V6-R ===== */
++
++/* ===== V7-A: a day's rhythm & stamina (js/v7a_day.js) ===== */
++/* cost chips on buttons */
++.v7a-cost { display: inline-flex; align-items: center; gap: 1px; margin-left: 4px; padding: 0 5px; min-height: 16px; border-radius: 999px;
++  font-size: 11px; font-weight: 800; line-height: 1; color: #6b4a12; background: var(--sun-200, #ffe3a3); letter-spacing: 0; }
++.v7a-cost .ico { width: 11px; height: 11px; color: #b5781c; }
++.v7a-cost.gain { background: #cdeec3; color: #2f6b2a; }
++.v7a-cost.free { background: #cdeec3; color: #2f6b2a; }
++.v6u1-dive-btn.v6u1-dim .v7a-cost { opacity: .7; }
++/* sea chart pill badge */
++.zone-chart-svg .v7a-zc-cost { pointer-events: none; }
++.zone-chart-svg .v7a-zc-cost rect { fill: #ffe3a3; stroke: #7b6157; stroke-width: 1.2; }
++.zone-chart-svg .v7a-zc-cost path { fill: #b5781c; stroke: none; }
++.zone-chart-svg .v7a-zc-cost text { fill: #5a3a0c; font-weight: 800; font-family: inherit; }
++/* beachcomb spots (town map, dock) */
++.v7a-comb-layer { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
++.v7a-spot { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 0; border: 0; border-radius: 50%; background: transparent;
++  pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; z-index: 5; }
++.v7a-spot::before { content: ''; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
++  background: radial-gradient(circle, rgba(255,246,200,.85) 0, rgba(255,230,160,.35) 38%, rgba(255,230,160,0) 70%); animation: v7aGlow 2.2s ease-in-out infinite; }
++.v7a-spot i { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; background: #fffaf0;
++  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); animation: v7aTwinkle 1.6s ease-in-out infinite;
++  filter: drop-shadow(0 0 3px rgba(255,220,140,.9)); }
++.v7a-spot::after { content: ''; position: absolute; right: 8px; top: 7px; width: 5px; height: 5px; border-radius: 50%; background: #fffaf0; animation: v7aTwinkle 1.6s ease-in-out -.8s infinite; }
++.v7a-spot:focus-visible { outline: 2px solid var(--sun-200, #ffe3a3); outline-offset: 2px; }
++.v7a-spot.taking { opacity: .35; pointer-events: none; }
++.v7a-spot.taking::before { animation: none; }
++.v7a-spot.hidden { display: none; }
++#v7a-comb-shore { position: absolute; z-index: 7; }
++@keyframes v7aGlow { 50% { transform: scale(1.12); } }
++@keyframes v7aTwinkle { 0%, 100% { transform: scale(.8) rotate(0deg); opacity: .85; } 50% { transform: scale(1.15) rotate(20deg); opacity: 1; } }
++/* the find card */
++.v7a-find { position: absolute; z-index: 40; display: flex; align-items: center; gap: 8px; max-width: 280px; padding: 6px 14px 6px 6px;
++  border-radius: 18px; background: rgba(255,250,240,.97); color: #4a342c; border: 1.5px solid rgba(123,97,87,.5);
++  box-shadow: 0 8px 24px rgba(40,26,18,.3); opacity: 0; transform: translateY(8px) scale(.96); transition: opacity 220ms ease, transform 220ms ease; pointer-events: none; }
++.v7a-find.show { opacity: 1; transform: none; }
++.v7a-find-cat { width: 72px; height: 63px; flex-shrink: 0; }
++.v7a-find-t { display: flex; flex-direction: column; gap: 2px; min-width: 96px; }
++.v7a-find-t b { display: inline-flex; align-items: center; gap: 4px; font-size: 15px; }
++.v7a-find-t b .ico { color: #b5452f; }
++.v7a-find-t small { font-size: 12px; color: #7d6355; line-height: 1.35; }
++.v7a-find.got { animation: v7aPop 380ms ease; }
++.v7a-find.k-pearl { border-color: #e0b84a; box-shadow: 0 0 0 2px rgba(255,207,90,.4), 0 8px 24px rgba(40,26,18,.3); }
++@keyframes v7aPop { 40% { transform: scale(1.06); } }
++.v7a-tip { font-size: 15px; line-height: 1.6; padding: 10px 14px; border-radius: 12px; background: #fff6e2; color: #5a4032; text-align: left; }
++/* the stamina card */
++.v7a-stam-card { max-width: 440px; }
++.v7a-card .p5c-title { display: flex; align-items: center; justify-content: center; gap: 6px; }
++.v7a-card .p5c-title .ico { color: var(--sun-200, #ffe3a3); }
++.v7a-st { font-size: 15px; margin-left: 4px; padding: 1px 9px; border-radius: 999px; background: rgba(255,227,163,.18); }
++.v7a-sec { margin: 12px 0 4px; font-size: 12px; font-weight: 800; letter-spacing: .08em; opacity: .75; display: flex; align-items: center; gap: 4px; }
++.v7a-row, .v7a-snack { display: grid; grid-template-columns: 22px auto 1fr; align-items: center; gap: 8px; padding: 5px 2px; font-size: 13.5px; }
++.v7a-snack { grid-template-columns: 22px 1fr auto auto; }
++.v7a-row-ic { display: grid; place-items: center; opacity: .9; }
++.v7a-row-k { font-weight: 700; white-space: nowrap; }
++.v7a-row-k small { font-weight: 600; opacity: .7; }
++.v7a-row-v { text-align: right; opacity: .88; }
++.v7a-snack.none { opacity: .55; }
++.v7a-snacks { margin: 2px 0 0 0; padding: 4px 8px; border-radius: 12px; background: rgba(168,224,227,.08); }
++.v7a-freelist { margin: 2px 0; font-size: 13px; line-height: 1.55; opacity: .92; }
++.v7a-note { margin: 8px 0 0; font-size: 12px; opacity: .7; }
++/* fishing HUD: an invisible button over the canvas stamina pill + the per-catch caption */
++#v7a-fish-stam { position: absolute; z-index: 6; padding: 0; border: 0; background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; }
++#v7a-fish-stam small { position: absolute; left: 4px; top: 100%; margin-top: 4px; white-space: nowrap; font-size: 11px; font-weight: 700; color: #eaf6f7;
++  padding: 1px 8px; border-radius: 999px; background: rgba(10,28,44,.6); }
++#v7a-fish-stam.hidden { display: none; }
++/* town map: a stamina pill (the HUD meter is hidden on phones / iPad) */
++.v7a-town-stam { position: absolute; right: 12px; bottom: 12px; z-index: 6; display: inline-flex; align-items: center; gap: 6px; min-height: 36px;
++  padding: 4px 12px; border-radius: 999px; border: 1.5px solid rgba(123,97,87,.45); background: rgba(255,250,240,.94); color: #4a342c;
++  font-size: 13px; box-shadow: 0 3px 10px rgba(60,40,30,.22); cursor: pointer; }
++.v7a-town-stam .ico { color: #d18a1c; }
++.v7a-ts-bar { width: 46px; height: 7px; border-radius: 4px; background: rgba(123,97,87,.18); overflow: hidden; }
++.v7a-ts-bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #6fae63, #9fd38f); }
++.v7a-town-stam.low .v7a-ts-bar i { background: linear-gradient(90deg, #ff8a6b, #ffb86b); }
++.v7a-town-stam small { display: inline-flex; align-items: center; gap: 2px; padding-left: 6px; border-left: 1px solid rgba(123,97,87,.3); font-weight: 700; color: #9a6a1e; }
++.v7a-snack-btn .ico { color: #f3e7c9; }
++.v7a-spot i, .v7a-spot::after { pointer-events: none; }
++@media (prefers-reduced-motion: reduce) { .v7a-spot::before, .v7a-spot i, .v7a-spot::after, .v7a-find.got { animation: none; } }
++/* ===== END V7-A ===== */
+diff --git a/tools/playtests/care6/playtest.js b/tools/playtests/care6/playtest.js
+index 6f39c8c..26415d5 100644
+--- a/tools/playtests/care6/playtest.js
++++ b/tools/playtests/care6/playtest.js
+@@ -210,7 +210,7 @@ async function run(b, dev) {
+   await E(p, () => { UIManager.p5CloseModal(true); Story.say = () => {}; const d = Game.dive; d.pred.next = 1e9; for (const e of d.eels) e.cd = 1e9; for (const j of d.jellies) j.x = -9999; });
+   ok(await E(p, () => Game.scene === 'dive'), T + 'dove in from the sea chart');
+   const hud = await E(p, () => { const el = document.querySelector('#dive-hud .dv-stam'); Game.dive._u2HudCache = null; Game.dive._updateHud(); return el ? { t: el.querySelector('.dv-stam-t').innerText, w: el.querySelector('.dv-stam-fill').style.width, o2k: !!document.querySelector('.dv-o2 .dv-o2-k'), air: document.querySelectorAll('.dv-air .dv-air-pips i.on').length } : null; });
+-  ok(hud && /100/.test(hud.t) && /可潜 6 次/.test(hud.t) && hud.w === '100%', T + `dive HUD has a stamina bar next to O₂ (${hud && hud.t})`);
++  ok(hud && /100/.test(hud.t) && /可潜 3 次/.test(hud.t) && hud.w === '100%', T + `dive HUD has a stamina bar next to O₂ (${hud && hud.t})`);
+   ok(hud && hud.air === 3, T + 'dive HUD shows today\'s air fills');
+   const sameRow = await E(p, () => { const a = document.querySelector('.dv-o2').getBoundingClientRect(), b = document.querySelector('.dv-stam').getBoundingClientRect(); return Math.abs(a.top - b.top) < 60 && b.width > 40; });
+   ok(sameRow, T + 'stamina bar sits with the oxygen bar at the top');
+diff --git a/tools/playtests/day/playtest5.js b/tools/playtests/day/playtest5.js
+index eef5e4c..d599ab4 100644
+--- a/tools/playtests/day/playtest5.js
++++ b/tools/playtests/day/playtest5.js
+@@ -50,7 +50,8 @@ const clk = page => ev(page, () => ({ ...Game.state.clock, abs: (Game.state.cloc
+   // ④ cast, hook, fight
+   const stBefore = await ev(page, () => Game.state.stamina);
+   ok(await L.cast(page, 0.6) === 'wait', 'cast');
+-  ok(await ev(page, () => Game.state.stamina) === stBefore - 2, 'cast costs 2 stamina');
++  const castCost = await ev(page, () => typeof V7Day !== 'undefined' ? V7Day.cost('cast') : 2); // V7-A: 2 → 1
++  ok(await ev(page, () => Game.state.stamina) === stBefore - castCost, `cast costs ${castCost} stamina`);
+   ok(await L.hook(page) === 'fight', 'hooked');
+   ok(await L.waitFor(page, () => Game.fishing.state !== 'fight' || document.querySelector('#story-bubble .stb-text').textContent.includes('张力'), null, 1500) && await ev(page, () => document.querySelector('#story-bubble .stb-text').textContent.includes('张力') || Game.fishing.state !== 'fight'), 'captain explains reel tension during the fight');
+   let shotTaken = false;
+diff --git a/tools/playtests/day7/measure.js b/tools/playtests/day7/measure.js
+new file mode 100644
+index 0000000..1c26d70
+--- /dev/null
++++ b/tools/playtests/day7/measure.js
+@@ -0,0 +1,164 @@
++// V7-A: measures the stamina economy of a fresh player by actually playing it (real casts, hooks and fights in the
++// fishing scene, real dive charges): stamina and game minutes per catch / lost fish / dive / boat trip at each time of
++// day, then a few scripted days built from those numbers (how many actions a 100-stamina bar holds and when it runs out).
++// Usage: node tools/playtests/day7/measure.js [--root <checkout>] [--catches N] [--json out.json]
++//   --root: measure another checkout (e.g. a worktree of the commit before V7-A) for a before / after table.
++'use strict';
++const path = require('path');
++const { chromium } = require('playwright');
++const argv = process.argv.slice(2);
++const arg = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
++const ROOT = path.resolve(arg('--root', path.resolve(__dirname, '../../..')));
++const N_MORNING = Number(arg('--catches', 8)); // real catches in the morning sample (the others take 3)
++const JSON_OUT = arg('--json', null);
++const W = (p, ms) => p.waitForTimeout(ms);
++const E = (p, fn, a) => p.evaluate(fn, a);
++
++async function waitFor(p, fn, a, timeout = 30000) {
++  const t0 = Date.now();
++  while (Date.now() - t0 < timeout) { if (await E(p, fn, a)) return true; await W(p, 30); }
++  return false;
++}
++const fstate = p => E(p, () => Game.fishing.state);
++async function waitState(p, states, timeout = 30000) {
++  const t0 = Date.now();
++  while (Date.now() - t0 < timeout) { const s = await fstate(p); if (states.includes(s)) return s; await W(p, 15); }
++  return null;
++}
++async function canvasPoint(p) { return E(p, () => { const r = Game.canvas.getBoundingClientRect(); return { x: r.left + r.width * 0.6, y: r.top + r.height * 0.75 }; }); }
++const quiet = p => E(p, () => { try { UIManager.p5CloseModal(true); } catch (e) { /* */ } try { UIManager.closePanel(); } catch (e) { /* */ } document.querySelectorAll('.notification').forEach(n => n.remove()); });
++
++/** One cast → hook → fight → keep, played with the mouse. → { res, dSt, dMin } */
++async function oneCatch(p) {
++  await quiet(p);
++  const s0 = await E(p, () => ({ st: Game.state.stamina, m: (Game.state.clock.day - 1) * 1440 + Game.state.clock.minute }));
++  const pt = await canvasPoint(p);
++  await p.mouse.move(pt.x, pt.y); await p.mouse.down();
++  const t0 = Date.now();
++  while (Date.now() - t0 < 3000) { if (await E(p, () => Game.fishing.power) >= 0.67) break; await W(p, 8); }
++  await p.mouse.up();
++  if (await waitState(p, ['wait'], 6000) !== 'wait') return { res: 'nocast' };
++  const castSt = await E(p, () => Game.state.stamina);
++  let res = 'miss';
++  if (await waitState(p, ['bite'], 45000) === 'bite') {
++    await W(p, 60); await p.mouse.down();
++    const s = await waitState(p, ['fight', 'wait', 'lost', 'idle'], 3000);
++    if (s === 'fight') {
++      let down = true; const t1 = Date.now();
++      while (Date.now() - t1 < 45000) {
++        const f = await E(p, () => ({ st: Game.fishing.state, T: Game.fishing.fight ? Game.fishing.fight.T : 0 }));
++        if (f.st !== 'fight') break;
++        const want = f.T < 0.68;
++        if (want && !down) { await p.mouse.down(); down = true; } else if (!want && down) { await p.mouse.up(); down = false; }
++        await W(p, 10);
++      }
++      if (down) await p.mouse.up();
++      const end = await waitState(p, ['reveal', 'lost', 'idle', 'bossshow'], 8000);
++      res = end === 'reveal' || end === 'bossshow' ? 'land' : 'lost';
++      if (end === 'reveal') { await W(p, 300); await E(p, () => Game.fishing._resolveReveal(true)); }
++      if (end === 'bossshow') await E(p, () => { try { BossFight.closeShow(Game.fishing, true); } catch (e) { /* */ } Game.fishing._setState('idle'); });
++    } else { await p.mouse.up(); res = 'miss'; }
++  } else res = 'nobite';
++  await waitState(p, ['idle'], 8000);
++  const s1 = await E(p, () => ({ st: Game.state.stamina, m: (Game.state.clock.day - 1) * 1440 + Game.state.clock.minute }));
++  await E(p, () => { Game.state.basket = []; });
++  return { res, dSt: s0.st - s1.st, castSt: s0.st - castSt, dMin: s1.m - s0.m };
++}
++
++(async () => {
++  const b = await chromium.launch();
++  const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
++  const p = await ctx.newPage(); const errs = [];
++  p.on('pageerror', e => errs.push(e.message));
++  await p.goto('file://' + ROOT + '/index.html'); await W(p, 500);
++  await E(p, () => { localStorage.removeItem('aquaworld_saves'); Game.newGame(1); Story.skip(); UIManager.p5CloseModal(true); Game._onTrip = false; Game.switchScene('aqua'); });
++  await W(p, 300);
++  const info = await E(p, () => ({
++    dive: typeof DIVE_COST !== 'undefined' ? { ...DIVE_COST, stamina: DIVE_COST.stamina } : null,
++    drain: Object.fromEntries(Object.entries(TIME_CONFIG).map(([k, v]) => [k, v.staminaDrain])),
++    clean: typeof AQ !== 'undefined' ? AQ.CLEAN_COST : null, troll: typeof TROLL_COST !== 'undefined' ? TROLL_COST.stamina : null,
++    naps: typeof V6N !== 'undefined' ? V6N.NAPS_PER_DAY : null, v7: typeof V7Day !== 'undefined',
++  }));
++  // boat trip: out and home
++  const trip = await E(p, async () => {
++    const m = () => (Game.state.clock.day - 1) * 1440 + Game.state.clock.minute;
++    const m0 = m(); Game.goToZone('river');
++    await new Promise(r => { const t = setInterval(() => { if (!Game._p5Busy && Game.scene === 'fishing') { clearInterval(t); r(); } }, 50); });
++    return { out: m() - m0 };
++  });
++  const TODS = [['morning', 390, N_MORNING], ['noon', 720, 3], ['evening', 1080, 3], ['night', 1320, 3]];
++  const rows = {};
++  for (const [tod, minute, n] of TODS) {
++    await E(p, mm => { const gs = Game.state; gs.clock.minute = mm; gs.stamina = gs.maxStamina; gs.basket = []; if (gs.today) gs.today.naps = 0; gs.napUsedThisTrip = false; Game.switchScene('fishing'); }, minute);
++    await W(p, 400);
++    const out = [];
++    let guard = 0;
++    while (out.filter(x => x.res === 'land').length < n && guard++ < n * 3) {
++      await E(p, mm => { if (Game.state.clock.minute > mm + 150) Game.state.clock.minute = mm; Game.state.stamina = Game.state.maxStamina; }, minute); // stay in this part of the day
++      const r = await oneCatch(p); out.push(r);
++    }
++    // dives at this time of day (charge only: stamina + minutes; the air fill is reset so all four samples get one)
++    const dive = await E(p, mm => {
++      const gs = Game.state; gs.clock.minute = mm; gs.stamina = gs.maxStamina; gs.inventory.dive_basic = 1;
++      if (gs.air) gs.air.freeUsed = 0;
++      Game._diveNext = true; Game.switchScene('fishing');
++      const d = Game.dive, s0 = gs.stamina, m0 = gs.clock.minute;
++      const ok = d._tryCharge(true); const r = { ok, dSt: s0 - gs.stamina, dMin: gs.clock.minute - m0 };
++      d._endDive(true); return r;
++    }, minute);
++    rows[tod] = { catches: out, dive };
++  }
++  // home: a boat ride back
++  const home = await E(p, async () => {
++    Game._diveNext = false; Game.switchScene('fishing'); Game._onTrip = true;
++    const m = () => (Game.state.clock.day - 1) * 1440 + Game.state.clock.minute;
++    const m0 = m(); Game.goHome('home');
++    await new Promise(r => { const t = setInterval(() => { if (!Game._p5Busy) { clearInterval(t); r(); } }, 50); });
++    return m() - m0;
++  });
++  await b.close();
++
++  /* ---------- tables ---------- */
++  const avg = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0;
++  const morning = rows.morning.catches.filter(x => x.res === 'land');
++  const minPerCatch = avg(rows.morning.catches.map(x => x.dMin)) * rows.morning.catches.length / Math.max(1, morning.length);
++  console.log(`root: ${ROOT}${info.v7 ? '  (V7-A loaded)' : ''}`);
++  console.log(`constants: dive ${JSON.stringify(info.dive)} · drain ${JSON.stringify(info.drain)} · tank clean ${info.clean} · trolling ${info.troll} · naps/day ${info.naps}`);
++  console.log(`boat trip: out ${trip.out} min · home ${home} min`);
++  console.log('\ntime     stamina/cast  stamina/catch  stamina/lost  game-min/catch  catches/100  stamina/dive  min/dive  dives/100');
++  const table = {};
++  for (const [tod] of TODS) {
++    const R = rows[tod], land = R.catches.filter(x => x.res === 'land'), lost = R.catches.filter(x => x.res === 'lost');
++    const cast = avg(R.catches.filter(x => x.castSt != null).map(x => x.castSt)), perCatch = avg(land.map(x => x.dSt)), perLost = lost.length ? avg(lost.map(x => x.dSt)) : null;
++    const mins = tod === 'morning' ? minPerCatch : avg(land.map(x => x.dMin));
++    const row = { cast, perCatch, perLost, mins, per100: 100 / Math.max(0.1, perCatch), dive: R.dive.dSt, diveMin: R.dive.dMin, dives100: Math.floor(100 / Math.max(1, R.dive.dSt)), n: land.length, lostN: lost.length };
++    table[tod] = row;
++    console.log(`${tod.padEnd(8)} ${cast.toFixed(1).padStart(12)}  ${perCatch.toFixed(1).padStart(13)}  ${perLost == null ? '     —' : perLost.toFixed(1).padStart(12)}  ${mins.toFixed(1).padStart(14)}  ${row.per100.toFixed(1).padStart(11)}  ${String(row.dive).padStart(12)}  ${String(row.diveMin).padStart(8)}  ${String(row.dives100).padStart(9)}   (${land.length} landed, ${lost.length} lost)`);
++  }
++  /* scripted days from the measured numbers: start out at 06:30 (after the 30-minute ride), fish / dive until the bar is
++     empty or it is 22:00; the 3 free air fills a day; the time of day sets the cost of each action */
++  const todOf = m => { const h = Math.floor(m / 60) % 24; return h >= 5 && h < 11 ? 'morning' : h >= 11 && h < 17 ? 'noon' : h >= 17 && h < 21 ? 'evening' : 'night'; };
++  const hhmm = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`;
++  function day(plan, max = 100, extra = 0) {
++    let st = max + extra, m = 390, dives = 0, catches = 0, acts = [];
++    const diveLeft = () => plan.dives - dives;
++    while (m < 1320) {
++      const t = table[todOf(m)];
++      if (diveLeft() > 0 && st >= t.dive) { st -= t.dive; m += t.diveMin + 2; dives++; acts.push('dive'); continue; }
++      if (plan.fish && st >= t.perCatch) { st -= t.perCatch; m += minPerCatch; catches++; acts.push('catch'); continue; }
++      break;
++    }
++    return { catches, dives, actions: catches + dives, out: st < Math.min(table[todOf(m)].perCatch, table[todOf(m)].dive) ? hhmm(m) : `time (${hhmm(m)})`, left: Math.round(st) };
++  }
++  const days = {
++    'day 1 · fishing only (100)': day({ fish: true, dives: 0 }),
++    'day 1 · 3 dives, then fishing (100)': day({ fish: true, dives: 3 }),
++    'day 1 · dives only (100, 3 free fills)': day({ fish: false, dives: 3 }),
++    'day 2 · 3 dives + fishing, 2 naps (+50)': day({ fish: true, dives: 3 }, 102, 50),
++    'day 3 · same + 2 energy bars (+60)': day({ fish: true, dives: 3 }, 104, 110),
++  };
++  console.log('\nscripted days (start 06:30 on the water; minutes per catch from the morning sample):');
++  for (const [k, v] of Object.entries(days)) console.log(`  ${k.padEnd(42)} catches ${String(v.catches).padStart(3)} · dives ${v.dives} · actions ${String(v.actions).padStart(3)} · stamina out at ${v.out} (left ${v.left})`);
++  if (errs.length) console.log('\npage errors:', errs.slice(0, 5));
++  if (JSON_OUT) require('fs').writeFileSync(JSON_OUT, JSON.stringify({ info, trip, home, table, days, rows }, null, 1));
++})();
+diff --git a/tools/playtests/day7/playtest.js b/tools/playtests/day7/playtest.js
+new file mode 100644
+index 0000000..eca37ba
+--- /dev/null
++++ b/tools/playtests/day7/playtest.js
+@@ -0,0 +1,307 @@
++// V7-A playtest: 一天的节奏和体力 (js/v7a_day.js)
++//   1 costs: V7Day.cost per kind, the old call sites (DIVE_COST, AQ.CLEAN_COST, TIME_CONFIG drain), a real cast / dive
++//   2 a scripted day 1 (real taps, casts, hooks, fights, dives): ≥ 8 actions and stamina still left
++//   3 beachcombing: spots spawn after the tutorial, are seeded per day (reload = same spots + loot, another day differs),
++//     give materials / bottles / pearls, cost no stamina (a few minutes); the dock spot; the harbor spot (团子 crouches)
++//   4 snacks (shop, eat, 3 a day, reset next morning), energy bars still 2 a day, naps still 2, the lunch nap, 鱼松饭团
++//   5 UI: cost chips (sea chart, fishing HUD, dive HUD), the 体力 card, the free tank wipe, the town stamina pill
++//   6 save / load + an old save
++// Usage: node tools/playtests/day7/playtest.js [desktop|phone|ipad ...]   (default: all three; screenshots of phone and
++//        iPad land in .smoke/playtests/day7/ and, with DAY7_SHOTS=<dir>, there too)
++'use strict';
++const { chromium } = require('playwright');
++const path = require('path');
++const fs = require('fs');
++const ROOT = path.resolve(__dirname, '../../..');
++const OUT = path.resolve(ROOT, '.smoke/playtests/day7') + '/';
++const SHOTS = process.env.DAY7_SHOTS ? process.env.DAY7_SHOTS.replace(/\/?$/, '/') : null;
++fs.mkdirSync(OUT, { recursive: true }); if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
++let fails = 0;
++const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fails++; };
++const W = (p, ms) => p.waitForTimeout(ms);
++const E = (p, fn, a) => p.evaluate(fn, a);
++const DEV = {
++  desktop: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
++  phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
++  ipad: { viewport: { width: 820, height: 1180 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
++};
++const clean = p => E(p, () => { document.querySelectorAll('.notification').forEach(n => n.remove()); document.querySelectorAll('.evg-banner').forEach(n => n.classList.remove('show')); document.querySelectorAll('#story-bubble, .story-ring').forEach(n => n.classList.add('hidden')); });
++
++async function boot(p) {
++  await p.goto('file://' + ROOT + '/index.html'); await W(p, 400);
++  await E(p, () => { localStorage.removeItem('aquaworld_saves'); Game.newGame(1); Story.skip(); UIManager.p5CloseModal(true); Game._onTrip = false; Game.switchScene('aqua'); });
++  await W(p, 200);
++}
++async function waitFor(p, fn, a, timeout = 20000) { const t0 = Date.now(); while (Date.now() - t0 < timeout) { if (await E(p, fn, a)) return true; await W(p, 40); } return false; }
++const fstate = p => E(p, () => Game.fishing.state);
++async function waitState(p, states, timeout = 30000) { const t0 = Date.now(); while (Date.now() - t0 < timeout) { const s = await fstate(p); if (states.includes(s)) return s; await W(p, 15); } return null; }
++/** A real cast → hook → fight → keep with the pointer. → 'land' | 'lost' | 'miss' */
++async function catchOne(p, touch) {
++  const pt = await E(p, () => { const r = Game.canvas.getBoundingClientRect(); return { x: r.left + r.width * 0.62, y: r.top + r.height * 0.72 }; });
++  await p.mouse.move(pt.x, pt.y); await p.mouse.down();
++  const t0 = Date.now(); while (Date.now() - t0 < 3000) { if (await E(p, () => Game.fishing.power) >= 0.62) break; await W(p, 8); }
++  await p.mouse.up();
++  if (await waitState(p, ['wait'], 6000) !== 'wait') return 'nocast';
++  if (await waitState(p, ['bite'], 45000) !== 'bite') return 'miss';
++  await W(p, 50); await p.mouse.down();
++  if (await waitState(p, ['fight', 'wait', 'lost', 'idle'], 3000) !== 'fight') { await p.mouse.up(); await waitState(p, ['idle'], 8000); return 'miss'; }
++  let down = true; const t1 = Date.now();
++  while (Date.now() - t1 < 45000) {
++    const f = await E(p, () => ({ st: Game.fishing.state, T: Game.fishing.fight ? Game.fishing.fight.T : 0 }));
++    if (f.st !== 'fight') break;
++    const want = f.T < 0.68;
++    if (want && !down) { await p.mouse.down(); down = true; } else if (!want && down) { await p.mouse.up(); down = false; }
++    await W(p, 10);
++  }
++  if (down) await p.mouse.up();
++  const end = await waitState(p, ['reveal', 'lost', 'idle', 'bossshow'], 8000);
++  if (end === 'reveal') { await W(p, 250); await E(p, () => Game.fishing._resolveReveal(true)); }
++  if (end === 'bossshow') await E(p, () => { try { BossFight.closeShow(Game.fishing, true); } catch (e) { /* */ } Game.fishing._setState('idle'); });
++  await waitState(p, ['idle'], 8000);
++  void touch;
++  return end === 'reveal' || end === 'bossshow' ? 'land' : 'lost';
++}
++
++async function run(b, name) {
++  const ctx = await b.newContext(DEV[name]);
++  const p = await ctx.newPage(); const errs = [];
++  p.on('pageerror', e => errs.push(e.message));
++  p.on('console', m => { if (m.type() === 'error' && !m.text().includes('ERR_FILE')) errs.push('console: ' + m.text()); if (/V7-A/.test(m.text())) errs.push('warn: ' + m.text()); });
++  const T = `${name}: `;
++  const shot = async (n, deliver) => { await W(p, 500); await clean(p); await W(p, 250); await p.screenshot({ path: OUT + `${name}_${n}.png` }); if (deliver && SHOTS && name !== 'desktop') await p.screenshot({ path: SHOTS + `${name}_${deliver}.png` }); };
++  const full = name === 'desktop';
++  await boot(p);
++  ok(await E(p, () => typeof V7Day === 'object' && typeof V7Comb === 'object' && typeof V7_MATS === 'object'), T + 'V7-A loaded');
++
++  /* ---------------- 1. costs ---------------- */
++  const c = await E(p, () => {
++    const gs = Game.state, at = m => { gs.clock.minute = m; return { cast: V7Day.cost('cast'), small: V7Day.cost('land', { size: 0 }), big: V7Day.cost('land', { size: 1 }), lost: V7Day.cost('lost'), troll: V7Day.cost('troll', { base: 6 }) }; };
++    const r = { morning: at(400), evening: at(1100), night: at(1330) }; gs.clock.minute = 400;
++    return { ...r, dive: V7Day.cost('dive'), blackout: V7Day.cost('blackout'), clean: V7Day.cost('clean'), ex: V7Day.cost('exercise'), DIVE: DIVE_COST.stamina, BO: DIVE_COST.blackoutStamina, CLEAN: AQ.CLEAN_COST,
++      drain: Object.fromEntries(Object.entries(TIME_CONFIG).map(([k, v]) => [k, v.staminaDrain])), catchCost: V7Day.catchCost() };
++  });
++  ok(c.morning.cast === 1 && c.morning.small === 2 && c.morning.big === 4 && c.morning.lost === 1, T + `fishing costs: cast 1 · land 2–4 · lost 1 (${JSON.stringify(c.morning)})`);
++  ok(JSON.stringify(c.evening) === JSON.stringify(c.morning), T + 'evening costs the same as the morning (no ×1.4 any more)');
++  ok(c.night.cast === 2 && c.night.small === 2 && c.night.big === 5 && c.night.troll === 13 && c.morning.troll === 8, T + `night ×1.5; trolling 6 × 1.4 (${c.morning.troll} by day, ${c.night.troll} at night) (${JSON.stringify(c.night)})`);
++  ok(c.dive === 5 && c.DIVE === 5 && c.blackout === 5 && c.BO === 5, T + `dive 15 → 5, blackout 10 → 5 (DIVE_COST reads V7Day.cost: ${c.DIVE}/${c.BO})`);
++  ok(c.clean === 0 && c.CLEAN === 0 && c.ex === 10, T + `tank wipe free (AQ.CLEAN_COST ${c.CLEAN}), treadmill 10`);
++  ok(c.drain.morning === 1 && c.drain.noon === 1 && c.drain.evening === 1 && c.drain.night === 1.5, T + `TIME_CONFIG drain ${JSON.stringify(c.drain)}`);
++  ok(c.catchCost === 3, T + `a typical catch shown as ~${c.catchCost}`);
++  // a wrap (V7-C perks) changes every call site
++  const wrap = await E(p, () => { const o = V7Day.cost; V7Day.cost = function (k, opt) { const v = o.call(this, k, opt); return k === 'dive' ? v - 2 : v; }; const r = DIVE_COST.stamina; V7Day.cost = o; return { wrapped: r, back: DIVE_COST.stamina }; });
++  ok(wrap.wrapped === 3 && wrap.back === 5, T + `wrapping V7Day.cost reaches DIVE_COST (${JSON.stringify(wrap)})`);
++
++  /* ---------------- 2+3. a scripted day 1 (real taps): beach finds, fishing, dives ---------------- */
++  await E(p, () => { const gs = Game.state; gs.clock.minute = 362; gs.stamina = gs.maxStamina; Game.switchScene('city'); });
++  await W(p, 700);
++  const sp = await E(p, () => ({ spots: V7Comb.spots().map(s => s.id + ':' + s.where), left: V7Comb.left().length, btns: document.querySelectorAll('#v7a-comb-town .v7a-spot').length, town: V7Comb.left('town').length, pill: !!document.querySelector('#v7a-town-stam') }));
++  ok(sp.town === 3 && sp.btns === 3 && sp.left === 4, T + `day 1 (tutorial done): 3 glinting spots on the town beach + 1 by the dock (${sp.spots.join(' ')})`);
++  ok(sp.pill, T + 'town map: the stamina pill');
++  // every town spot is on screen and tappable
++  const vis = await E(p, () => [...document.querySelectorAll('#v7a-comb-town .v7a-spot')].map(b => { const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, hit = document.elementFromPoint(x, y); return { on: x > 0 && y > 0 && x < innerWidth && y < innerHeight, top: !!hit && (hit === b || b.contains(hit)) }; }));
++  ok(vis.every(v => v.on && v.top), T + `town spots on screen and not covered (${JSON.stringify(vis)})`);
++  await shot('beach_spots', 'beachcomb_spots');
++  const day1 = { actions: [], st0: await E(p, () => Game.state.stamina), m0: await E(p, () => Game.state.clock.minute) };
++  const mats0 = await E(p, () => Object.keys(V7_MATS).reduce((a, k) => a + V7Mats.n(k), 0) + (Game.state.pearls || 0));
++  for (let i = 0; i < 3; i++) {
++    const before = await E(p, () => ({ st: Game.state.stamina, m: Game.state.clock.minute, n: V7Comb.taken().length })), t0 = Date.now();
++    const t1 = Date.now(); await p.click('#v7a-comb-town .v7a-spot:not(.taking)');
++    ok(Date.now() - t1 < 8000, T + `the spot takes the tap (${Date.now() - t1} ms incl. Playwright's stability wait on the animated map)`);
++    if (i === 0) { await W(p, 350); if (SHOTS && !full) await p.screenshot({ path: SHOTS + `${name}_pickup_crouch.png` }); else await p.screenshot({ path: OUT + `${name}_pickup_crouch.png` }); }
++    await waitFor(p, n => V7Comb.taken().length > n, before.n, 4000);
++    if (i === 0) { await W(p, 300); if (SHOTS && !full) await p.screenshot({ path: SHOTS + `${name}_pickup_found.png` }); else await p.screenshot({ path: OUT + `${name}_pickup_found.png` }); }
++    const after = await E(p, () => ({ st: Game.state.stamina, m: Game.state.clock.minute }));
++    const real = Math.ceil((Date.now() - t0) / 1000) + 1; // the map's clock also runs 1 game minute a real second
++    ok(after.st === before.st && after.m - before.m >= 5 && after.m - before.m <= 5 + real, T + `beach find ${i + 1}: no stamina, ${after.m - before.m} game minutes (5 + the real seconds it took)`);
++    day1.actions.push('comb');
++    await W(p, 1300); await E(p, () => UIManager.p5CloseModal(true)); await W(p, 1300); // (a bottle's note opens 0.9 s after the find)
++  }
++  const mats1 = await E(p, () => ({ n: Object.keys(V7_MATS).reduce((a, k) => a + V7Mats.n(k), 0) + (Game.state.pearls || 0), coins: Game.state.coins, inv: Object.fromEntries(Object.keys(V7_MATS).map(k => [k, V7Mats.n(k)])), stats: Game.state.v7a }));
++  ok(mats1.n > mats0 || mats1.stats.bottles > 0, T + `the finds land in the bag (${JSON.stringify(mats1.inv)} · bottles ${mats1.stats.bottles} · combed ${mats1.stats.combed})`);
++  ok(await E(p, () => document.querySelectorAll('#v7a-comb-town .v7a-spot').length === 0 && V7Comb.left('town').length === 0), T + 'picked spots are gone for today');
++
++  if (full) {
++    // out to the river: the dock spot, real catches, dives
++    await E(p, () => { Game.state.inventory.dive_basic = 1; Game.switchScene('zones'); });
++    await W(p, 500);
++    const chart = await E(p, () => [...document.querySelectorAll('.zc-act[data-zone="river"] .v7a-zc-cost text')].map(t => t.textContent));
++    ok(chart.length === 2 && chart[0] === '3' && chart[1] === '5', T + `sea chart pills carry their cost (${chart})`);
++    await E(p, () => Game.goToZone('river'));
++    await waitFor(p, () => Game.scene === 'fishing' && !Game._p5Busy, null, 8000); await W(p, 500);
++    ok(await waitFor(p, () => { const b = document.getElementById('v7a-comb-shore'); return b && !b.classList.contains('hidden'); }, null, 3000), T + 'a glint floats by the dock');
++    const sb = await E(p, () => ({ st: Game.state.stamina, m: Game.state.clock.minute }));
++    await p.click('#v7a-comb-shore', { force: true });
++    ok(await waitFor(p, () => V7Comb.taken().includes('s0'), null, 4000), T + 'tapping the dock glint picks it up (no cast)');
++    const sa = await E(p, () => ({ st: Game.state.stamina, state: Game.fishing.state }));
++    ok(sa.st === sb.st && sa.state === 'idle', T + `dock find: no stamina, no cast (${JSON.stringify(sa)})`);
++    day1.actions.push('comb');
++    await W(p, 1300); await E(p, () => UIManager.p5CloseModal(true)); await W(p, 300);
++    // 3 dives (the 3 free fills), real charges
++    for (let i = 0; i < 3; i++) {
++      const d = await E(p, () => {
++        const gs = Game.state, s0 = gs.stamina, m0 = gs.clock.minute;
++        Game._diveNext = true; Game.switchScene('fishing');
++        const ok = Game.dive._tryCharge(true), r = { ok, cost: s0 - gs.stamina, min: gs.clock.minute - m0, air: AirTanks.freeLeft(gs) };
++        Game.dive._endDive(true); Game._diveNext = false; Game.switchScene('fishing'); return r;
++      });
++      ok(d.ok && d.cost === 5 && d.min === 45, T + `dive ${i + 1}: 5 stamina, 45 minutes, air left ${d.air}`);
++      if (d.ok) day1.actions.push('dive');
++    }
++    await E(p, () => { Game._onTrip = true; Game.switchScene('fishing'); }); await W(p, 400);
++    // real catches until 8+ actions
++    let guard = 0;
++    while (day1.actions.length < 10 && guard++ < 14) {
++      const s0 = await E(p, () => Game.state.stamina);
++      const r = await catchOne(p);
++      const s1 = await E(p, () => Game.state.stamina);
++      if (r === 'land') { day1.actions.push('catch'); ok(s0 - s1 >= 3 && s0 - s1 <= 5, T + `catch ${day1.actions.filter(a => a === 'catch').length}: ${s0 - s1} stamina (cast 1 + land 2–4)`); }
++      else if (r === 'lost') ok(s0 - s1 === 2, T + `a lost fish: ${s0 - s1} stamina (cast 1 + lost 1)`);
++      await E(p, () => { Game.state.basket = []; if (Game.state.clock.minute > 1000) Game.state.clock.minute = 600; });
++    }
++    const end = await E(p, () => ({ st: Game.state.stamina, mx: Game.state.maxStamina, m: Game.state.clock.minute }));
++    const used = day1.st0 - end.st;
++    ok(day1.actions.length >= 8 && end.st > 0, T + `scripted day 1: ${day1.actions.length} actions (${day1.actions.join(', ')}) and still ${end.st}/${end.mx} stamina (used ${used})`);
++    ok(used <= 50, T + `those ${day1.actions.length} actions used half the bar or less (${used}) — before V7-A ${3 * 15} for the 3 dives alone`);
++    await E(p, () => { Game.state.stamina = 60; UIManager._updateStaminaBar(Game.state); }); await W(p, 400);
++  } else {
++    await E(p, () => { Game.state.inventory.dive_basic = 1; Game.state.inventory.snack_rice = 2; Game.state.stamina = 60; Game.switchScene('zones'); });
++    await W(p, 600); await shot('chart_costs', 'chart_costs');
++    await E(p, () => { Game.goToZone('river'); });
++    await waitFor(p, () => Game.scene === 'fishing' && !Game._p5Busy, null, 8000); await W(p, 800);
++  }
++  // fishing HUD chips
++  await E(p, () => { Game.state.inventory.snack_rice = 2; UIManager._updateStaminaBar(Game.state); V6U1._diveBtn?.(); });
++  await W(p, 400);
++  const hud = await E(p, () => ({ nap: document.querySelector('#nap-btn .v7a-cost')?.textContent, dive: document.querySelector('#v6u1-dive-btn .v7a-cost')?.textContent, snack: !document.getElementById('v7a-snack-btn')?.classList.contains('hidden'), cap: document.querySelector('#v7a-fish-stam small')?.textContent }));
++  ok(hud.nap === '+25' && hud.dive === '5' && hud.snack && /3/.test(hud.cap || ''), T + `fishing HUD: 小憩 +25 · 潜水 5 · 零食 · "${hud.cap}" (${JSON.stringify(hud)})`);
++  await shot('fishing_costs', 'action_costs');
++  // the dive HUD (V6-U2's stamina bar): 可潜 N counts the air
++  const dv = await E(p, () => { const gs = Game.state; gs.stamina = 60; gs.air.freeUsed = 1; Game._diveNext = true; Game.switchScene('fishing'); Game.dive._updateHud(); return { t: document.querySelector('.dv-stam-t')?.textContent, surf: document.querySelector('.dv-surface-txt')?.textContent }; });
++  ok(/可潜 2 次/.test(dv.t || '') && /5/.test(dv.surf || ''), T + `dive HUD: "${dv.t}" (air-limited) · "${(dv.surf || '').slice(0, 40)}"`);
++  await shot('dive_hud', 'dive_costs');
++  await E(p, () => { Game._diveNext = false; Game.dive._endDive(true); Game.switchScene('fishing'); Game.state.air.freeUsed = 0; });
++
++  /* ---------------- 3b. seeded per day ---------------- */
++  const seed = await E(p, () => {
++    const gs = Game.state, day = gs.clock.day;
++    const a = V7Comb.spots(day).map(s => s.id), la = V7Comb.spots(day).map(s => JSON.stringify(V7Comb.loot(s, day)));
++    Game.save(2); Game.loadSave(2); UIManager.p5CloseModal(true);
++    const b = V7Comb.spots(day).map(s => s.id), lb = V7Comb.spots(day).map(s => JSON.stringify(V7Comb.loot(s, day)));
++    const taken = V7Comb.taken().slice();
++    const days = [day + 1, day + 2, day + 3].map(d => V7Comb.spots(d).map(s => s.id).join(','));
++    return { same: JSON.stringify(a) === JSON.stringify(b) && JSON.stringify(la) === JSON.stringify(lb), a: a.join(','), days, taken, loot: la };
++  });
++  ok(seed.same, T + `reload: the same spots and loot (${seed.a})`);
++  ok(seed.taken.length >= 3, T + `taken spots survive save / load (${seed.taken})`);
++  ok(new Set([seed.a, ...seed.days]).size >= 3, T + `other days roll other spots (${seed.days.join(' | ')})`);
++  // a new morning: fresh spots, a toast
++  const morn = await E(p, () => { Game._p5EndDay('sleep'); UIManager.p5CloseModal(true); Game._sleeping = false; Clock.release('sleep'); return { left: V7Comb.left().length, taken: V7Comb.taken().length, day: Game.state.clock.day }; });
++  ok(morn.left >= 4 && morn.taken === 0, T + `the next morning: ${morn.left} new spots (day ${morn.day})`);
++  // loot table over many days: mostly materials, sometimes bottles, rarely pearls
++  const dist = await E(p, () => { const out = {}; for (let d = 1; d <= 200; d++) for (const s of V7Comb.spots(d)) { const L = V7Comb.loot(s, d); const k = L.kind === 'mat' ? L.id : L.kind; out[k] = (out[k] || 0) + 1; } return out; });
++  const tot = Object.values(dist).reduce((a, b) => a + b, 0);
++  ok(dist.mat_shell > dist.bottle && dist.mat_seaglass > dist.pearl && dist.pearl > 0 && dist.pearl / tot < 0.08 && dist.bottle / tot < 0.2, T + `loot over 200 days: ${JSON.stringify(dist)}`);
++  // driftwood helps 小鲸号 while chapter 3 wants it
++  const boat = await E(p, () => {
++    const gs = Game.state; gs.story.ch3 = { stage: 'repair', day: 1, paid: 0, scrap: 1, items: ['driftwood'], gift: false, dry: 0 };
++    if (typeof JunkPop !== 'undefined') JunkPop._show0 = JunkPop.show, JunkPop.show = () => {};
++    let d = gs.clock.day, sp = null; for (; d < gs.clock.day + 60 && !sp; d++) sp = V7Comb.spots(d).find(s => { const L = V7Comb.loot(s, d); return L.kind === 'mat' && L.id === 'mat_driftwood'; }) ? d : null;
++    const day0 = gs.clock.day; gs.clock.day = sp; gs.today.day = sp; gs.today.v7comb = [];
++    const s = V7Comb.spots(sp).find(q => { const L = V7Comb.loot(q, sp); return L.kind === 'mat' && L.id === 'mat_driftwood'; });
++    const w0 = V7Mats.n('mat_driftwood'), r = V7Comb.pick(s.id);
++    const out = { scrap: gs.story.ch3.scrap, boat: r && r.loot.boat, wood: V7Mats.n('mat_driftwood') - w0 };
++    gs.story.ch3 = null; gs.clock.day = day0; gs.today.day = day0; gs.today.v7comb = [];
++    if (JunkPop._show0) JunkPop.show = JunkPop._show0;
++    return out;
++  });
++  ok(boat.scrap === 2 && boat.boat && boat.wood === 0, T + `beach driftwood counts for 小鲸号 while the repair wants it (${JSON.stringify(boat)})`);
++
++  /* ---------------- 3c. the harbor: 团子 walks over and crouches ---------------- */
++  const hb = await E(p, () => { const gs = Game.state; Harbor.ensure(gs).intro = true; gs.clock.minute = 600; Game.switchScene('harbor'); return { spots: V7Comb.left('harbor').map(s => s.id) }; });
++  ok(hb.spots.length === 2, T + `harbor open: 2 spots there (${hb.spots})`);
++  await W(p, 900); await E(p, () => UIManager.p5CloseModal(true)); await W(p, 300); // (a story letter can arrive on a new day)
++  const tapH = await E(p, () => { const H = HarborScene, s = V7Comb.left('harbor')[0]; H.focusX(s.x, true); const sc = H.toScreen(s.x, s.y - 10); const r = H.cv.getBoundingClientRect(); return { id: s.id, x: r.left + sc.x, y: r.top + sc.y, st: Game.state.stamina }; });
++  await p.mouse.click(tapH.x, tapH.y);
++  ok(await waitFor(p, () => HarborScene.me && HarborScene.me.v7 && HarborScene.me.v7.t >= 0, null, 15000), T + '团子 walks to the harbor glint');
++  await E(p, () => { UIManager.p5CloseModal(true); document.querySelectorAll('.notification').forEach(n => n.remove()); }); await W(p, 150);
++  await p.screenshot({ path: (SHOTS && !full ? SHOTS : OUT) + `${name}_harbor_crouch.png` });
++  ok(await waitFor(p, id => V7Comb.taken().includes(id), tapH.id, 4000) && await E(p, s => Game.state.stamina === s, tapH.st), T + 'and picks it up (no stamina)');
++  await E(p, () => UIManager.p5CloseModal(true));
++
++  /* ---------------- 4. snacks, caps, lunch nap, 鱼松饭团 ---------------- */
++  await E(p, () => { Game.state.coins = 2000; Game.switchScene('shop'); UIManager.setShopTab('feed'); });
++  await W(p, 500);
++  const shop = await E(p, () => ({ items: [...document.querySelectorAll('#shop-shelves .shelf-item-name')].map(e => e.textContent), prices: V7_SNACK_ITEMS.map(s => SHOP_ITEMS.find(i => i.id === s.id).price) }));
++  ok(shop.items.some(t => t.includes('小鱼干')) && shop.items.some(t => t.includes('海苔饭团')), T + `shop 饲料 shelf sells snacks (${shop.items.join(' · ')}; ${shop.prices})`);
++  await shot('snack_shop', 'snack_shop');
++  const sn = await E(p, () => {
++    const gs = Game.state; gs.inventory.snack_fish = 0; gs.inventory.snack_rice = 0; gs.today.v7snacks = 0;
++    for (let i = 0; i < 3; i++) Game.buyShopItem('snack_fish'); Game.buyShopItem('snack_rice'); Game.buyShopItem('snack_rice');
++    gs.stamina = 20; const out = [];
++    for (const id of ['snack_fish', 'snack_rice', 'snack_fish', 'snack_rice']) { const s0 = gs.stamina, r = V7Day.eat(id); out.push({ ok: r.ok, d: gs.stamina - s0 }); }
++    const full = (gs.stamina = gs.maxStamina, V7Day.eat('snack_fish'));
++    return { out, left: V7Day.snacksLeft(), inv: [gs.inventory.snack_fish, gs.inventory.snack_rice], full: full.ok };
++  });
++  ok(sn.out[0].ok && sn.out[0].d === 12 && sn.out[1].d === 20 && sn.out[2].ok && !sn.out[3].ok && sn.left === 0, T + `snacks +12 / +20, 3 a day (${JSON.stringify(sn.out)})`);
++  ok(!sn.full, T + 'no snack on a full bar');
++  const bars = await E(p, () => { const gs = Game.state; gs.inventory.energy_bar = 4; gs.today.bars = 0; const r = []; for (let i = 0; i < 3; i++) { gs.stamina = 10; r.push(Game.useEnergyBar()); } return r; });
++  ok(JSON.stringify(bars) === '[true,true,false]', T + `energy bars: still 2 a day (${bars})`);
++  const naps = await E(p, () => { const gs = Game.state; gs.today.naps = 0; const r = []; for (let i = 0; i < 3; i++) { gs.napUsedThisTrip = false; gs.stamina = 10; const s0 = gs.stamina; Game.restStamina(); r.push(gs.stamina - s0); } return r; });
++  ok(JSON.stringify(naps) === '[25,25,0]', T + `naps: still 2 a day (${naps})`);
++  // lunch nap at home (bed, 11–15)
++  await E(p, () => { const gs = Game.state; gs.clock.minute = 12 * 60; gs.stamina = 50; gs.today.v7lunch = 0; Game.switchScene('home'); });
++  await W(p, 600);
++  const bedLabel = await E(p, () => HOME_TARGETS.bed.label + ' / ' + HOME_TARGETS.treadmill.label);
++  ok(/午睡 \+20/.test(bedLabel) && /锻炼 · 10 体力/.test(bedLabel), T + `home labels: ${bedLabel}`);
++  await shot('home_lunch', 'home_lunch');
++  await E(p, () => Game.askSleep()); await W(p, 300);
++  ok(await E(p, () => !!document.querySelector('#p5-modal:not(.hidden) .v7a-lunch [data-a=nap]')), T + 'the bed at noon offers a lunch nap (and 睡到明天)');
++  await p.click('#p5-modal .v7a-lunch [data-a=nap]');
++  ok(await waitFor(p, () => Game.state.today.v7lunch === 1 && !Game._p5Busy, null, 9000), T + 'lunch nap taken');
++  const ln = await E(p, () => ({ st: Game.state.stamina, m: Game.state.clock.minute }));
++  ok(ln.st === 70 && ln.m >= 780 && ln.m < 800, T + `lunch nap: +20 stamina, an hour (${JSON.stringify(ln)})`);
++  const ln2 = await E(p, () => { Game.askSleep(); const lunch = !!document.querySelector('#p5-modal:not(.hidden) .v7a-lunch'); UIManager.p5CloseModal(true); return lunch; });
++  ok(!ln2, T + 'only once a day: the bed asks about the night again');
++  const cook = await E(p, () => { const gs = Game.state, h = Harbor.ensure(gs); gs.basket = [new Fish(1, 'wild')]; gs.basket[0].age = 0; gs.stamina = 40; h.meals = { day: Harbor.today(), n: 0, pot: false }; const r = Harbor.cook('onigiri'); return { known: h.recipes.includes('onigiri'), ok: r.ok, st: gs.stamina, basket: gs.basket.length }; });
++  ok(cook.known && cook.ok && cook.st === 60 && cook.basket === 0, T + `酥饼's 鱼松饭团 from day one: 1 common fish → +20 (${JSON.stringify(cook)})`);
++
++  /* ---------------- 5. UI: the 体力 card, the free tank wipe ---------------- */
++  await E(p, () => { Game.switchScene('city'); });
++  await W(p, 500);
++  await p.click('#v7a-town-stam');
++  await W(p, 400);
++  const card = await E(p, () => { const c = document.querySelector('#p5-modal:not(.hidden) .v7a-card'); return c ? { text: c.textContent.replace(/\s+/g, ' '), eat: c.querySelectorAll('[data-eat]').length } : null; });
++  ok(card && /每竿 1/.test(card.text) && /每次 5/.test(card.text) && /不花体力/.test(card.text) && /聊天/.test(card.text) && card.eat === 3, T + 'the 体力 card: costs, the free list, rests, snacks');
++  await shot('stamina_card', 'stamina_card');
++  await E(p, () => UIManager.p5CloseModal(true));
++  const tank = await E(p, () => { const gs = Game.state; gs.tank.clean = 40; gs.stamina = 30; Game.switchScene('tank'); UIManager.tankTool('clean'); const hint = document.querySelector('#p7-hint small')?.textContent; Game.tank._p7StartStroke(200, 200); const st = gs.stamina; UIManager.tankTool('none'); return { hint, st }; });
++  ok(tank.hint === '照顾鱼缸不花体力' && tank.st === 30, T + `tank wipe: free (${JSON.stringify(tank)})`);
++
++  /* ---------------- 6. save / load + an old save ---------------- */
++  const sv = await E(p, () => {
++    const gs = Game.state; gs.inventory.mat_shell = 4; gs.today.v7snacks = 2; gs.today.v7comb = ['t1']; const combed = gs.v7a.combed;
++    Game.save(3); Game.loadSave(3); UIManager.p5CloseModal(true); const g2 = Game.state;
++    const a = { shell: V7Mats.n('mat_shell'), snacks: g2.today.v7snacks, comb: g2.today.v7comb.join(), combed: g2.v7a.combed === combed, raw: !!SaveSystem.getAll()[3].data.v7a };
++    const all = SaveSystem.getAll(), d = all[3].data; delete d.v7a; for (const k of Object.keys(V7_MATS)) delete d.inventory[k]; delete d.inventory.snack_fish; delete d.inventory.snack_rice;
++    if (d.today) { delete d.today.v7comb; delete d.today.v7snacks; delete d.today.v7lunch; }
++    localStorage.setItem(SaveSystem.KEY, JSON.stringify(all));
++    Game.loadSave(3); UIManager.p5CloseModal(true); const g3 = Game.state;
++    const b = { v7a: JSON.stringify(g3.v7a), shell: V7Mats.n('mat_shell'), left: V7Comb.left().length, snacksLeft: V7Day.snacksLeft(), dive: DIVE_COST.stamina, recipe: Harbor.ensure(g3).recipes.includes('onigiri') };
++    SaveSystem.delete(3);
++    return { a, b };
++  });
++  ok(sv.a.raw && sv.a.shell === 4 && sv.a.snacks === 2 && sv.a.comb === 't1' && sv.a.combed, T + `V7-A state saved and loaded (${JSON.stringify(sv.a)})`);
++  ok(sv.b.shell === 0 && sv.b.left >= 4 && sv.b.snacksLeft === 3 && sv.b.dive === 5 && sv.b.recipe && /"combed":0/.test(sv.b.v7a), T + `an old save without them loads with defaults (${JSON.stringify(sv.b)})`);
++
++  ok(!errs.length, T + 'no page errors ' + errs.slice(0, 4).join(' | '));
++  await ctx.close();
++}
++
++(async () => {
++  const b = await chromium.launch();
++  const args = process.argv.slice(2).filter(a => DEV[a]);
++  for (const d of args.length ? args : ['desktop', 'phone', 'ipad']) await run(b, d);
++  await b.close();
++  console.log(fails ? `${fails} FAILED` : 'ALL PASS');
++  process.exit(fails ? 1 : 0);
++})();
+diff --git a/tools/playtests/dive/playtest.js b/tools/playtests/dive/playtest.js
+index c8667d3..11b12d1 100644
+--- a/tools/playtests/dive/playtest.js
++++ b/tools/playtests/dive/playtest.js
+@@ -45,7 +45,8 @@ async function desktop(b) {
+   await p.keyboard.down('ArrowDown'); await p.keyboard.down('ArrowRight'); await p.waitForTimeout(1600); await p.keyboard.up('ArrowRight'); await p.waitForTimeout(600); await p.keyboard.up('ArrowDown');
+   s = await S(p);
+   ok(s.y > 120 && s.charged, `keyboard swim: dove to y=${Math.round(s.y)} (dive charged=${s.charged})`);
+-  ok(st0.st - s.st === 15, `stamina -15 for the dive (${st0.st} → ${s.st})`);
++  const diveCost = await p.evaluate(() => DIVE_COST.stamina); // V7-A: 15 → 5 (V7Day.cost('dive'))
++  ok(st0.st - s.st === diveCost, `stamina -${diveCost} for the dive (${st0.st} → ${s.st})`);
+   ok(s.clock - st0.clock >= 30 + 45, `time: boat 30 + dive 45 min (${s.clock - st0.clock} min passed)`);
+   // net 2 fish: place them in front, then a REAL click on the 网 button, twice
+   for (let k = 0; k < 2; k++) {
+@@ -109,7 +110,8 @@ async function desktop(b) {
+   await p.waitForTimeout(300);
+   s = await S(p);
+   ok(s.y < 40 && !s.charged && s.o2 > 50, `blackout: back at the surface with full oxygen (y=${Math.round(s.y)})`);
+-  ok(b0.st - s.st === 25, `blackout: dive 15 + 10 extra stamina (${b0.st} → ${s.st})`);
++  const boCost = await p.evaluate(() => DIVE_COST.stamina + DIVE_COST.blackoutStamina); // V7-A: 5 + 5
++  ok(b0.st - s.st === boCost, `blackout: the dive + extra stamina = ${boCost} (${b0.st} → ${s.st})`);
+   ok(s.bag === 0 && s.basket === b0.basket, 'blackout: net catches lost, basket untouched');
+   ok(s.coins === coinsB && s.frags.length === fragsB, 'blackout: coins and diary pages kept');
+   // leave to the boat (real click)
+diff --git a/tools/playtests/fishing/playtest.js b/tools/playtests/fishing/playtest.js
+index f8911b7..1140b93 100644
+--- a/tools/playtests/fishing/playtest.js
++++ b/tools/playtests/fishing/playtest.js
+@@ -77,7 +77,8 @@ async function fullCatch(page, { keep = 'click', species = null, hookFrac = 0.1
+   let s1 = await snapshot(page);
+   assert(snapInfo.last.res === 'snap', `holding against a shark snaps the line (${snapInfo.last.res} after ${snapInfo.last.dur.toFixed(1)}s)`);
+   assert(s1.caught === s0.caught && s1.basket === s0.basket, 'snap: no catch recorded');
+-  assert(stFight - snapInfo.stamina === 4, `snap costs 4 stamina (${stFight - snapInfo.stamina})`);
++  const lostCost = await page.evaluate(() => typeof V7Day !== 'undefined' ? V7Day.cost('lost') : 4); // V7-A: costs live in V7Day.cost
++  assert(stFight - snapInfo.stamina === lostCost, `snap costs ${lostCost} stamina (${stFight - snapInfo.stamina})`);
+   await L.waitState(page, ['idle'], 4000);
+ 
+   // 3) early tap during nibbles spooks the fish
+diff --git a/tools/run_tests.sh b/tools/run_tests.sh
+index aaf04c5..c3843f1 100755
+--- a/tools/run_tests.sh
++++ b/tools/run_tests.sh
+@@ -51,5 +51,6 @@ run ux6           node tools/playtests/ux6/playtest.js
+ run care6         node tools/playtests/care6/playtest.js
+ run keepall       node tools/playtests/keepall/playtest.js
+ run reveal        node tools/playtests/reveal/playtest.js # V6-R
++run day7          node tools/playtests/day7/playtest.js # V7-A
+ echo; [ $fail = 0 ] && echo "ALL TESTS PASSED" || echo "SOME TESTS FAILED"
+ exit $fail
+diff --git a/tools/sim_economy.js b/tools/sim_economy.js
+index 34bf47d..6941c21 100644
+--- a/tools/sim_economy.js
++++ b/tools/sim_economy.js
+@@ -120,6 +120,11 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
+   const minute = () => gs.clock.minute;
+   const drain = () => TIME_CONFIG[getCurrentTimeOfDay()].staminaDrain;
+   const spend = base => { gs.stamina = Math.max(0, gs.stamina - Math.max(1, Math.round(base * drain()))); };
++  // V7-A: the game's stamina costs come from V7Day.cost(kind) (js/v7a_day.js); the old formulas before it
++  const V7 = typeof V7Day !== 'undefined';
++  const spendK = (kind, old, size) => { if (V7) gs.stamina = Math.max(0, gs.stamina - V7Day.cost(kind, { size, base: old })); else spend(old); };
++  const sizeOf = f => Math.min(1, Math.max(0, (f.birthScale - 0.35) / 0.55));
++  const landCost = f => V7 ? V7Day.cost('cast') + V7Day.cost('land', { size: sizeOf(f) }) : 2 + 3 + 5 * Math.min(1, (f.birthScale - 0.35) / 0.55);
+   const mature = f => (f.age || 0) >= GROWTH_STAGES[1].minAge;
+   const vmOf = f => { try { return Genetics2.valueMultiplier(genomeOf(f)); } catch (e) { return 1; } };
+   const keepScore = f => (f.def.basePrice || 5) * vmOf(f);
+@@ -192,7 +197,7 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
+   function oneCatchRaw(zoneId) {
+     const zone = FISHING_ZONES.find(z => z.id === zoneId), gear = getFishingGear(gs);
+     gs.currentZone = zoneId;
+-    spend(2); stats.casts++;
++    spendK('cast', 2); stats.casts++;
+     const df = Math.min(1, gear.castReach * U(0.88, 1));
+     let mins = 1.2 + 0.5 + 0.45 * df; // charge + flight
+     // V5-H: the companion / tips shorten the wait (js/harbor.js wraps _landBobber with the same factors)
+@@ -233,10 +238,10 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
+     const fo = fightOutcome(prof, gear, grade, fish);
+     mins += fo.t;
+     const rk = def.rarity; const br = stats.byRarity[rk] || (stats.byRarity[rk] = { hooked: 0, landed: 0, t: 0 }); br.hooked++; br.t += fo.t;
+-    if (fo.res !== 'land') { spend(4); stats.lost++; advance(mins + 2); return null; }
++    if (fo.res !== 'land') { spendK('lost', 4); stats.lost++; advance(mins + 2); return null; }
+     br.landed++; stats.lands++;
+     if (fish._shiny) stats.shiny.landed++;
+-    spend(3 + 5 * Math.min(1, (fish.birthScale - 0.35) / 0.55));
++    spendK('land', 3 + 5 * Math.min(1, (fish.birthScale - 0.35) / 0.55), sizeOf(fish));
+     const sc = fakeScene(zone); sc._fightGrade = grade;
+     FishingScene.prototype._commitCatch.call(sc, fish);
+     // V6-T: 鲤鱼 / 鳕鱼 are real fish now; a full basket of plain commons is quick-sold (js/scenes/fishing.js)
+@@ -244,7 +249,7 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
+     else { if (gs.basket.length >= 8) emptyBasket(); fish.scene = 'basket'; fish.age = 0; gs.basket.push(fish); }
+     mins += 4.5; // leap, reveal card, decide
+     if (fo.boss) mins += 6; // the 巨物 show
+-    econ.zone[zoneId] = 0.9 * (econ.zone[zoneId] || 0) + 0.1 * getSellPrice(fish) / (2 + 3 + 5 * Math.min(1, (fish.birthScale - 0.35) / 0.55));
++    econ.zone[zoneId] = 0.9 * (econ.zone[zoneId] || 0) + 0.1 * getSellPrice(fish) / landCost(fish); // V7-A
+     advance(mins);
+     if (!day.firstFishMin) day.firstFishMin = minute();
+     return fish;
+@@ -829,8 +834,8 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
+         r.fish = null; r.st = 'reset'; r.t = 0; r.bend = 0;
+         const prof = f._prof || fishFightProfile(f.def), grade = R() < 0.3 ? 'perfect' : 'good';
+         const fo = fightOutcome(prof, gear, grade, f); fightT += fo.t + (fo.boss ? 6 : 3);
+-        if (fo.res !== 'land') { spend(4); continue; }
+-        spend(3 + 5 * Math.min(1, (f.birthScale - 0.35) / 0.55));
++        if (fo.res !== 'land') { spendK('lost', 4); continue; }
++        spendK('land', 3 + 5 * Math.min(1, (f.birthScale - 0.35) / 0.55), sizeOf(f));
+         const fake = { gs, zone: OFF, _fightGrade: grade, _floater() {}, _geo() { return {}; }, _trollMode: () => true, _troll: T };
+         FishingScene.prototype._commitCatch.call(fake, f);
+         stats.troll.lands++; value += getSellPrice(f); stats.troll.value = (stats.troll.value || 0) + getSellPrice(f);
+@@ -867,6 +872,8 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
+ 
+   /* ---------- V3-H residents ---------- */
+   function townVisit() {
++    // V7-A: the player picks up today's beach finds (no stamina, a few minutes each; bottles hold a few coins)
++    if (typeof V7Comb !== 'undefined' && !NONEW) { for (const sp of V7Comb.left()) { const r = as('comb', () => V7Comb.pick(sp.id)); if (r) { day.comb = (day.comb || 0) + 1; } } closeModals(); }
+     if (typeof NPC === 'undefined' || typeof NpcArcs === 'undefined' || !gs.story?.done) return;
+     for (const id of NpcArcs.ids()) {
+       try { NPC.greet(id); NPC.talk(id); } catch (e) { /* */ }
+@@ -1127,6 +1134,14 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
+           if (!napped && gs.stamina < gs.maxStamina - 25) { napped = true; gs.stamina = Math.min(gs.maxStamina, gs.stamina + 25); continue; }
+           // an energy bar when a stamina point of fishing clearly beats its price (and the daily limit allows)
+           const barMax = typeof P5_BARS_PER_DAY === 'number' ? P5_BARS_PER_DAY : 99, price = SHOP('energy_bar').price;
++          // V7-A: shop snacks first (cheaper per stamina, 3 a day), then energy bars
++          if (typeof V7Day !== 'undefined' && minute() < 1200 && V7Day.snacksLeft(gs) > 0) {
++            const S = V7Day.snack('snack_rice'), sp = SHOP('snack_rice').price;
++            if (econ.perStamina > 2 * sp / S.stamina && gs.coins > sp + 300) {
++              if (!has('snack_rice')) buy('snack_rice', 'food');
++              if (has('snack_rice') && V7Day.eat('snack_rice', gs).ok) { day.snacks = (day.snacks || 0) + 1; continue; }
++            }
++          }
+           if (minute() < 1200 && (day.bars || 0) < barMax && econ.perStamina > 2 * price / 30 && gs.coins > price + 300) {
+             if (!has('energy_bar')) buy('energy_bar', 'food');
+             if (has('energy_bar')) { inv().energy_bar--; day.bars = (day.bars || 0) + 1; gs.stamina += 30; continue; }
+@@ -1141,7 +1156,7 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
+       endTrip(trips);
+       emptyBasket(); sellStacks();
+       { // running estimate of what a stamina point of fishing earns (fresh sale value of the catch)
+-        const used = st0 - gs.stamina + 30 * (day.bars || 0) + (napped ? 25 : 0);
++        const used = st0 - gs.stamina + 30 * (day.bars || 0) + 20 * (day.snacks || 0) + (napped ? 25 : 0);
+         const got = day.in_fishing || 0;
+         if (used > 20) econ.perStamina = 0.6 * econ.perStamina + 0.4 * got / used;
+       }
