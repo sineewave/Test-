@@ -28,6 +28,34 @@ if (typeof NPCS !== 'undefined' && !NPCS.whalegran) {
     },
   };
 }
+// V7-W dialogue: what she says when you swim up to her after her lessons (one line per ocean dive, _wgUpdate below)
+if (typeof NPCS !== 'undefined' && NPCS.whalegran && typeof v7wLines === 'function') v7wLines(NPCS.whalegran.lines, {
+  tod: {
+    morning: ['早上好，孩子。阳光照到这么深，你看见了吗？', '清早的海最清，我年轻时每天这个时候唱第一首歌。', '早啊。小孙子还在睡，嘘——'],
+    noon: ['中午的海面暖洋洋的，我上去换口气就回来。', '正午的光一条一条落下来，像竖琴的弦。', '中午了，你的氧气还够吗？别贪玩。'],
+    evening: ['傍晚的海变成了金色，这是我最喜欢的颜色。', '天要黑了，早点回船上去，孩子。', '傍晚鱼群往浅处游，我就在下面跟着唱。'],
+    night: ['夜里的海暗暗的，可有好多小东西在发光。', '晚上下水要小心，看不清的地方别游太远。', '睡不着的时候，我就唱歌给小孙子听。'],
+  },
+  wx: {
+    rainy: ['下雨了吗？在水下听，雨点像一万只小鱼在敲屋顶。', '雨天的海面灰灰的，水下倒是一样亮。'],
+    storm: ['上面起风浪了，回船的时候慢慢游，别慌。', '暴风雨来的时候，我们鲸就潜深一点，等它过去。'],
+    fog: ['起雾了？水下看不出来，可我闻得到。', '雾天渔船都开得很慢，我喜欢。'],
+    sunny: ['今天的阳光真好，一直照到我背上。', '大晴天，你的影子在海底跟着你游，像一条小鱼。'],
+    cloudy: ['云遮住太阳的时候，海里一下就安静了。', '阴天的海是绿灰色的，很温柔。'],
+  },
+  season: {
+    spring: ['春天小鲸们都出生了，海里到处是奶声奶气的歌。', '春天的海水还凉，我的藤壶都缩起来了。', '春天的鱼群最多，我一口能吸进一整个春天……开玩笑的。'],
+    summer: ['夏天的太阳把水面晒得亮晶晶，从下面看像碎镜子。', '夏天别在太阳底下待太久，你们猫不比鲸，皮薄。', '夏天的海暖和，小孙子天天缠着我去北边玩。'],
+    autumn: ['秋天我们该往南游了，可我舍不得这片海。', '秋天的浪好高，在水下听着，像有人在敲门。', '秋天的鱼长得肥，我的小孙子也是。'],
+    winter: ['冬天的海冷，你要穿暖和点再下水。', '冬天唱歌，歌声能传得特别远。', '冬天我游得慢了。老啦，可心还年轻。'],
+  },
+  friend: [['孩子，你又来看我啦。', '慢慢游，不着急，海哪儿也不去。', '你一来，我的小孙子就绕着你转。', '谢谢你常来看我这个老婆婆。']],
+  chat: ['要贴着海底吹泡泡，泡泡往上走，鱼才不会被吓跑。', '泡泡是你头盔里的空气，吹得越大，氧气花得越多。', '那些娇贵的小鱼，用网会碰伤，用泡泡请它们回家吧。',
+    '我的小孙子现在天天在礁石边转圈，说要学吹泡泡网。', '海里有一种没人收的网，一直在抓东西。看见了，就剪开它。', '我老了，游不进浅浅的珊瑚礁。你拍的照片我还留着。',
+    '藤壶在我下巴上住了三十年，房租一次都没交过。', '我的眼镜是从一艘沉船上捡的，戴上以后小鱼都看得清了。', '你们那条蓝色的小船，我好像在哪儿见过……很多年前。',
+    '很多年前，有只老猫常在船边给我唱歌。唱得真难听，我很喜欢。', '北边很远很远的地方，有一首歌，比我还老。', '鲸鲨那个大个子脾气最好，春天夏天常在暖水里晃。',
+    '海龟和蝠鲼都肯驮你游一段，记得跟它们说谢谢。', '潜水时看看宝箱吧，有时里面有沉船上的铜片。'],
+});
 (() => {
   if (typeof Portraits === 'undefined') return;
   Portraits.BG.whalegran = '#d9ebf4';
@@ -423,6 +451,11 @@ if (typeof DiveScene !== 'undefined') {
           Story.say?.({ who: 'whalegran', text: _p9fmt(WG_LINES.photosAgain.replace('{n}', b.photos.length)), ms: 4600 });
           BubbleSfx.song(0.6);
         } else if ((b.stage === 'show' || b.stage === 'spiral') && !g.met) { g.met = true; this._wgLesson(b.stage === 'spiral' ? 'spiral' : 'teach'); }
+        else if ((b.stage === 'done' || b.stage === 'master') && !g.said && !g.met && typeof NPC !== 'undefined') { // V7-W: after her lessons, a word for you once per dive (NPCS.whalegran.lines)
+          g.said = true; g.mouth = 1;
+          Story.say?.({ who: 'whalegran', text: NPC.line('whalegran', 'talk'), ms: 4600 });
+          BubbleSfx.song(0.5);
+        }
       }
     },
     /** V4-Q: her drawn length — the full WG_L, scaled down so she fits a narrow (phone) view (~62% of its width). */
