@@ -631,6 +631,31 @@ const Keep = {
       try { drawFish(g, f, dt); } catch (e) { /* one odd fish must not stop the view */ }
       g.restore();
     }
+    // V6 merge: in a wide tank, fish swimming off screen get a marker at that edge (「← 鲸鲨」); tapping it glides there,
+    // so the view never looks empty while the fish are just around the corner
+    V._marks = [];
+    if (L.length && V.sc && W > vis + 4) {
+      const sl = V.sc.scrollLeft || 0, by = { l: [], r: [] };
+      for (const f of L) { if (f.x < sl - 4) by.l.push(f); else if (f.x > sl + vis + 4) by.r.push(f); }
+      g.font = '700 13px system-ui, sans-serif'; g.textBaseline = 'middle';
+      for (const side of ['l', 'r']) by[side].forEach((f, i) => {
+        const label = (side === 'l' ? '‹ ' : '') + (f.nick || f.def.name) + (side === 'r' ? ' ›' : '');
+        const w = g.measureText(label).width + 20, h = 30, y = H * 0.3 + i * 38;
+        const x = side === 'l' ? sl + 8 : sl + vis - 8 - w;
+        g.fillStyle = 'rgba(6,30,48,0.72)'; g.beginPath(); if (g.roundRect) g.roundRect(x, y - h / 2, w, h, 15); else g.rect(x, y - h / 2, w, h); g.fill();
+        g.fillStyle = '#eaf6f7'; g.textAlign = 'center'; g.fillText(label, x + w / 2, y + 1);
+        V._marks.push({ x, y: y - h / 2, w, h, fx: f.x });
+      });
+      if (!V._markTap && V.cv) {
+        V._markTap = true;
+        V.cv.addEventListener('click', e => {
+          const m = (V._marks || []).find(m => e.offsetX >= m.x - 6 && e.offsetX <= m.x + m.w + 6 && e.offsetY >= m.y - 6 && e.offsetY <= m.y + m.h + 6);
+          if (!m || !V.sc) return;
+          const vw = V.sc.clientWidth, to = Math.max(0, Math.min(V.sc.scrollWidth - vw, m.fx - vw / 2));
+          try { V.sc.scrollTo({ left: to, behavior: 'smooth' }); } catch (err) { V.sc.scrollLeft = to; }
+        });
+      }
+    }
     // a wide tank opens centred on its first fish (the rest are a swipe away)
     if (V._pan && L.length && V.sc && W > vis + 4) { V._pan = false; V.sc.scrollLeft = Math.max(0, Math.min(W - vis, L[0].x - vis / 2)); }
     else if (V._pan && (W <= vis + 4 || !L.length)) V._pan = false;

@@ -223,7 +223,20 @@ async function run(b, mode) {
     const wide = await E(() => { const sc = document.querySelector('#v6t-keep .v6t-scroll'), cv = sc.querySelector('canvas'); return { cw: cv.getBoundingClientRect().width, vw: sc.clientWidth }; });
     ok(phone ? wide.cw > wide.vw * 2 : wide.cw >= wide.vw - 1, `超大巨型缸 is wide (canvas ${Math.round(wide.cw)} px in a ${wide.vw} px stage${phone ? ', scrolls sideways' : ''})`);
     await shot('giant_tank', true);
-    if (phone) { await E(() => { const sc = document.querySelector('#v6t-keep .v6t-scroll'); sc.scrollLeft = sc.scrollWidth; }); await W(p, 500); await shot('giant_tank_scrolled', true); }
+    if (phone) {
+      await E(() => { const sc = document.querySelector('#v6t-keep .v6t-scroll'); sc.scrollLeft = sc.scrollWidth; }); await W(p, 500); await shot('giant_tank_scrolled', true);
+      // V6 merge: fish out of view get an edge marker; tapping it glides the view to that fish
+      const mk = await E(() => { const V = Keep.view, sc = V.sc, vis = sc.clientWidth, sl = sc.scrollLeft, L = Keep.fishIn(Game.state, 'giant');
+        const off = L.filter(f => f.x < sl - 4 || f.x > sl + vis + 4).length; return { off, marks: (V._marks || []).length, m: V._marks && V._marks[0] }; });
+      ok(mk.marks === mk.off, `off-screen fish in the giant tank get edge markers (${mk.marks} of ${mk.off})`);
+      if (mk.m) {
+        const box = await p.locator('#v6t-keep .v6t-cv').boundingBox();
+        const sl0 = await E(() => Keep.view.sc.scrollLeft);
+        await p.mouse.click(box.x + mk.m.x + mk.m.w / 2 - sl0 * 0 , box.y + mk.m.y + mk.m.h / 2);
+        await W(p, 900);
+        ok(await E(() => Keep.view.sc.scrollLeft) !== sl0, 'tapping an edge marker glides to that fish');
+      }
+    }
     await E(() => Keep.closeView());
     // exhibit halls only take fish that fit (水草缸 / 珊瑚礁缸 …)
     const hall = await E(() => {
