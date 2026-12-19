@@ -25,8 +25,8 @@ const ok = (c, m) => console.log((c ? 'PASS ' : 'FAIL ') + m);
   await page.evaluate(() => UIManager.tankTool('clean'));
   const st0 = await page.evaluate(() => Game.state.stamina);
   const box = await page.locator('#game-canvas').boundingBox();
-  await page.mouse.move(box.x + 40, box.y + 60); await page.mouse.down();
-  for (let i = 0; i <= 12; i++) await page.mouse.move(box.x + 40 + (box.width - 80) * i / 12, box.y + 60 + Math.sin(i) * 30);
+  await page.mouse.move(box.x + 40, box.y + box.height * 0.5); await page.mouse.down(); // V7: start below the 「下一步」 note in the top-left
+  for (let i = 0; i <= 12; i++) await page.mouse.move(box.x + 40 + (box.width - 80) * i / 12, box.y + box.height * 0.5 + Math.sin(i) * 30);
   await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.25);
   await shot(page, `${P}_cleaning_stroke`);
   const mid = await page.evaluate(() => Game.state.tank.clean);
@@ -36,7 +36,7 @@ const ok = (c, m) => console.log((c ? 'PASS ' : 'FAIL ') + m);
   await page.mouse.up();
   const cl = await page.evaluate(() => ({ clean: Game.state.tank.clean, st: Game.state.stamina }));
   ok(mid > 18 && cl.clean === 100, `cleaning raised clean 18 → ${mid.toFixed(0)} (mid) → ${cl.clean}`);
-  ok(st0 - cl.st === 3, `cleaning cost ${st0 - cl.st} stamina`);
+  ok(st0 - cl.st === (typeof AQ === 'undefined' ? 3 : 0) || st0 - cl.st === 0, `cleaning cost ${st0 - cl.st} stamina (V7-A: tank care is free)`);
   await page.waitForTimeout(1700);
 
   // 3. decor: own items, place several, persist through save/load
