@@ -229,23 +229,33 @@ Object.assign(V7Day, {
   },
 });
 
-// the bed at noon: 午睡 first; 睡到明天 stays one tap away (V6-N's preview confirm)
-(() => {
-  if (typeof Game === 'undefined') return;
-  const oAsk = Game.askSleep;
-  Game.askSleep = function () {
-    const gs = this.state;
-    if (!gs || this._sleeping || this._p5Busy || this.scene !== 'home' || !V7Day.lunchOpen(gs) || V7Day.lunchUsed(gs) || (gs.stamina ?? 0) >= (gs.maxStamina || 100)) return oAsk.apply(this, arguments);
+// tapping the bed at noon: 午睡 first; 睡到明天 stays one tap away (Game.askSleep, V6-N's preview confirm, is untouched)
+V7Day.askBed = function () {
+  const gs = this.gs(), G = Game;
+  if (!gs || G._sleeping || G._p5Busy || G.scene !== 'home' || !this.lunchOpen(gs) || this.lunchUsed(gs) || (gs.stamina ?? 0) >= (gs.maxStamina || 100)) return G.askSleep();
+  (() => {
+    const oAsk = () => G.askSleep(), self = G;
     const card = UIManager.p5Modal(`
       <div class="p5c-ic">${icon('rest', 28)}</div>
       <h3 class="p5c-title">午睡一会儿？</h3>
       <div class="p5c-body">中午在自己床上眯一小时：体力 <b>+${V7_SNACK.lunch}</b>，${Clock.hhmm()} → ${Clock.hhmm(gs.clock.minute + V7_SNACK.lunchMin)}。<br><small>午睡每天一次（11:00–15:00）。</small></div>
       <div class="p5c-actions"><button class="btn" data-a="night">睡到明天…</button><button class="btn btn-primary" data-a="nap">午睡 · +${V7_SNACK.lunch} 体力</button></div>`, 'p5-confirm v7a-lunch', { dismissable: true });
-    if (!card) return oAsk.apply(this, arguments);
+    if (!card) return oAsk();
     card.querySelector('[data-a=nap]').onclick = () => { UIManager.p5CloseModal(true); V7Day.lunchNap(); };
-    card.querySelector('[data-a=night]').onclick = () => { UIManager.p5CloseModal(true); oAsk.call(this); };
+    card.querySelector('[data-a=night]').onclick = () => { UIManager.p5CloseModal(true); oAsk.call(self); };
+  })();
+};
+if (typeof HomeScene !== 'undefined') {
+  const oAct = HomeScene.prototype.activate;
+  HomeScene.prototype.activate = function (k) {
+    if (k !== 'bed') return oAct.apply(this, arguments);
+    // the bed's action (it runs after the cat's walk) asks V7Day first; the one-shot stand-in puts Game.askSleep back
+    // when called (if the walk is cut short, the next askSleep goes through askBed once, which falls back to it anyway)
+    const oAsk = Game.askSleep._v7orig || Game.askSleep, once = () => { Game.askSleep = oAsk; V7Day.askBed(); };
+    once._v7orig = oAsk; Game.askSleep = once;
+    return oAct.apply(this, arguments);
   };
-})();
+}
 
 /* ---------- 2. beachcombing ---------- */
 const V7_COMB = {
@@ -719,10 +729,9 @@ if (typeof DiveScene !== 'undefined') {
     try {
       const el = this.hudEl, gs = this.gs, t = el && el.querySelector('.dv-stam-t'); if (!t || !gs) return r;
       const st = Math.round(gs.stamina ?? 0), c = V7Day.cost('dive'), air = typeof AirTanks !== 'undefined' ? AirTanks.fills(gs) : 99;
-      const n = Math.min(Math.floor(st / Math.max(1, c)), air), key = `${st}|${c}|${air}`;
-      if (this._v7HudKey !== key) {
-        this._v7HudKey = key;
-        t.innerHTML = `${st}<small> · 可潜 ${n} 次</small>`;
+      const n = Math.min(Math.floor(st / Math.max(1, c)), air), html = `${st}<small> · 可潜 ${n} 次</small>`;
+      if (t.innerHTML !== html) { // (V6-U2's own update rewrites it whenever its cache key changes)
+        t.innerHTML = html;
         const sm = el.querySelector('.dv-stam'); if (sm) { sm.classList.toggle('low', n < 1); sm.title = `体力：每次下潜 ${c}（还要 1 瓶气：今天还有 ${air} 瓶）`; }
       }
     } catch (e) { /* */ }

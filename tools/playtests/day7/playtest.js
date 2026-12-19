@@ -254,13 +254,13 @@ async function run(b, name) {
   const bedLabel = await E(p, () => HOME_TARGETS.bed.label + ' / ' + HOME_TARGETS.treadmill.label);
   ok(/午睡 \+20/.test(bedLabel) && /锻炼 · 10 体力/.test(bedLabel), T + `home labels: ${bedLabel}`);
   await shot('home_lunch', 'home_lunch');
-  await E(p, () => Game.askSleep()); await W(p, 300);
+  await E(p, () => Game.home.activate('bed')); await W(p, 300); await waitFor(p, () => !!document.querySelector('#p5-modal:not(.hidden)'), null, 6000);
   ok(await E(p, () => !!document.querySelector('#p5-modal:not(.hidden) .v7a-lunch [data-a=nap]')), T + 'the bed at noon offers a lunch nap (and 睡到明天)');
   await p.click('#p5-modal .v7a-lunch [data-a=nap]');
   ok(await waitFor(p, () => Game.state.today.v7lunch === 1 && !Game._p5Busy, null, 9000), T + 'lunch nap taken');
   const ln = await E(p, () => ({ st: Game.state.stamina, m: Game.state.clock.minute }));
   ok(ln.st === 70 && ln.m >= 780 && ln.m < 800, T + `lunch nap: +20 stamina, an hour (${JSON.stringify(ln)})`);
-  const ln2 = await E(p, () => { Game.askSleep(); const lunch = !!document.querySelector('#p5-modal:not(.hidden) .v7a-lunch'); UIManager.p5CloseModal(true); return lunch; });
+  const ln2 = await E(p, () => { V7Day.askBed(); const lunch = !!document.querySelector('#p5-modal:not(.hidden) .v7a-lunch'); UIManager.p5CloseModal(true); return lunch; });
   ok(!ln2, T + 'only once a day: the bed asks about the night again');
   const cook = await E(p, () => { const gs = Game.state, h = Harbor.ensure(gs); gs.basket = [new Fish(1, 'wild')]; gs.basket[0].age = 0; gs.stamina = 40; h.meals = { day: Harbor.today(), n: 0, pot: false }; const r = Harbor.cook('onigiri'); return { known: h.recipes.includes('onigiri'), ok: r.ok, st: gs.stamina, basket: gs.basket.length }; });
   ok(cook.known && cook.ok && cook.st === 60 && cook.basket === 0, T + `酥饼's 鱼松饭团 from day one: 1 common fish → +20 (${JSON.stringify(cook)})`);
