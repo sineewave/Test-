@@ -265,7 +265,7 @@ async function t3(p, K) {
     const eggs = br.eggs.map(e => Bloodline.genLabel(e));
     for (const e of br.eggs) e.hatchAt = 0; Game._checkBreedRoom();
     const fry = br.fry.map(f => Bloodline.genLabel(f)), depth = br.fry.map(f => Bloodline.depth(f));
-    UIManager.openPanel('breed');
+    (typeof V6U1 !== 'undefined' && (V6U1._fryOpen = true), UIManager.openPanel('breed'));
     return { eggs, fry, depth };
   });
   await W(p, 700);
@@ -278,7 +278,7 @@ async function t3(p, K) {
   ok(aw.includes('将觉醒'), `${K} 3: eggs of a gen-4 pure pair read 「将觉醒」 (${aw.join('/')})`);
   await E(p, () => { UIManager.closePanel(); Game.switchScene('breed'); }); await W(p, 1200); await clean(p);
   await p.screenshot({ path: OUT + K + '_3_breed_tags.png' });
-  await E(p, () => { UIManager.openPanel('breed'); }); await W(p, 700);
+  await E(p, () => { (typeof V6U1 !== 'undefined' && (V6U1._fryOpen = true), UIManager.openPanel('breed')); }); await W(p, 700);
   await p.screenshot({ path: OUT + K + '_3_breed_sheet.png' });
   await E(p, () => { UIManager.closePanel(); Clock.release('t3'); });
 }

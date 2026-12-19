@@ -11,7 +11,7 @@ const FISHING_ZONES = [
   { id:'tropical', name:'热带海域', sub:'珊瑚礁中的七彩宝藏',     icon:'🐠', unlockScore:1200, locked:false, spawnFactor:1.3,  bgTop:'#051520', bgMid:'#0a5040', fishPool:[2,6,4,18,8,24,22,39,40,41,42,43,44,45,46,51,54,61,62,63] }, // V4-C: + 镰鱼 箱鲀 蓝点魟
   { id:'polar',    name:'极地冰川', sub:'冰封之下的冷水精灵',     icon:'🧊', unlockScore:700,  locked:false, spawnFactor:1.6,  bgTop:'#051525', bgMid:'#1a4060', fishPool:[25,26,29,9,19,35,50,53,21,11,75,76] }, // V4-C: + 北极红点鲑 圆鳍鱼 — // V3-I: unlock 1800→700 — cod-heavy cold water pays ~3.4 coins/stamina, between 红树林 (~2.9) and 开放海洋 (~4.8), so it now opens between them (tools/sim_economy.js --bench); + 金枪鱼 / 鲨鱼, whose codex pages already list 极地冰川
   { id:'deep',     name:'深海',     sub:'黑暗深渊，顶级猎场',     icon:'🔦', unlockScore:2500, locked:false, spawnFactor:2.0,  bgTop:'#010206', bgMid:'#020818', fishPool:[10,23,27,30,22,55,57,58,59,69,70] }, // V4-C: + 银斧鱼 蝰鱼
-  // V3-E: 远洋渔场 — trolling only (js/trolling.js). Also opens once 开放海洋 is unlocked and 小鲸号 is repaired.
+  // V3-E: 远洋渔场 — trolling only (js/trolling.js). V7-G: opens once 开放海洋 is unlocked and 小鲸号 is repaired (unlockScore unused).
   { id:'offshore', name:'远洋渔场', sub:'开船拖钓，追逐远洋巨物', icon:'🚤', unlockScore:1000, locked:false, spawnFactor:1.5,  bgTop:'#04142c', bgMid:'#0b4a86', fishPool:[56,50,29,51,21,52,11,54,30,55,53] },
 ];
 

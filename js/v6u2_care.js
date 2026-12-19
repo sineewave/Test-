@@ -751,12 +751,14 @@ GameBus.on('troll:end', () => { try { const gs = Game.state; if (gs) setTimeout(
   // treasure chests sometimes hold upgrade materials (low rates; 锰结核 only out in the open / deep sea)
   D._openChest = function (c) {
     const r = oChest.apply(this, arguments);
+    if (r === false) return r; // V6 fix: a capped chest stays shut — no materials either
     try {
       if (c.kind !== 'tin' && c.kind !== 'clam') {
         const gs = this.gs, deep = U2_AIR.NODULE_ZONES.includes(this.world.zone) || c.y > U2_AIR.NODULE_Y;
         const got = [];
-        if (Math.random() < U2_AIR.COPPER_CHEST) got.push('copper');
-        if (deep && Math.random() < U2_AIR.NODULE_CHEST) got.push('nodule');
+        const roll = () => { if (Math.random() < U2_AIR.COPPER_CHEST) got.push('copper'); if (deep && Math.random() < U2_AIR.NODULE_CHEST) got.push('nodule'); };
+        // V6 fix: seeded like the chest's coins, so reloading can't re-roll materials
+        if (typeof V6N !== 'undefined' && V6N.withSeed) V6N.withSeed(`chestmat|${Clock.state().day}|${c.key}`, roll, gs); else roll();
         got.forEach((k, i) => { AirTanks.addMat(gs, k); this._floater(`得到 ${U2_MATS[k].name}！`, c.x, c.y - 110 - i * 24, '#ffd9a8', 16, 2.4, true); Game.notify(`宝箱里有：${U2_MATS[k].name}（气瓶升级材料）`, 'achievement'); });
       }
     } catch (e) { console.warn('u2 chest', e); }
@@ -846,6 +848,8 @@ GameBus.on('troll:end', () => { try { const gs = Game.state; if (gs) setTimeout(
     Game._u2Pending = pend;
     return d;
   };
+  const origNewU2 = Game.newGame; // V6 fix: a new game never inherits parked save data
+  Game.newGame = function () { this._u2Pending = null; return origNewU2.apply(this, arguments); };
   const origInit = Game._p5InitState;
   Game._p5InitState = function () {
     const r = origInit.apply(this, arguments);

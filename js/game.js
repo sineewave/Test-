@@ -374,7 +374,7 @@ const Game = {
       if(scoreEl){ scoreEl.classList.remove('score-levelup-flash'); void scoreEl.offsetWidth; scoreEl.classList.add('score-levelup-flash'); setTimeout(()=>scoreEl.classList.remove('score-levelup-flash'),900); }
     }
     for(const z of FISHING_ZONES){
-      if(!z.locked&&!this.state.unlockedZones.includes(z.id)&&this.state.score>=z.unlockScore){
+      if(!z.locked&&!this.state.unlockedZones.includes(z.id)&&this.state.score>=z.unlockScore&&(typeof V7G==='undefined'||V7G.ready(z.id,this.state))){ // V7-G: story step + score
         this.state.unlockedZones.push(z.id);
         this.notify(`🌊 解锁新区域：${z.name}！`,'achievement');
         setTimeout(()=>AudioManager.sfxAchievement(),100);

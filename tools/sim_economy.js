@@ -29,7 +29,10 @@
 // 小帆's stall premium (modelled here) stops after HARBOR_MARKET.stallCap sales a market day. For the V6-N numbers run
 // `node tools/sim_economy.js 100 6 --ch6 30` (and the same with --root <checkout before V6-N> for the before column).
 //
-// Usage: node tools/sim_economy.js [days=30] [seeds=4] [--json out.json] [--quiet] [--root dir] [--bench [--routes]] [--ch6 day] [--noshiny] [--nonew] [--diff easy|std|hard]
+// V7-G: --style diver|fisher|breeder plays one play style (diver: dives on every trip and photographs every species it meets,
+// fisher: never dives, breeder: one short trip a day) and prints the unlock timeline (first day each zone, chapter 3/4 and
+// 远洋拖钓 opened); --ch3by <day> holds 小鲸号's launch until that day (a player still grinding the repair). Photo 探索分 come from the game (V7G.SCORE; 25 / 5 on a checkout before V7-G, for --root comparisons).
+// Usage: node tools/sim_economy.js [days=30] [seeds=4] [--json out.json] [--quiet] [--root dir] [--bench [--routes]] [--ch6 day] [--noshiny] [--nonew] [--diff easy|std|hard] [--style diver|fisher|breeder] [--ch3by day]
 // V4-I: --bench also lists where the 巨物 fights came from per route (species · 影 sonar shadow · 大 trophy size);
 //       --routes skips the dock zones (voyage rows only, ~4× faster).
 // Prints a per-day table averaged over the seeds, the plan targets, and a few exploit checks.
@@ -49,14 +52,16 @@ const QUIET = argv.includes('--quiet');
 const NOSHINY = argv.includes('--noshiny'); // V5-I: shiny sightings off (fishing before/after V5-O)
 const NONEW = argv.includes('--nonew');     // V5-I: the player ignores the V5 systems (harbor, petting, market timing, pure lines)
 const DIFF = argv.includes('--diff') ? argv[argv.indexOf('--diff') + 1] : null; // V6-N: 难度 preset (easy / std / hard)
-const numArgs = argv.filter((a, i) => /^\d+$/.test(a) && !['--root', '--json', '--ch6', '--diff'].includes(argv[i - 1]));
+const STYLE = argv.includes('--style') ? argv[argv.indexOf('--style') + 1] : null; // V7-G: diver / fisher / breeder
+const CH3_BY = argv.includes('--ch3by') ? Number(argv[argv.indexOf('--ch3by') + 1]) : 0; // V7-G: 小鲸号 launches no earlier than this day (a player stuck on the repair)
+const numArgs = argv.filter((a, i) => /^\d+$/.test(a) && !['--root', '--json', '--ch6', '--diff', '--style', '--ch3by'].includes(argv[i - 1]));
 const DAYS = Number(numArgs[0] || 30);
 const SEEDS = Number(numArgs[1] || 4);
 
 /* ======================================================================
    Everything below `simulate` runs inside the page.
    ====================================================================== */
-function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }) {
+function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff, style, ch3By }) {
   /* ---------- determinism & quiet ---------- */
   let _s = seed >>> 0 || 1;
   Math.random = () => { _s = (_s + 0x6D2B79F5) | 0; let t = Math.imul(_s ^ (_s >>> 15), 1 | _s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -120,6 +125,11 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
   const minute = () => gs.clock.minute;
   const drain = () => TIME_CONFIG[getCurrentTimeOfDay()].staminaDrain;
   const spend = base => { gs.stamina = Math.max(0, gs.stamina - Math.max(1, Math.round(base * drain()))); };
+  // V7-A: the game's stamina costs come from V7Day.cost(kind) (js/v7a_day.js); the old formulas before it
+  const V7 = typeof V7Day !== 'undefined';
+  const spendK = (kind, old, size) => { if (V7) gs.stamina = Math.max(0, gs.stamina - V7Day.cost(kind, { size, base: old })); else spend(old); };
+  const sizeOf = f => Math.min(1, Math.max(0, (f.birthScale - 0.35) / 0.55));
+  const landCost = f => V7 ? V7Day.cost('cast') + V7Day.cost('land', { size: sizeOf(f) }) : 2 + 3 + 5 * Math.min(1, (f.birthScale - 0.35) / 0.55);
   const mature = f => (f.age || 0) >= GROWTH_STAGES[1].minAge;
   const vmOf = f => { try { return Genetics2.valueMultiplier(genomeOf(f)); } catch (e) { return 1; } };
   const keepScore = f => (f.def.basePrice || 5) * vmOf(f);
@@ -195,7 +205,7 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
   function oneCatchRaw(zoneId) {
     const zone = FISHING_ZONES.find(z => z.id === zoneId), gear = getFishingGear(gs);
     gs.currentZone = zoneId;
-    spend(2); stats.casts++;
+    spendK('cast', 2); stats.casts++;
     const df = Math.min(1, gear.castReach * U(0.88, 1));
     let mins = 1.2 + 0.5 + 0.45 * df; // charge + flight
     // V5-H: the companion / tips shorten the wait (js/harbor.js wraps _landBobber with the same factors)
@@ -253,10 +263,10 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
     else fo = fightOutcome(prof, gear, grade, fish);
     mins += fo.t;
     const rk = def.rarity; const br = stats.byRarity[rk] || (stats.byRarity[rk] = { hooked: 0, landed: 0, t: 0 }); br.hooked++; br.t += fo.t;
-    if (fo.res !== 'land') { spend(4); stats.lost++; if (v7t) v7t.n = 0; advance(mins + 2); return null; }
+    if (fo.res !== 'land') { spendK('lost', 4); stats.lost++; if (v7t) v7t.n = 0; advance(mins + 2); return null; }
     br.landed++; stats.lands++;
     if (fish._shiny) stats.shiny.landed++;
-    spend(3 + 5 * Math.min(1, (fish.birthScale - 0.35) / 0.55));
+    spendK('land', 3 + 5 * Math.min(1, (fish.birthScale - 0.35) / 0.55), sizeOf(fish));
     const sc = fakeScene(zone); sc._fightGrade = grade;
     FishingScene.prototype._commitCatch.call(sc, fish);
     // V6-T: 鲤鱼 / 鳕鱼 are real fish now; a full basket of plain commons is quick-sold (js/scenes/fishing.js)
@@ -282,7 +292,7 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
       if (quick) v7sim.quick++; else v7sim.fights++;
       if (hot) v7sim.hot++;
     }
-    econ.zone[zoneId] = 0.9 * (econ.zone[zoneId] || 0) + 0.1 * getSellPrice(fish) / (2 + 3 + 5 * Math.min(1, (fish.birthScale - 0.35) / 0.55));
+    econ.zone[zoneId] = 0.9 * (econ.zone[zoneId] || 0) + 0.1 * getSellPrice(fish) / landCost(fish); // V7-A
     advance(mins);
     if (!day.firstFishMin) day.firstFishMin = minute();
     return fish;
@@ -593,7 +603,7 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
       if (!c3.gift) { c3.gift = true; }
       Chapter3.checkReady();
     }
-    if (c3 && c3.stage === 'ready') as('chapter', () => Chapter3.complete());
+    if (c3 && c3.stage === 'ready' && !(ch3By && gs.clock.day < ch3By)) as('chapter', () => Chapter3.complete()); // V7-G --ch3by
     // ch5: the challenge, then contest night
     const c5 = st.ch5;
     if (c5 && c5.stage === 'invited') { c5.stage = 'challenged'; c5.contestDay = gs.clock.day + CH5_CONTEST.days; c5.round = 1; }
@@ -784,12 +794,19 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
     // (v3: the dive spawns 3 of the site's big creatures, a legendary one only 35 % of the time)
     const bigPool = Z.photo.slice(), seen = [];
     for (let i = 0; i < 3 && bigPool.length; i++) { const id = bigPool.splice(Math.floor(R() * bigPool.length), 1)[0]; if (FISH_TYPES[id]?.rarity === 'legendary' && R() > 0.35) continue; seen.push(id); }
+    // V7-G: the diver style photographs everything it meets — the small net fish too
+    if (style === 'diver') for (const id of Z.net) if (!seen.includes(id) && FISH_TYPES[id]) seen.push(id);
     gs.currentZone = z;
+    const PH = typeof V7G !== 'undefined' ? V7G.SCORE : { photoFirst: 25, photoRepeat: 5 }; // the game's own values (DiveScene#_snap)
+    d.photos = d.photos || {};
     for (const t of seen) {
-      const k = 'photo_' + t; if (!d['_simPh' + k]) { d['_simPh' + k] = 1; Game._addScore(25); }
-      gs.collection[t] = gs.collection[t] || 1; // a photo fills the codex page
+      const firstEver = !d.photos[t] && !gs.collection[t];
+      d.photos[t] = (d.photos[t] || 0) + 1;
+      Game._addScore(firstEver ? PH.photoFirst : PH.photoRepeat); // once per species per dive
+      if (!gs.collection[t]) gs.collection[t] = 1; // a photo fills the codex page
       try { GameBus.emit('dive:photo', t, true); } catch (e) { /* */ }
     }
+    diveStats.photos = (diveStats.photos || 0) + seen.length;
     if (typeof Chapter8 !== 'undefined' && Chapter8.s && Chapter8.s.stage === 'quest' && V3HStory.night()) Chapter8.latch('nightdive', '');
     diveStats.stamina = (diveStats.stamina || 0) + DIVE_COST.stamina; diveStats.coins = (diveStats.coins || 0) + Math.max(0, gs.coins - c0); // chests + fragments (fish: diveStats.value)
     closeModals();
@@ -867,8 +884,8 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
         r.fish = null; r.st = 'reset'; r.t = 0; r.bend = 0;
         const prof = f._prof || fishFightProfile(f.def), grade = R() < 0.3 ? 'perfect' : 'good';
         const fo = fightOutcome(prof, gear, grade, f); fightT += fo.t + (fo.boss ? 6 : 3);
-        if (fo.res !== 'land') { spend(4); continue; }
-        spend(3 + 5 * Math.min(1, (f.birthScale - 0.35) / 0.55));
+        if (fo.res !== 'land') { spendK('lost', 4); continue; }
+        spendK('land', 3 + 5 * Math.min(1, (f.birthScale - 0.35) / 0.55), sizeOf(f));
         const fake = { gs, zone: OFF, _fightGrade: grade, _floater() {}, _geo() { return {}; }, _trollMode: () => true, _troll: T };
         FishingScene.prototype._commitCatch.call(fake, f);
         stats.troll.lands++; value += getSellPrice(f); stats.troll.value = (stats.troll.value || 0) + getSellPrice(f);
@@ -905,6 +922,8 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
 
   /* ---------- V3-H residents ---------- */
   function townVisit() {
+    // V7-A: the player picks up today's beach finds (no stamina, a few minutes each; bottles hold a few coins)
+    if (typeof V7Comb !== 'undefined' && !NONEW) { for (const sp of V7Comb.left()) { const r = as('comb', () => V7Comb.pick(sp.id)); if (r) { day.comb = (day.comb || 0) + 1; } } closeModals(); }
     if (typeof NPC === 'undefined' || typeof NpcArcs === 'undefined' || !gs.story?.done) return;
     for (const id of NpcArcs.ids()) {
       try { NPC.greet(id); NPC.talk(id); } catch (e) { /* */ }
@@ -1129,9 +1148,10 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
     festivalDay(); townVisit();
     careXp('pet'); harborInvite(); // V5-G / V5-H
     // fishing trips until ~20% stamina; a nap per trip; a dive every other day
-    const isDiveDay = suit() && (d % 2 === 0 || !(diveData(gs).frags || []).length);
+    const isDiveDay = style === 'fisher' ? false : suit() && (style === 'diver' || d % 2 === 0 || !(diveData(gs).frags || []).length);
     let trips = 0;
-    while (trips < 2 && gs.stamina > 0.2 * gs.maxStamina + 8 && minute() < 1260) {
+    const maxTrips = style === 'breeder' ? 1 : 2; // V7-G: the breeder spends the afternoon with the tanks
+    while (trips < maxTrips && gs.stamina > 0.2 * gs.maxStamina + 8 && minute() < 1260) {
       trips++;
       const c7 = gs.story?.ch7, c8 = gs.story?.ch8;
       // chapter 7 wants 3 catches after 19:00, chapter 8 a night dive, 老墨 at night and the deep at night:
@@ -1145,7 +1165,7 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
       stats.v7trip = null; // V7-B: the 连钓 streak and 大丰收 count per visit
       advance(P5_TRAVEL_MIN);
       if (c8 && c8.stage === 'quest' && nightTrip && !c8.prog.nightdive) { dive('deep'); chapters(); }
-      else if (isDiveDay && trips === 1) dive();
+      else if (isDiveDay && (trips === 1 || style === 'diver')) { dive(); if (style === 'diver') dive(); } // V7-G: the diver dives twice a trip
       // trolling: the voyage of chapter 7, or every other day once 远洋渔场 is open (the sim's player likes variety)
       const voyage = c7 && c7.stage === 'quest' && c7.prog.supply && (!c7.prog.voyage || !c7.prog.rival);
       if (trips === 1 && !nightTrip && trollReady() && (voyage || ch9Aurora || ch9Night || d % 2 === 1)) {
@@ -1162,10 +1182,19 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
       let napped = false;
       const st0 = gs.stamina, c0 = gs.coins + gs.basket.reduce((s, f) => s + getSellPrice(f), 0);
       while (minute() < 1290) {
+        if (style === 'breeder' && gs.stamina <= 0.5 * gs.maxStamina) break; // V7-G
         if (gs.stamina <= 0.2 * gs.maxStamina) {
           if (!napped && gs.stamina < gs.maxStamina - 25) { napped = true; gs.stamina = Math.min(gs.maxStamina, gs.stamina + 25); continue; }
           // an energy bar when a stamina point of fishing clearly beats its price (and the daily limit allows)
           const barMax = typeof P5_BARS_PER_DAY === 'number' ? P5_BARS_PER_DAY : 99, price = SHOP('energy_bar').price;
+          // V7-A: shop snacks first (cheaper per stamina, 3 a day), then energy bars
+          if (typeof V7Day !== 'undefined' && minute() < 1200 && V7Day.snacksLeft(gs) > 0) {
+            const S = V7Day.snack('snack_rice'), sp = SHOP('snack_rice').price;
+            if (econ.perStamina > 2 * sp / S.stamina && gs.coins > sp + 300) {
+              if (!has('snack_rice')) buy('snack_rice', 'food');
+              if (has('snack_rice') && V7Day.eat('snack_rice', gs).ok) { day.snacks = (day.snacks || 0) + 1; continue; }
+            }
+          }
           if (minute() < 1200 && (day.bars || 0) < barMax && econ.perStamina > 2 * price / 30 && gs.coins > price + 300) {
             if (!has('energy_bar')) buy('energy_bar', 'food');
             if (has('energy_bar')) { inv().energy_bar--; day.bars = (day.bars || 0) + 1; gs.stamina += 30; continue; }
@@ -1180,7 +1209,7 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
       endTrip(trips);
       emptyBasket(); sellStacks();
       { // running estimate of what a stamina point of fishing earns (fresh sale value of the catch)
-        const used = st0 - gs.stamina + 30 * (day.bars || 0) + (napped ? 25 : 0);
+        const used = st0 - gs.stamina + 30 * (day.bars || 0) + 20 * (day.snacks || 0) + (napped ? 25 : 0);
         const got = day.in_fishing || 0;
         if (used > 20) econ.perStamina = 0.6 * econ.perStamina + 0.4 * got / used;
       }
@@ -1237,6 +1266,14 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff }
     const br = brRoom(); if (day.nightEggs) br._clutches = (br._clutches || 0) + 1;
     if (br.eggs && br.eggs.some(e => e.laidAt >= Game._morningMs(gs.clock.day) - 1)) br._clutches = (br._clutches || 0) + 1;
     day.coinsEnd = gs.coins; day.net = gs.coins - coins0;
+    { // V7-G unlock timeline: the first day each zone / chapter beat was open
+      const T = firsts.tl || (firsts.tl = {});
+      for (const z of gs.unlockedZones) if (T[z] == null) T[z] = d;
+      if (T.ch3 == null && gs.story?.ch3?.stage === 'done') T.ch3 = d;
+      if (T.ch4 == null && gs.story?.ch4?.stage === 'done') T.ch4 = d;
+      if (T.score200 == null && gs.score >= 200) T.score200 = d;
+      T.score = gs.score;
+    }
     rows.push(day);
   }
   v5.awakeFirst = gs.bloodline ? Math.min(999, ...Object.values(gs.bloodline.awakened || {}).map(a => a.day || 999)) : 999;
@@ -1376,12 +1413,19 @@ async function main() {
     page.on('pageerror', e => errs.push(e.message));
     await page.goto('file://' + path.join(ROOT, 'index.html'));
     await page.waitForTimeout(400);
-    const r = await page.evaluate(simulate, { days: DAYS, seed: 1234 + s * 7919, ch6By: CH6_BY, noShiny: NOSHINY, noNew: NONEW, diff: DIFF });
+    const r = await page.evaluate(simulate, { days: DAYS, seed: 1234 + s * 7919, ch6By: CH6_BY, noShiny: NOSHINY, noNew: NONEW, diff: DIFF, style: STYLE, ch3By: CH3_BY });
     if (errs.length && !QUIET) console.error(`seed ${s}: ${errs.length} page errors, first: ${errs[0]}`);
     all.push(r);
     await page.close();
   }
   await browser.close();
+  { // V7-G: unlock timeline (median first day over the seeds; — = not within the run)
+    const keys = ['score200', 'ch3', 'coastal', 'mangrove', 'polar', 'ocean', 'offshore', 'tropical', 'ch4', 'deep'];
+    const med = k => { const v = all.map(r => (r.firsts.tl || {})[k]).filter(x => x != null).sort((a, b) => a - b); return v.length * 2 > all.length ? v[Math.floor((v.length - 1) / 2)] : '—'; };
+    console.log(`\nUnlock timeline${STYLE ? ` · style ${STYLE}` : ''} (median first day open, ${all.length} seeds × ${DAYS} days):`);
+    console.log(keys.map(k => `${k} ${med(k)}`).join(' · '));
+    console.log(`探索分 at day ${DAYS}: ${Math.round(all.reduce((a, r) => a + ((r.firsts.tl || {}).score || 0), 0) / all.length)} · photos/run ${Math.round(all.reduce((a, r) => a + (r.diveStats.photos || 0), 0) / all.length)}`);
+  }
 
   const avg = (d, f) => all.reduce((s, r) => s + (f(r.rows[d]) || 0), 0) / all.length;
   const mode = (d, f) => { const c = {}; for (const r of all) { const v = f(r.rows[d]); c[v] = (c[v] || 0) + 1; } return Object.entries(c).sort((a, b) => b[1] - a[1])[0][0]; };

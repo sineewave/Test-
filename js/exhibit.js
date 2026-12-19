@@ -323,7 +323,7 @@ const Expo = {
     if (Math.floor(end / 60) !== Math.floor(start / 60) && end > EXPO.OPEN && start < EXPO.CLOSE + 1) this.payout(gs);
     if (start < EXPO.OPEN && end >= EXPO.OPEN && Game.scene === 'expo') Game.notify?.(`09:00 ${this.displayName(gs)}开门迎客啦！`, 'info');
     if (start < EXPO.CLOSE && end >= EXPO.CLOSE && td.visitors > 0 && (Game.scene === 'expo' || Game.scene === 'tank')) {
-      Game.notify?.(`${this.displayName(gs)}打烊啦：今天 ${td.visitors} 位游客，收入 +${Math.floor(td.tickets + td.shop + td.cafe)}`, 'success');
+      Game.notify?.(`${this.displayName(gs)}打烊啦：今天 ${td.visitors} 位游客，收入 +${typeof V6N !== 'undefined' && V6N.expoEff ? V6N.expoEff(Math.floor(td.tickets + td.shop + td.cafe)) : Math.floor(td.tickets + td.shop + td.cafe)}`, 'success');
     }
   },
   /** Credit what the visitors paid since the last payout (hourly, and at day end). */

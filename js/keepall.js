@@ -355,6 +355,8 @@ const Keep = {
     gs.coins -= paid;
     k.upkeep = { day: gs.clock?.day || 0, paid, due, unpaid: paid < due };
     if (due) GameBus.emit?.('keep:upkeep', { due, paid });
+    // V6 fix: say so — the nightly upkeep used to vanish silently
+    if (due) setTimeout(() => Game.notify?.(paid < due ? `展缸伙食费 ${due} 金币，只付得起 ${paid}——鱼有点不开心` : `付了展缸伙食费 ${paid} 金币`, paid < due ? 'warning' : 'info'), 1200);
     return paid;
   },
   /** Exhibit halls: may this home fish go into a hall of this theme? (Expo.fit > 0 = the theme's waters / look.) */
@@ -513,7 +515,7 @@ const Keep = {
     const cap = V.el.querySelector('.v6t-cap');
     if (!pool) {
       const s = this.tankScore(gs, id);
-      cap.innerHTML = built ? `<b>${T.name} Lv${k.tanks[id].lvl}</b><small>${L.length}/${this.cap(gs, id)} 条 · 展区 ${s.total} 分 · 每天伙食 ${KEEP.BIG_UPKEEP * L.length} 金币${T.wide > 1 && V.el.classList.contains('is-wide') ? ' · 左右滑动看全景' : ''}</small>`
+      cap.innerHTML = built ? `<b>${T.name} Lv${k.tanks[id].lvl}</b><small>${L.length}/${this.cap(gs, id)} 条 · 展区 ${s.total} 分 · 每天伙食 ${(small ? KEEP.SMALL_UPKEEP : KEEP.BIG_UPKEEP) * L.length} 金币${T.wide > 1 && V.el.classList.contains('is-wide') ? ' · 左右滑动看全景' : ''}</small>`
         : `<b>${T.name}</b><small>${_esc(this.lockWhy(gs, id) || `在水族馆「扩建」里修建（${T.cost} 金币）`)}</small>`;
     } else cap.innerHTML = `<b>暂养池</b><small>${L.length}/${KEEP.POOL_CAP} 条 · 大鱼在这里等它们的展缸，池子小，长不大</small>`;
     const body = V.el.querySelector('.v6t-body'), keepScroll = body.scrollTop;
@@ -527,7 +529,7 @@ const Keep = {
     html += L.map(f => {
       const stage = getGrowthStage(f.age || 0), price = getSellPrice(f), tid = this.tankOf(f);
       const acts = [];
-      if (pool) acts.push(`<button class="btn btn-sm btn-primary" data-k="tobig" data-id="${f.id}" ${this.built(gs, tid) && this.fishIn(gs, tid).length < this.cap(gs, tid) ? '' : 'disabled'}>${icon(KEEP_TANKS[tid].icon, 14)}进${this.tankName(tid)}</button>`);
+      if (pool && tid && KEEP_TANKS[tid]) acts.push(`<button class="btn btn-sm btn-primary" data-k="tobig" data-id="${f.id}" ${this.built(gs, tid) && this.fishIn(gs, tid).length < this.cap(gs, tid) ? '' : 'disabled'}>${icon(KEEP_TANKS[tid].icon, 14)}进${this.tankName(tid)}</button>`);
       if (small) acts.push(`<button class="btn btn-sm" data-k="home" data-id="${f.id}">${icon('home', 14)}回家里</button>`);
       acts.push(`<button class="btn btn-sm btn-gold" data-k="sell" data-id="${f.id}">卖出 ${price}</button>`);
       if (!small) acts.push(`<button class="btn btn-sm" data-k="basket" data-id="${f.id}">${icon('basket', 14)}鱼篮</button>`);
@@ -795,6 +797,8 @@ GameBus.on('clock:minute', (c, moved) => { try { Keep.tick(moved); } catch (e) {
       const want = KEEP_TANKS[id].small ? Keep.smallTankOf(f) : Keep.tankOf(f);
       if (want !== id) { tanks[id].fish.splice(tanks[id].fish.indexOf(f), 1); (Keep.isBigSpecies(f) ? k.pool : d.tankFish).push(f); }
     }
+    // V6 fix: only big species wait in the pool — anything else (data changed) goes home, so the pool view can't break
+    for (const f of k.pool.slice()) if (!Keep.isBigSpecies(f)) { k.pool.splice(k.pool.indexOf(f), 1); d.tankFish.push(f); }
     // unique ids across tank, basket, big tanks and pool
     let maxId = 0; const seen = new Set();
     const all = [...d.tankFish, ...d.basket, ...Object.values(tanks).flatMap(t => t.fish), ...k.pool];
@@ -871,7 +875,7 @@ GameBus.on('clock:minute', (c, moved) => { try { Keep.tick(moved); } catch (e) {
         const t = k.tanks[id], c = Keep.nextCost(gs, id), why = Keep.lockWhy(gs, id);
         const btn = c == null ? '<span class="vx-max">已满级</span>' : why ? `<span class="vx-max">${icon('lock', 12)}${_esc(why)}</span>` : `<button class="btn btn-sm btn-primary" data-v6t="build:${id}" ${gs.coins >= c ? '' : 'disabled'}>${icon('coin', 13)}${c}</button>`;
         return `<div class="vx-up v6t-vxup"><span class="vx-cic" style="--c:${T.color}">${icon(T.icon, 18)}</span>
-          <span class="vx-ut"><b>${T.name} ${t.built ? `Lv${t.lvl}` : '（未建）'}</b><small>${_esc(T.desc)}：${t.built ? `${Keep.cap(gs, id)} 条${c != null ? ` → ${T.cap[t.lvl + 1]} 条` : ''}` : `能住 ${T.cap[1]} 条`}，吸引游客；每条每天伙食 ${KEEP.BIG_UPKEEP}</small></span>${btn}</div>`;
+          <span class="vx-ut"><b>${T.name} ${t.built ? `Lv${t.lvl}` : '（未建）'}</b><small>${_esc(T.desc)}：${t.built ? `${Keep.cap(gs, id)} 条${c != null ? ` → ${T.cap[t.lvl + 1]} 条` : ''}` : `能住 ${T.cap[1]} 条`}，吸引游客；每条每天伙食 ${T.small ? KEEP.SMALL_UPKEEP : KEEP.BIG_UPKEEP}</small></span>${btn}</div>`;
       }).join('');
       const i = html.indexOf('<div class="vx-note">');
       return i >= 0 ? html.slice(0, i) + rows + html.slice(i) : html + rows;

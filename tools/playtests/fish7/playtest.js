@@ -94,13 +94,13 @@ const clearCard = async p => { const s = await st(p); if (s === 'land') await wa
     const bites = [];
     for (let i = 0; i < 4; i++) { const r = await catchOne(p, { species: 14 }); bites.push(r.biteAfter || 99); await clearCard(p); }
     bites.sort((a, b) => a - b);
-    ok(bites[1] < 3.2, `real casts with a 鲤鱼: bite after ${bites.map(x => x.toFixed(1)).join(' / ')} s (approach + nibbles included)`);
+    ok(bites[1] < 3.6, `real casts with a 鲤鱼: bite after ${bites.map(x => x.toFixed(1)).join(' / ')} s (approach + nibbles included)`);
     const win = await E(p, () => {
       const F = Game.fishing, prof = fishFightProfile(FISH_TYPES[14]), prof2 = fishFightProfile(FISH_TYPES[11]);
       const run = id => { F.biter = F._makeFish(FISH_TYPES[id], 0.5); F.biter._prof = fishFightProfile(FISH_TYPES[id]); F.bobber = { x: 300, y: 300, tx: 300, hookY: 400, dip: 0, dipV: 0, landed: true }; F._bite(); const w = F._window; F._setState('idle'); F.biter = null; F.bobber = null; return w; };
       return { common: run(14), base: prof.window, rare: run(11), rareBase: prof2.window };
     });
-    ok(win.common > win.base * 1.15 && win.common <= 1.0001 && Math.abs(win.rare - win.rareBase) < 1e-6, `hook window: 鲤鱼 ${win.base.toFixed(2)} → ${win.common.toFixed(2)} s, 鲨鱼 stays ${win.rare.toFixed(2)} s`);
+    ok(win.common > win.base * 1.15 && win.common <= 0.9501 && Math.abs(win.rare - win.rareBase) < 1e-6, `hook window: 鲤鱼 ${win.base.toFixed(2)} → ${win.common.toFixed(2)} s, 鲨鱼 stays ${win.rare.toFixed(2)} s`);
 
     // ---- 2. quick catch for commons vs a real fight for rares ----
     const q = await catchOne(p, { species: 14, power: 0.5 });

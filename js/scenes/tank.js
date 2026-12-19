@@ -601,7 +601,7 @@ class TankScene {
     let best=null, bestD=Infinity;
     for(const f of this.gs.tankFish){
       const bs=f.birthScale||0.6, gsc=bs+(1-bs)*Math.min((f.age||0)/7200,1);
-      const radius=Math.max(24, Math.max(f.def.size.w, f.def.size.h)*0.5*gsc*this._fishScale()+10);
+      const radius=Math.max(24, Math.max(f.def.size.w, f.def.size.h)*0.5*gsc*this._fishScale()*(typeof FishSize!=="undefined"?FishSize.k(f):1)+10); // V6.1: tap area follows the real-size scaling
       const d=Math.hypot(f.x-x, f.y-y);
       if(d<=radius && d<bestD){ best=f; bestD=d; }
     }

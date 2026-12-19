@@ -10,7 +10,7 @@
    1. Bites: the wait before a fish notices the bait is ~0.35–1.5 s (was 0.8–3.4 s, and 14 % of casts sat
       9–15 s); a quiet cast (4 %) waits 3.5–5.5 s. The fish swims in from close by (~0.8 s), commons nibble
       0–1 times (rares 1–2) and each nibble is shorter. After a 太早 / 太晚 the next fish comes sooner.
-   2. Hook window: commons ×1.5, uncommons ×1.25 (capped at 1.0 s); rares and legends are unchanged.
+   2. Hook window: commons ×1.5, uncommons ×1.25 (capped at 0.95 s); rares and legends are unchanged.
       The perfect zone stays the first 30 % of the window.
    3. 快速收线 (V7QuickFight, the FishFight interface): commons always, uncommons most of the time
       (QUICK.uncommon) and every fish from a 鱼群点 land with ~1–2 s of holding (or tapping). A simple tension
@@ -37,7 +37,7 @@
 const V7FISH_C = {
   WAIT: { quiet: 0.04, quietS: [3.5, 5.5], s: [0.35, 1.5], again: 0.4 },   // s before a fish notices the bait (× gear, zone, events)
   BITE: { approach: 0.8, start: 150, nibK: 0.6, nibbles: { common: [0, 1], uncommon: [1, 1], rare: [1, 2], legendary: [2, 2] } },
-  WINDOW: { common: 1.5, uncommon: 1.25, rare: 1, legendary: 1, max: 1.0 },
+  WINDOW: { common: 1.5, uncommon: 1.25, rare: 1, legendary: 1, max: 0.95 },
   QUICK: { uncommon: 0.75, rare: 0, reel: [1.0, 1.35], size: 0.45, tap: 0.14, slack: 3.5, land: 0.6 },
   HOT: { first: [12, 22], every: [30, 48], life: [22, 30], bites: 5, radius: 0.075, rmin: 56, bite: [0.2, 0.5], shoal: 0.75, double: 0.3 },
   COMBO: { gap: 30, step: 0.1, cap: 1.5, dayCap: 300 },

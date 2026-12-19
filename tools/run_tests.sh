@@ -51,6 +51,10 @@ run ux6           node tools/playtests/ux6/playtest.js
 run care6         node tools/playtests/care6/playtest.js
 run keepall       node tools/playtests/keepall/playtest.js
 run reveal        node tools/playtests/reveal/playtest.js # V6-R
+run goals7        node tools/playtests/goals7/playtest.js # V7-E
+run day7          node tools/playtests/day7/playtest.js # V7-A
+run habits7       node tools/playtests/habits7/playtest.js # V7-F
+run gates7        node tools/playtests/gates7/playtest.js # V7-G
 run fish7         node tools/playtests/fish7/playtest.js # V7-B
 echo; [ $fail = 0 ] && echo "ALL TESTS PASSED" || echo "SOME TESTS FAILED"
 exit $fail

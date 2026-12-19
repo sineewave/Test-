@@ -127,7 +127,7 @@ const V6N = {
     }
     // sleeping before 18:00 skips the rest of today
     const today = [];
-    if (getGameHour() < 18) {
+    if (!Clock.isAfterMidnight() && getGameHour() < 18) { // V6 fix: not after midnight
       const r = typeof GameEvents !== 'undefined' ? GameEvents.run(day) : null;
       if (r && FISH_TYPES[r.type]) today.push(`今天的鱼汛（${FISH_TYPES[r.type].name}）`);
       const f = typeof GameEvents !== 'undefined' ? GameEvents.festivalOn(day) : null;
@@ -343,7 +343,7 @@ Object.assign(V6N, {
     const oh = QuestLog.html;
     QuestLog.html = function () {
       const h = oh.apply(this, arguments);
-      try { const q = V6N.questHTML(); if (!q) return h; const i = h.lastIndexOf('<div class="ql-foot">'); return i < 0 ? h + q : h.slice(0, i) + q + h.slice(i); } catch (e) { return h; }
+      try { if (QuestLog.tab === 'guide') return h; /* V6 fix: not in the 解锁指南 tab */ const q = V6N.questHTML(); if (!q) return h; const i = h.lastIndexOf('<div class="ql-foot">'); return i < 0 ? h + q : h.slice(0, i) + q + h.slice(i); } catch (e) { return h; }
     };
   }
 
