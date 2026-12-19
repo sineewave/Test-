@@ -53,10 +53,12 @@ const NPC = {
     const L = NPCS[id]?.lines; if (!L) return '';
     const prev = this._cur[id];
     const tod = getCurrentTimeOfDay(), wx = Clock.baseWeather(), season = getCurrentSeason();
+    const fest = L.fest && typeof GameEvents !== 'undefined' ? L.fest[GameEvents.festivalOn()?.id] : null; // V7-W: festival-day lines
     if (kind === 'first') return this._fmt(this._pick(L.first));
     if (kind === 'greet') {
       const ch = this._ch();
       if (ch && L['ch' + ch] && Math.random() < 0.5) return this._fmt(this._pick(L['ch' + ch]));
+      if (fest && fest.length && Math.random() < 0.5) return this._fmt(this._pick(fest, prev)); // V7-W
       if ((wx === 'rainy' || wx === 'storm' || wx === 'fog') && L.wx[wx] && Math.random() < 0.5) return this._fmt(this._pick(L.wx[wx]));
       return this._fmt(this._pick(L.tod[tod], prev));
     }
@@ -65,6 +67,7 @@ const NPC = {
       [L.chat, 3], [L.friend[lv], 2], [L.season[season], 1], [L.tod[tod], 0.6],
       [L.wx[wx], wx === 'sunny' || wx === 'cloudy' ? 0.6 : 2],
       [ch ? L['ch' + ch] : null, ch === 2 ? 3 : 2],
+      [fest, 2.5], // V7-W
     ].filter(([a]) => a && a.length);
     let r = Math.random() * pools.reduce((s, [, w]) => s + w, 0), pool = pools[0][0];
     for (const [a, w] of pools) { r -= w; if (r <= 0) { pool = a; break; } }

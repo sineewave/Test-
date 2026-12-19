@@ -19,7 +19,29 @@ const P5_DIARY = [
     body: '浮漂轻轻点两下，那是鱼在试探；猛地一沉，才是真的咬钩。别急，钓鱼的人，最要紧的是耐心。' },
   { title: '关于鱼缸', need: gs => gs.story && gs.story.done,
     body: '每条鱼都有自己的脾气。多喂它们几次，它们就会游到玻璃边来看你。水族馆不是关鱼的地方，是给它们一个家。' },
+  // V7-W dialogue: more of grandpa's pages (same need(gs) unlocks; the dive / bloodline pages splice in before 「关于那条鱼」)
+  { title: '关于天气', need: gs => ((gs.clock && gs.clock.day) || 1) >= 3, lock: '在海边住满 3 天',
+    body: '雾天最好，稀罕的鱼都趁着雾出来；暴风雨也不错，就是浪大。大晴天鱼胆子小，只配钓些寻常鱼练手。下雨天别窝在家里——河川和红树林的淡水鱼最爱雨，咬口又多又快。' },
+  { title: '关于下竿', need: gs => ((gs.stats && gs.stats.caught) || 0) >= 10, lock: '累计钓到 10 条鱼',
+    body: '水里游过的鱼，不全是摆设。往它旁边抛一竿，它多半会转过头来咬——越常见的鱼，越容易上当。想钓稀罕的，就把力气蓄满往远处抛：远处水深，大家伙都在下面。' },
+  { title: '关于夜里', need: gs => ((gs.clock && gs.clock.day) || 1) >= 7, lock: '在海边住满 7 天',
+    body: '七点一过，鲶鱼、鳗鲡、带鱼这些夜猫子就醒了，咬口比白天好。可夜里出海特别费力气，过了半夜才睡，第二天也缓不过来。凌晨两点前一定回家——铁钩背我回去过两回，到现在还在笑我。' },
+  { title: '关于喂鱼', need: gs => !!(gs.story && gs.story.done) && ((gs.clock && gs.clock.day) || 1) >= 5, lock: '在海边住满 5 天',
+    body: '鱼吃饱了就会游开，那时候再撒，鱼粮只会沉到沙上发馊，把水弄脏。少撒，多看。常摸摸它们，胆小的鱼也会慢慢不怕你，到后来，它会跟着你的手指游。' },
+  { title: '关于鱼汛', need: gs => ((gs.clock && gs.clock.day) || 1) >= 10, lock: '在海边住满 10 天',
+    body: '有些日子，某片海的某一种鱼会成群地来，咬口能翻好几倍，渔民管这叫鱼汛。睡前看一眼明天的天气，顺便看看明天有没有鱼汛，第二天就知道该往哪儿去。只有大黄鱼汛那几天，别的鱼汛都得让路。' },
   { title: '关于那条鱼', need: () => false, lock: '第六章解锁', body: '' },
+  // V7-W dialogue: pages that open with the story
+  { title: '关于小鲸号', need: gs => !!(gs.story && gs.story.ch3 && gs.story.ch3.stage === 'done'), lock: '修好小鲸号后解锁',
+    body: '小鲸号的蓝，是我照着清早的海调的。远航的时候，看见海鸟扎堆，底下准是追小鱼的金枪鱼；海上漂着木头和海藻，底下常躲着鬼头刀。把假饵拖过去，别犹豫。' },
+  { title: '关于港湾', need: gs => !!(gs.harbor && gs.harbor.intro), lock: '去过猫邻港湾后解锁',
+    body: '港湾的老浪又在吹牛了吧？他说的鱼，要除以三才算数。不过他的玉米哨是真的，我也有一只。每到周六港湾有集市，小帆那孩子收鱼给的价钱比平时好——别告诉老浪是我说的。' },
+  { title: '关于节日', need: gs => !!(gs.events && Array.isArray(gs.events.joined) && gs.events.joined.length), lock: '参加一次节日后解锁',
+    body: '一年四个节日，我一个都没落下过：春天第八到十天樱花钓鱼赛，比鱼的长短；夏天第十四到十六天夏日祭，捞金鱼的纸网别乱晃；秋天第六到九天大黄鱼汛；冬天第十到十三天冰钓节，船长会送大家去冰川。' },
+  { title: '关于老座头鲸', need: gs => !!(gs.skills && gs.skills.bubble && gs.skills.bubble.unlocked), lock: '学会泡泡网后解锁',
+    body: '开放海洋里住着一位戴眼镜的老座头鲸。第一次见她是个雾天，她绕着小鲸号唱了好久。我也给她唱了一首，她好像不太喜欢。泡泡要贴着海底吹，这是她教我的。' },
+  { title: '关于老对手', need: gs => !!(gs.story && gs.story.ch7 && gs.story.ch7.named), lock: '第七章解锁',
+    body: '老墨又在我右舷下竿了。三十年了，他还是不肯说一句「早」。可每次起风，他的船总比我晚走一步——我知道，他是在等我先回港。' },
 ];
 
 Object.assign(UIManager, {

@@ -247,6 +247,13 @@ if (typeof NPCS !== 'undefined') {
     ch8: ['海再深，也有回家的路。婆婆等你回来喝茶。'] });
   add('otter', { ch7: ['航海日志能借我看看吗？就看一眼！一小眼！'],
     ch8: ['深海的鱼会自己发光，这叫生物荧光！从科学上讲，美极了！', '皇带鱼平时待在几百米深的地方，只有特别的夜里才会上浮！'] });
+  // V7-W dialogue: a few more chapter 7–8 lines (appended after the pools above)
+  if (typeof v7wLines === 'function') {
+    v7wLines(NPCS.captain.lines, { ch7: ['夜钓要过了七点，那会儿鱼才出来。'], ch8: ['老墨那家伙话少，可他说出口的每个字都算数。'] });
+    v7wLines(NPCS.octopus.lines, { ch7: ['远航物资里的能量棒我这儿就有！三根起卖……开玩笑，一根也卖。'], ch8: ['听说那个戴斗笠的叫老墨？他从来不来我店里，哼。'] });
+    v7wLines(NPCS.turtle.lines, { ch7: ['会发光的鱼，你外公说它不爱太阳。夜里去吧，带上灯。'], ch8: ['老墨那孩子，年轻时也常来婆婆摊前，就是从来不说话。'] });
+    v7wLines(NPCS.otter.lines, { ch7: ['数据显示，七点以后的夜里，咬口会快一点点！'], ch8: ['老墨先生的夜光浮漂……能借我做个光谱分析吗？拜托拜托！'] });
+  }
 }
 
 /* ---------- logic ---------- */

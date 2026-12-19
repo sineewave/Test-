@@ -56,6 +56,15 @@ if (typeof NPCS !== 'undefined') {
     ch10: ['水听器带上了吗？回来一定要给我听录音！拜托拜托！'] });
   add('octopus', { ch9: ['极光海域？我这儿有暖宝宝！八片一包！'], ch10: ['能量棒我给你多塞了两根，不收钱！……收一半。'] });
   add('shark', { ch9: ['极光海域的航线？哼，我的分店迟早开到那里。'], ch10: ['传说中的海域……带张照片回来。我的展馆需要一面新墙。'] });
+  // V7-W dialogue: a few more chapter 9–10 lines (appended after the pools above)
+  if (typeof v7wLines === 'function') {
+    const more = (id, o) => { if (NPCS[id] && NPCS[id].lines) v7wLines(NPCS[id].lines, o); };
+    more('captain', { ch9: ['极光海域冷，鳕鱼鲑鱼多，手可别冻僵了。'], ch10: ['老头子在码头等你。不管多晚。'] });
+    more('turtle', { ch9: ['极光那么远，婆婆给你备了一壶暖身的姜茶。'], ch10: ['回来先来婆婆这儿喝一壶。是第一壶。'] });
+    more('otter', { ch9: ['水听器录下的声音一定要带回来！拜托拜托拜托！'], ch10: ['如果它真的在唱歌，它在跟谁说话呢？……你去问问它吧。'] });
+    more('octopus', { ch9: ['去极光海域？新到的毛线帽，章鱼款，八个耳朵洞！'], ch10: ['回来记得给我讲那首歌！店里最好的位置给你留着！'] });
+    more('shark', { ch9: ['极光海域的鱼要是好养，我就办个「北方展」。你负责供货。'], ch10: ['你回来那天，我的水族馆免费开放一天。……只为庆祝，别多想。'] });
+  }
 }
 
 /* ---------- small helpers ---------- */

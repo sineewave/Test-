@@ -131,8 +131,9 @@ const Harbor = {
     if (w && w.asleep) return L.sleep;
     if (w && w.market && Math.random() < 0.6) return this._fmt(this._pick(L.market, prev));
     const tod = getCurrentTimeOfDay(), wx = Clock.baseWeather(), season = getCurrentSeason();
+    const fest = L.fest && typeof GameEvents !== 'undefined' ? L.fest[GameEvents.festivalOn()?.id] : null; // V7-W: festival-day lines
     const pools = [[L.chat, 2.2], [L.hearts[this.tier(id)], 3], [L.season[season], 1], [L.tod[tod], kind === 'greet' ? 3 : 1],
-      [L.wx[wx], wx === 'sunny' || wx === 'cloudy' ? 0.6 : 2.2]].filter(([a]) => a && a.length);
+      [L.wx[wx], wx === 'sunny' || wx === 'cloudy' ? 0.6 : 2.2], [fest, kind === 'greet' ? 3 : 2]].filter(([a]) => a && a.length); // V7-W: + fest
     let r = Math.random() * pools.reduce((s, [, x]) => s + x, 0), pool = pools[0][0];
     for (const [a, x] of pools) { r -= x; if (r <= 0) { pool = a; break; } }
     return this._fmt(this._pick(pool, prev));
