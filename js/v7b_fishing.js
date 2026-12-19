@@ -40,7 +40,7 @@ const V7FISH_C = {
   WINDOW: { common: 1.5, uncommon: 1.25, rare: 1, legendary: 1, max: 0.95 },
   QUICK: { uncommon: 0.75, rare: 0, reel: [1.0, 1.35], size: 0.45, tap: 0.14, slack: 3.5, land: 0.6 },
   HOT: { first: [12, 22], every: [30, 48], life: [22, 30], bites: 5, radius: 0.075, rmin: 56, bite: [0.2, 0.5], shoal: 0.75, double: 0.3 },
-  COMBO: { gap: 30, step: 0.1, cap: 1.5, dayCap: 300 },
+  COMBO: { gap: 30, step: 0.1, cap: 1.3, dayCap: 150 },
   HARVEST: { at: 10, coins: 30 },
   CARD: { secs: 1.7 },
 };

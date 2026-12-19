@@ -200,9 +200,10 @@ const clearCard = async p => { const s = await st(p); if (s === 'land') await wa
       const s = V7Fish.st(), cap = V7Fish.bonusCap(); s.bonusDay = V7Fish.day(); s.bonusCoins = cap - 3;
       const c0 = Game.state.coins, paid = V7Fish.award(50), paid2 = V7Fish.award(10);
       V6N.setDifficulty('hard'); const hard = V7Fish.bonusCap(); V6N.setDifficulty('std');
-      return { m6: V7Fish.comboMult(6), m20: V7Fish.comboMult(20), cap, paid, paid2, coins: Game.state.coins - c0, hard };
+      return { m6: V7Fish.comboMult(1 + Math.round((V7Fish.C.COMBO.cap - 1) / V7Fish.C.COMBO.step)), m20: V7Fish.comboMult(20), capM: V7Fish.C.COMBO.cap, cap, paid, paid2, coins: Game.state.coins - c0, hard };
     });
-    ok(Math.abs(caps.m6 - 1.5) < 1e-9 && caps.m20 === 1.5, `streak multiplier caps at ×${caps.m20}`);
+    const V7Cap = caps.capM;
+    ok(Math.abs(caps.m6 - V7Cap) < 1e-9 && caps.m20 === V7Cap, `streak multiplier caps at ×${caps.m20}`);
     ok(caps.paid === 3 && caps.paid2 === 0 && caps.coins === 3, `daily bonus cap ${caps.cap} (硬核 ${caps.hard}): only what is left is paid`);
     // the streak lapses after the gap; a lost fish ends it
     const lapse = await E(p, () => { const F = Game.fishing, s = F._v7sess(); s.n = 4; s.last = F.t - V7Fish.C.COMBO.gap - 1; return true; });
@@ -298,7 +299,7 @@ const clearCard = async p => { const s = await st(p); if (s === 'land') await wa
     await waitState(p, ['land', 'reveal'], 4000); await p.mouse.up();
     await waitState(p, ['reveal'], 3000); await wait(p, 120);
     // the streak + compact card
-    await E(p, () => { const F = Game.fishing, s = F._v7sess(); s.n = 4; s.last = F.t; F._v7comboPop = { t: 0.25, n: 4 }; F.reveal && (F.reveal.t = 0.35); });
+    await E(p, () => { const F = Game.fishing, s = F._v7sess(); s.n = 4; s.last = F.t; F._v7comboPop = { t: 0.25, n: 4 }; if (F.reveal) { F.reveal.t = 0.35; F.reveal.compact = true; } }); // layout check: a rare colour variant would rightly get the full card
     await wait(p, 60);
     await p.screenshot({ path: OUT + `${kind}_compact_streak.png` });
     const card = await E(p, () => { const F = Game.fishing, R = F.reveal, G = F._geo(); if (!R || !R.compact) return null; const b = R.buttons[0], rl = R.release; return { inside: b.x >= 0 && b.x + b.w + rl.w <= G.W + 1 && rl.x + rl.w <= G.W, relH: rl.h, top: b.y, hint: F._hintBottom }; });
