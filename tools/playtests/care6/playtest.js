@@ -210,7 +210,7 @@ async function run(b, dev) {
   await E(p, () => { UIManager.p5CloseModal(true); Story.say = () => {}; const d = Game.dive; d.pred.next = 1e9; for (const e of d.eels) e.cd = 1e9; for (const j of d.jellies) j.x = -9999; });
   ok(await E(p, () => Game.scene === 'dive'), T + 'dove in from the sea chart');
   const hud = await E(p, () => { const el = document.querySelector('#dive-hud .dv-stam'); Game.dive._u2HudCache = null; Game.dive._updateHud(); return el ? { t: el.querySelector('.dv-stam-t').innerText, w: el.querySelector('.dv-stam-fill').style.width, o2k: !!document.querySelector('.dv-o2 .dv-o2-k'), air: document.querySelectorAll('.dv-air .dv-air-pips i.on').length } : null; });
-  ok(hud && /100/.test(hud.t) && /可潜 6 次/.test(hud.t) && hud.w === '100%', T + `dive HUD has a stamina bar next to O₂ (${hud && hud.t})`);
+  ok(hud && /100/.test(hud.t) && /可潜 3 次/.test(hud.t) && hud.w === '100%', T + `dive HUD has a stamina bar next to O₂ (${hud && hud.t})`);
   ok(hud && hud.air === 3, T + 'dive HUD shows today\'s air fills');
   const sameRow = await E(p, () => { const a = document.querySelector('.dv-o2').getBoundingClientRect(), b = document.querySelector('.dv-stam').getBoundingClientRect(); return Math.abs(a.top - b.top) < 60 && b.width > 40; });
   ok(sameRow, T + 'stamina bar sits with the oxygen bar at the top');

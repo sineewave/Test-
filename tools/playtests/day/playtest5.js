@@ -50,7 +50,8 @@ const clk = page => ev(page, () => ({ ...Game.state.clock, abs: (Game.state.cloc
   // ④ cast, hook, fight
   const stBefore = await ev(page, () => Game.state.stamina);
   ok(await L.cast(page, 0.6) === 'wait', 'cast');
-  ok(await ev(page, () => Game.state.stamina) === stBefore - 2, 'cast costs 2 stamina');
+  const castCost = await ev(page, () => typeof V7Day !== 'undefined' ? V7Day.cost('cast') : 2); // V7-A: 2 → 1
+  ok(await ev(page, () => Game.state.stamina) === stBefore - castCost, `cast costs ${castCost} stamina`);
   ok(await L.hook(page) === 'fight', 'hooked');
   ok(await L.waitFor(page, () => Game.fishing.state !== 'fight' || document.querySelector('#story-bubble .stb-text').textContent.includes('张力'), null, 1500) && await ev(page, () => document.querySelector('#story-bubble .stb-text').textContent.includes('张力') || Game.fishing.state !== 'fight'), 'captain explains reel tension during the fight');
   let shotTaken = false;

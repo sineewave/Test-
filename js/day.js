@@ -121,14 +121,15 @@ Object.assign(Game, {
     const gs = this.state, td = gs.today;
     if (this._p5Busy || this._sleeping) return false;
     if (td.exercised) { this.notify('今天已经锻炼过啦，明天再来吧', 'info'); return false; }
-    if ((gs.stamina ?? 0) < 10) { this.notify('体力不够了…先休息一下吧', 'warning'); return false; }
+    const cost = typeof V7Day !== 'undefined' ? V7Day.cost('exercise') : 10; // V7-A: costs live in one helper
+    if ((gs.stamina ?? 0) < cost) { this.notify('体力不够了…先休息一下吧', 'warning'); return false; }
     if (Clock.minutesUntilPassOut() <= 60) { this.notify('太晚了，先睡觉吧', 'warning'); return false; }
     this._p5Busy = true;
     if (this.home) this.home.startTreadmill(2.6);
     this._p5SpendTime(60, 2600, 'exercise', () => {
       this._p5Busy = false;
       td.exercised = true;
-      gs.stamina = Math.max(0, (gs.stamina ?? 0) - 10);
+      gs.stamina = Math.max(0, (gs.stamina ?? 0) - cost); // V7-A
       const before = gs.maxStamina || 100;
       gs.maxStamina = Math.min(P5_MAX_STAMINA_CAP, before + 2);
       if (gs.maxStamina > before) this.notify(`锻炼完成！体力上限 +2（现在 ${gs.maxStamina}）`, 'achievement');
