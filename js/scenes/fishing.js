@@ -853,7 +853,7 @@ class FishingScene {
     else if (st === 'bite') o = { pose: 'fish', expr: 'surprise', grip, tension: 0.2 };
     else if (st === 'idle' && tired) o = { pose: 'yawn', expr: 'sleepy' };
     else o = { pose: 'fish', mood: 'neutral', grip, tension: st === 'charge' ? 0.15 : 0, expr: st === 'charge' ? 'focus' : null };
-    if (st === 'reveal') return; // the reveal card covers the scene
+    // V6 fix: keep 团子 on the dock during the catch card (on wide screens the card doesn't cover it, so it looked like the cat vanished)
     const ice = typeof IceFish !== 'undefined' && IceFish.on && IceFish.on(this), night = typeof NightFish !== 'undefined' && NightFish.on && NightFish.on(this);
     this._catLast = o.expr || 'drowsy';
     Cat.draw(ctx, cs.x, y, { ...o, t, scale: sc, facing: 1, light: Math.max(0.45, this.env.light ?? 1), lantern: ice || night ? true : undefined, outfit: typeof Wardrobe !== 'undefined' ? Wardrobe.look('fishing', this) : null }); // V4-D: outfit
