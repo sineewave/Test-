@@ -246,7 +246,7 @@ async function setupFry(p, pair = true) {
 async function t6(p, K) {
   await fresh(p, 'tank');
   await E(p, () => { Game.state.v6u1.tips.nav = 1; }); await setupFry(p);
-  await E(p, () => UIManager.openPanel('breed')); await W(p, 500);
+  await E(p, () => (typeof V6U1 !== 'undefined' && (V6U1._fryOpen = true), UIManager.openPanel('breed'))); await W(p, 500);
   const b0 = await E(p, () => ({ fry: document.querySelectorAll('#v6u1-fry-box .v6f-card:not(.egg)').length, eggs: document.querySelectorAll('#v6u1-fry-box .v6f-card.egg').length, old: document.querySelectorAll('#panel-breed .brs-fry-row').length, prec: [...document.querySelectorAll('#v6u1-fry-box .v6f-card')].map(c => c.classList.contains('precious')), relLegend: !!document.querySelector('#v6u1-fry-box .v6f-card[data-fry="2"] .v6f-rel') }));
   ok(b0.fry === 3 && b0.eggs === 1 && b0.old === 0, `${K} 6: the breed sheet lists 3 fry + 1 egg as release cards`);
   ok(b0.prec[1] && !b0.prec[0] && !b0.relLegend, `${K} 6: the revealed gen-3 fry is marked 珍贵 (the hidden one is not); the story fry has no 放生`);

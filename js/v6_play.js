@@ -168,3 +168,35 @@ if (typeof FishingScene !== 'undefined') {
     return r;
   };
 }
+
+/* ---------- 6. fish sizes in the home tank follow real body length (V6.1) ----------
+   Species art is drawn at sizes that are too close together (a clownfish 68 px, a goldfish 80 px). In the tank each fish
+   is scaled so an adult's width ≈ 20.8 × (real length in cm)^0.45: tiny fish stay readable, big ones are clearly big.
+   Big species (≥ 60 cm) also never look smaller than 70 % of adult, even when freshly caught or born. */
+const REAL_CM = { 1: 20, 2: 9, 3: 30, 4: 25, 5: 15, 6: 15, 7: 60, 8: 18, 9: 6, 10: 150, 11: 90, 12: 25, 13: 4, 14: 50, 15: 22, 16: 6,
+  17: 20, 18: 25, 19: 60, 20: 180, 21: 100, 22: 450, 23: 30, 24: 10, 25: 80, 26: 45, 27: 30, 28: 18, 29: 75, 30: 300, 31: 40, 32: 70,
+  33: 50, 34: 80, 35: 50, 36: 3.5, 37: 30, 38: 300, 39: 20, 40: 30, 41: 50, 42: 150, 43: 35, 44: 18, 45: 30, 46: 80, 47: 40, 48: 50,
+  49: 120, 50: 30, 51: 120, 52: 180, 53: 250, 54: 400, 55: 300, 56: 35, 57: 8, 58: 800, 59: 180, 60: 1200, 61: 20, 62: 25, 63: 35,
+  64: 150, 65: 140, 66: 35, 67: 80, 68: 400, 69: 6, 70: 30, 71: 15, 72: 75, 73: 30, 74: 200, 75: 60, 76: 40, 77: 120, 78: 50, 79: 600, 80: 1500 };
+const FishSize = {
+  A: 20.8, EXP: 0.45, MAX_W: 185, K_MIN: 0.55, K_MAX: 1.8,
+  /** Multiplier on a fish's drawn size so its adult width matches its real length. */
+  speciesK(f) {
+    const d = f && f.def; if (!d || !d.size) return 1;
+    const cm = REAL_CM[d.id]; if (!cm) return 1;
+    const want = Math.min(this.MAX_W, this.A * Math.pow(cm, this.EXP));
+    return Math.max(this.K_MIN, Math.min(this.K_MAX, want / Math.max(d.size.w, d.size.h || 0))); // body length = the longer side (seahorses stand upright)
+  },
+  /** Young big fish: never below 70 % of adult on screen. */
+  youthK(f) {
+    const cm = f && f.def && REAL_CM[f.def.id]; if (!cm || cm < 60) return 1;
+    const bs = f.birthScale || 0.6, gsc = bs + (1 - bs) * Math.min((f.age || 0) / 7200, 1);
+    return gsc < 0.7 ? 0.7 / gsc : 1;
+  },
+  k(f) { return this.speciesK(f) * this.youthK(f); },
+};
+if (typeof TankScene !== 'undefined') {
+  const T = TankScene.prototype;
+  const oP7 = T._p7DrawFish;
+  if (typeof oP7 === 'function') T._p7DrawFish = function (ctx, f, dt, fs) { return oP7.call(this, ctx, f, dt, (fs || 1) * FishSize.k(f)); };
+}

@@ -88,7 +88,7 @@ async function run(b) {
   });
   ok(lay.n >= 3 && lay.gl.includes('纯4'), `a gen-3 pure pair lays ${lay.n} eggs of a 「纯4」 line (${lay.gl.join('/')})`);
   // egg cards / scene before hatching
-  await E(p, () => { UIManager.openPanel('breed'); }); await W(p, 600);
+  await E(p, () => { (typeof V6U1 !== 'undefined' && (V6U1._fryOpen = true), UIManager.openPanel('breed')); }); await W(p, 600);
   const eggCard = await E(p, () => {
     const c = document.querySelector('#v6u1-fry-box .v6f-card.egg'); c.querySelectorAll('details').forEach(d => { d.open = true; });
     return { txt: RV.sheet(), dot: c.querySelector('.g2-egg-dot').style.background, chips: document.querySelectorAll('#panel-breed .v5q-gen').length, col: Game.breeding ? null : 'n/a' };
@@ -119,7 +119,7 @@ async function run(b) {
   ok(await E(p, () => RV.tags === 0), '… but the breeding room shows no tag over them');
 
   // the sheet at stage 0
-  await E(p, () => { Game.state.inventory.brine_shrimp = 30; UIManager.openPanel('breed'); }); await W(p, 700);
+  await E(p, () => { Game.state.inventory.brine_shrimp = 30; (typeof V6U1 !== 'undefined' && (V6U1._fryOpen = true), UIManager.openPanel('breed')); }); await W(p, 700);
   const s0 = await E(p, () => ({ sheet: RV.sheet(), c0: RV.card(0), c1: RV.card(1), sil: !!document.querySelector('#v6u1-fry-box .v6f-card[data-fry="0"] .v6r-sil'), prec: document.querySelectorAll('#v6u1-fry-box .v6f-card.precious').length, mut: document.querySelectorAll('#v6u1-fry-box .g2-mut-chip').length, chips: document.querySelectorAll('#panel-breed .v5q-gen').length }));
   ok(!SECRET.test(s0.sheet) && !PATTERN.test(s0.sheet) && !/豹斑/.test(s0.sheet), 'stage 0: nothing hidden anywhere in the breed sheet (text, titles, aria labels)');
   ok(/金鱼鱼苗/.test(s0.c0) && /性别：/.test(s0.c0) && /主色 \/ 副色：？/.test(s0.c0) && /特殊基因 · 稀有花色：？/.test(s0.c0) && /再喂 2 次看颜色/.test(s0.c0), 'stage 0 card: species + sex known, the rest 「？」, 「再喂 2 次看颜色」');
@@ -208,7 +208,7 @@ async function run(b) {
   await E(p, () => {
     const br = Game.state.breedRoom; const [a, b] = RV.line(1, 3); const g0 = JSON.parse(JSON.stringify(a.genes)); g0.SP = ['F', 'F']; g0.gen = 4;
     br.fry = [{ type: 1, genes: g0, colorVariant: genomeVariant(g0), gender: 'F', gen: 4, fedCount: 1, isMutation: false, mutations: [], parentA: ancestorSnap(a), parentB: ancestorSnap(b), v6rAll: true }];
-    br.eggs = []; UIManager.openPanel('breed');
+    br.eggs = []; (typeof V6U1 !== 'undefined' && (V6U1._fryOpen = true), UIManager.openPanel('breed'));
   });
   await W(p, 600); await clean(p);
   await E(p, () => V6U1.release('fry', 0)); await W(p, 300);
@@ -230,7 +230,7 @@ async function run(b) {
   });
   await W(p, 600);
   ok(old.all[0] && old.st[0] === 3, `old save: the hatched fry is marked fully revealed (stage ${old.st[0]})`);
-  await E(p, () => { Story.skip?.(); UIManager.p5CloseModal(true); UIManager.openPanel('breed'); }); await W(p, 700);
+  await E(p, () => { Story.skip?.(); UIManager.p5CloseModal(true); (typeof V6U1 !== 'undefined' && (V6U1._fryOpen = true), UIManager.openPanel('breed')); }); await W(p, 700);
   const oc = await E(p, () => RV.card(0));
   ok(/荧光/.test(oc) && /特殊基因：荧光/.test(oc) && /纯4/.test(oc), `old-save card shows what it showed before (strain, specials, 纯4): ${oc.split('\n')[0]}`);
   await cardShot(0, 'card_old_save_revealed');
@@ -247,7 +247,7 @@ async function run(b) {
     return { st: V6R.stage(f), all: !!f.v6rAll, fed: f.fedCount, same: JSON.stringify(f.genes) === before };
   });
   ok(mid.st === 1 && !mid.all && mid.fed === 3 && mid.same, `save / load mid-growth: still stage 1 (3 feeds), genes unchanged, not marked revealed`);
-  await E(p, () => { UIManager.p5CloseModal(true); UIManager.openPanel('breed'); }); await W(p, 700);
+  await E(p, () => { UIManager.p5CloseModal(true); (typeof V6U1 !== 'undefined' && (V6U1._fryOpen = true), UIManager.openPanel('breed')); }); await W(p, 700);
   const mc = await E(p, () => ({ c: RV.card(0), sheet: RV.sheet() }));
   ok(/再喂 1 次看花纹/.test(mc.c) && /主色：/.test(mc.c) && !SECRET.test(mc.sheet), 'after loading, the card still reads 「再喂 1 次看花纹」 and hides the rest');
 

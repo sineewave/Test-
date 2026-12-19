@@ -333,11 +333,12 @@ const V6U1 = {
     const keepBtn = (o, kind, i) => this.locked(o) ? `<span class="v6f-lock">${icon('star', 12)}剧情鱼</span>`
       : `<button type="button" class="v6f-keep${o.v6keep ? ' on' : ''}" aria-pressed="${!!o.v6keep}" onclick="V6U1.toggleKeep('${kind}',${i})">${icon('check', 14)}${o.v6keep ? '留下' : '选中'}</button>`;
     const relBtn = (o, kind, i) => this.locked(o) ? '' : `<button type="button" class="btn btn-sm v6f-rel" onclick="V6U1.release('${kind}',${i})">${icon('wave', 14)}放生</button>`;
-    let h = `<div class="brs-box v6u1-fry-box" id="v6u1-fry-box"><div class="brs-box-head">${icon('fry', 18)}鱼苗 ×${fry.length}${eggs.length ? ` · 鱼卵 ×${eggs.length}` : ''}<span class="aside">${icon('shrimp', 14)}丰年虾 ×${nBrine}</span></div>
+    const SHOW = 3, open = !!this._fryOpen; let n = 0; const more = () => (n++ >= SHOW ? ' v6f-more' : ''); // V6.1: long lists fold
+    let h = `<div class="brs-box v6u1-fry-box${open ? ' open' : ''}" id="v6u1-fry-box"><div class="brs-box-head">${icon('fry', 18)}鱼苗 ×${fry.length}${eggs.length ? ` · 鱼卵 ×${eggs.length}` : ''}<span class="aside">${icon('shrimp', 14)}丰年虾 ×${nBrine}</span></div>
       <div class="v6f-help">${icon('info', 14)}<span>勾选想<b>留下</b>的，其余可以一键放生回大海。</span></div>`;
     fry.forEach((f, i) => {
       const pct = Math.min((f.fedCount || 0) / 5 * 100, 100), muts = f.mutations || [], pr = this.precious(f);
-      h += `<div class="v6f-card${f.v6keep ? ' keep' : ''}${pr.length ? ' precious' : ''}" data-fry="${i}">
+      h += `<div class="v6f-card${f.v6keep ? ' keep' : ''}${pr.length ? ' precious' : ''}${more()}" data-fry="${i}">
         <div class="v6f-row"><span class="brs-fry-icon">${R ? R.thumb(f, 72, 58, 'width:34px;height:27px;object-fit:contain;') : UIManager._fishThumbOf(f, 72, 58, 'width:34px;height:27px;object-fit:contain;')}</span>
           <span class="brs-fry-name"><span class="g2-ellipsis">${_esc(R ? R.name(f) : fishStrainName(f))}</span>${UIManager._genderBadge(f.gender)}${gchip(f)}${R ? R.mutChip(f) : muts.length ? `<span class="g2-mut-chip">突变！</span>` : ''}${pr.length ? `<span class="v6f-prec" title="${_esc(pr.join('；'))}">${icon('star', 11)}珍贵</span>` : ''}</span>
           ${keepBtn(f, 'fry', i)}</div>${R ? R.stageChip(f) : ''}
@@ -349,13 +350,14 @@ const V6U1 = {
     eggs.forEach((e, i) => {
       const pr = this.precious(e, true), idx = (br.eggs || []).indexOf(e);
       let col = '#ccc'; try { col = typeof V6R !== 'undefined' ? V6R.EGG_CSS /* V6-R: no colour hint */ : genomeBaseCss(migrateGenes(e.genes, null, e.offType), 0.9); } catch (err) { /* */ }
-      h += `<div class="v6f-card egg${e.v6keep ? ' keep' : ''}${pr.length ? ' precious' : ''}" data-egg="${idx}">
+      h += `<div class="v6f-card egg${e.v6keep ? ' keep' : ''}${pr.length ? ' precious' : ''}${more()}" data-egg="${idx}">
         <div class="v6f-row"><span class="g2-egg-dot" style="background:${col}" title="${R ? '孵化后再喂丰年虾，才看得出颜色' : '卵色暗示宝宝的主色'}"></span>
           <span class="brs-fry-name"><span class="g2-ellipsis">${_esc(FISH_TYPES[e.offType]?.name || '鱼')} 的卵</span>${gchip(e, true)}${pr.length ? `<span class="v6f-prec" title="${_esc(pr.join('；'))}">${icon('star', 11)}珍贵</span>` : ''}<span class="v6f-hatch" data-hatch="${e.hatchAt}"></span></span>
           ${keepBtn(e, 'egg', idx)}${relBtn(e, 'egg', idx)}</div>
         <details class="v6f-det"><summary>已知性状 / 待揭晓</summary>${this.traitCard(e, true)}</details>
       </div>`;
     });
+    if (n > SHOW) h += `<button type="button" class="btn btn-sm btn-block v6f-toggle" onclick="V6U1._fryOpen=!V6U1._fryOpen;document.getElementById('v6u1-fry-box').classList.toggle('open',V6U1._fryOpen);this.textContent=V6U1._fryOpen?'收起':'展开全部（还有 ${n - SHOW} 个）'">${open ? '收起' : `展开全部（还有 ${n - SHOW} 个）`}</button>`;
     const unsel = [...fry, ...eggs].filter(o => !o.v6keep && !this.locked(o)).length;
     if (!hasBrine && fry.length) h += `<div class="note-warn">${icon('warning', 14)}丰年虾不足，请在商场购买</div>`;
     h += `<button type="button" class="btn btn-block v6f-relall" ${unsel ? '' : 'disabled'} onclick="V6U1.releaseUnselected()">${icon('wave', 16)}放生所有未选中（${unsel}）</button></div>`;
@@ -649,11 +651,7 @@ const V6U1 = {
       if (box0) box0.remove();
       el.querySelectorAll('.brs-box').forEach(b => { if (b.querySelector('.brs-fry-row, .brs-egg-row')) b.remove(); });
       const box = V6U1.fryBoxHTML(gs);
-      if (box) {
-        const at = (at0 && at0.isConnected && at0) || el.querySelector('.breed-room-status > .btn-block');
-        if (at) at.insertAdjacentHTML('beforebegin', box);
-        else el.insertAdjacentHTML('afterbegin', box); // no pair in the room: the fry still need a home in the sheet
-      }
+      if (box) el.insertAdjacentHTML('beforeend', box); // V6.1: the pair you're choosing stays on top; eggs and fry go below
       el.dataset.v6sig = sig;
       this._breedTick?.(el);
     } catch (e) { console.warn('V6-U1 breed sheet', e); }

@@ -5014,3 +5014,7 @@ img.portrait.hb-portrait { display: block; object-fit: contain; -webkit-user-dra
 @keyframes v6rGlow { 50% { box-shadow: 0 0 0 1px rgba(255,207,90,.6), 0 0 34px rgba(255,207,90,.75); } }
 @media (prefers-reduced-motion: reduce) { .notification-v6rare.show { animation: none; } }
 /* ===== END V6-R ===== */
+/* ===== V6.1 fry list fold ===== */
+.v6u1-fry-box:not(.open) .v6f-card.v6f-more { display: none; }
+.v6u1-fry-box .v6f-toggle { margin: 6px 0 8px; min-height: 40px; }
+/* ===== END V6.1 fry fold ===== */
