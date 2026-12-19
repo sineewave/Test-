@@ -5303,7 +5303,7 @@ body.obs-mode .v7e-chip, body.v4d-photo .v7e-chip { display: none !important; }
   position: absolute; z-index: var(--z-popover);
   top: calc(var(--top-bar-h) + var(--safe-t) + 8px); right: var(--sp-3);
   width: min(340px, calc(100% - 2 * var(--sp-3)));
-  background: var(--glass-strong);
+  background: rgba(10, 32, 44, 0.97); /* V7: opaque — on phones the glass blur is off and the page showed through */
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   border: 1px solid var(--glass-border); border-radius: var(--r-card); box-shadow: var(--shadow);
   padding: var(--sp-3); color: var(--text-100);
