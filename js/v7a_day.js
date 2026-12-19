@@ -40,7 +40,7 @@ const V7_COST = {        // stamina per action before the time-of-day factor (V7
   exercise: 10,          // the treadmill (+2 max stamina)  10 (unchanged)
   trollK: 1.4,           // trolling: the route's stamina × this (offshore 6 → 8; was 6 × 1 / 1.4 / 2.5 by time of day)
 };
-const V7_SELL = { common: 0.8 }; // wild commons sell for a little less (more catches a day must not mean a flood of coins)
+const V7_SELL = { common: 0.6 }; // V7 balance: 0.8 → 0.6 after V7-B made fishing ~2x faster; wild commons sell for a little less (more catches a day must not mean a flood of coins)
 const V7_DRAIN = { morning: 1, noon: 1, evening: 1, night: 1.5 }; // fishing × time of day (was 1 / 1 / 1.4 / 2.5)
 
 const V7Day = {
