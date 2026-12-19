@@ -745,7 +745,8 @@ const NextGoal = {
   guideText(x, gs) {
     const score = Math.floor(gs.score || 0);
     if (x.id === 'zones') {
-      const z = FISHING_ZONES.filter(q => q.id !== 'offshore' && !q.locked && !(gs.unlockedZones || []).includes(q.id)).sort((a, b) => a.unlockScore - b.unlockScore)[0];
+      const z = typeof V7G !== 'undefined' ? V7G.nextZone(gs) : null; // V7-G: story step first, then the score
+      if (z && !V7G.storyOk(z.id, gs)) return this.short(`${V7G.parts(z.id, gs).find(p => p.k === 'story' && !p.ok).short}：开${z.name}`, 20);
       if (z) return `探索分 ${score}/${z.unlockScore}：解锁${z.name}`;
     }
     if (x.id === 'harbor') return x.next && /正在找你/.test(x.next) ? '去小镇逛逛，有新朋友在找你' : '明天去小镇逛逛';

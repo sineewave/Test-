@@ -808,7 +808,7 @@ class DiveScene {
       if (pearls > 0) { gs.pearls = (gs.pearls || 0) + pearls; Game.notify(`✨ 图鉴完成！+${pearls}🐚`, 'achievement'); }
     }
     let pts = 0;
-    if (!this.photosThisDive.has(type)) { this.photosThisDive.add(type); pts = firstEver ? 25 : 5; }
+    if (!this.photosThisDive.has(type)) { this.photosThisDive.add(type); pts = typeof V7G !== 'undefined' ? V7G.photoScore(firstEver) : (firstEver ? 25 : 5); } // V7-G: 8 / 2
     if (pts) Game._addScore?.(pts);
     if (isNew) { DiveSfx.newSpecies(); Game.notify(`📷 新图鉴（照片）：${def.name}！探索分 +${pts}`, 'achievement'); }
     this._floater(`📷 ${def.name}${pts ? `  探索 +${pts}` : ''}`, c.x, c.y - 40, isNew ? '#ffcf5a' : '#eaf6f7', 17, 1.8, true);

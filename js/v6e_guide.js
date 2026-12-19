@@ -582,14 +582,19 @@ const UnlockGuide = {
   UnlockGuide.add({
     id: 'zones', order: 10, icon: 'fishing', name: '钓鱼区域', rank: 30,
     state: gs => seaZones().every(z => has(gs, z.id)) ? 'done' : 'progress',
-    how: () => {
-      const list = seaZones().filter(z => z.unlockScore > 0).sort((a, b) => a.unlockScore - b.unlockScore).map(z => `${z.name} ${z.unlockScore}`).join(' · ');
-      const ch3 = typeof CH3_REPAIR !== 'undefined' ? `其中${CH3_REPAIR.unlockZones.map(zname).join('和')}也能靠修好小鲸号（第三章）提前开放。` : '';
-      return `每钓上一条鱼都会涨「探索分」（越稀有分越多，完成赏金委托也加分）。分数够了，海图上的新海域会自动解锁：${list}。${ch3}`;
+    how: gs => { // V7-G: each zone needs its story step AND its score
+      const groups = {};
+      for (const z of seaZones().filter(z => V7G.GATES[z.id]).sort((a, b) => a.unlockScore - b.unlockScore)) {
+        const P = V7G.parts(z.id, gs), st = P.filter(p => p.k === 'story').map(p => p.label).join(' + '), sc = P.find(p => p.k === 'score');
+        (groups[st] || (groups[st] = [])).push(sc ? `${z.name} ${sc.need}` : z.name);
+      }
+      const list = Object.entries(groups).map(([st, zs]) => `${st}：${zs.join(' · ')}`).join('；');
+      return `新海域要跟着剧情走，剧情和探索分缺一不可（数字是要攒的探索分）。${list}。探索分主要靠钓到新鱼（越稀有越多），悬赏和拍新照片也加一点。`;
     },
     progress: gs => { const Z = seaZones(), n = Z.filter(z => has(gs, z.id)).length; return { label: `已解锁 ${n}/${Z.length} 片海域 · 探索分 ${score(gs)}`, cur: n, max: Z.length }; },
-    next: gs => {
-      const z = seaZones().filter(z => !has(gs, z.id)).sort((a, b) => a.unlockScore - b.unlockScore)[0]; if (!z) return null;
+    next: gs => { // V7-G
+      const z = V7G.nextZone(gs); if (!z) return null;
+      if (!V7G.storyOk(z.id, gs)) return `「${z.name}」${V7G.lockText(z.id, gs)}。`;
       return `多去钓鱼攒探索分：再拿 ${Math.max(0, z.unlockScore - score(gs))} 分就能解锁「${z.name}」（${score(gs)}/${z.unlockScore}）。`;
     },
   });
@@ -599,7 +604,7 @@ const UnlockGuide = {
     state: gs => has(gs, 'offshore') ? 'done' : stage(typeof Chapter3 !== 'undefined' ? Chapter3 : null) !== 'none' ? 'progress' : 'locked',
     how: () => {
       const R = typeof CH3_REPAIR !== 'undefined' ? CH3_REPAIR : { coins: 800, scrap: 5, triggerDays: 3, triggerScore: 200, scrapZones: ['river', 'coastal'] };
-      return `第三章「远洋」：完成第一章后，等第二章（海獭博士的第一个委托）完成 ${R.triggerDays} 天，或探索分第一次到 ${R.triggerScore}，铁钩船长就会捎来字条。去码头找他，凑齐修船费 ${R.coins} 金币、${R.scrap} 块漂流木（在${R.scrapZones.map(zname).join('、')}钓鱼时偶尔会挂上钩），再送船长一条鱼，小鲸号就修好了。修好后再解锁「${zname('ocean')}」，就能开小鲸号去「${zname('offshore')}」拖钓；探索分到 ${zscore('offshore')} 也能直接解锁${zname('offshore')}。`;
+      return `第三章「远洋」：完成第一章后，等第二章（海獭博士的第一个委托）完成 ${R.triggerDays} 天，或探索分第一次到 ${R.triggerScore}，铁钩船长就会捎来字条。去码头找他，凑齐修船费 ${R.coins} 金币、${R.scrap} 块漂流木（在${R.scrapZones.map(zname).join('、')}钓鱼时偶尔会挂上钩），再送船长一条鱼，小鲸号就修好了。修好后浅海滩涂和红树林马上开放；再攒到探索分 ${zscore('ocean')} 解锁「${zname('ocean')}」，就能开小鲸号去「${zname('offshore')}」拖钓（${zname('offshore')}只能靠小鲸号开放，光有探索分不行）。`;
     },
     progress: gs => {
       const g = stage(typeof Chapter3 !== 'undefined' ? Chapter3 : null), R = CH3_REPAIR;
@@ -641,7 +646,7 @@ const UnlockGuide = {
   UnlockGuide.add({
     id: 'bubble', order: 40, icon: 'bubble', name: '泡泡网 Lv1–3', rank: 35,
     state: gs => { const b = BubbleSkill.st(gs); return b.unlocked ? 'done' : (b.stage !== 'none' || has(gs, 'ocean')) ? 'progress' : 'locked'; },
-    how: () => `在「${zname('ocean')}」潜水，循着鲸歌往右下方游，帮鲸婆婆剪开缠住小鲸的鬼网（剪 ${typeof WG_CUTS !== 'undefined' ? WG_CUTS : 5} 下）；再去「${zname('coastal')}」或「${zname('tropical')}」潜水，用相机拍 ${BUB.photosNeed} 种小鱼给她看，她就会教你「泡泡网」Lv1。用泡泡带回 ${BUB.lv2At} 条鱼升到 Lv2；带回 ${BUB.lv3At} 条后再去找她，学会 Lv3「泡泡螺旋」。（${zname('ocean')}要探索分 ${zscore('ocean')}）`,
+    how: () => `在「${zname('ocean')}」潜水，循着鲸歌往右下方游，帮鲸婆婆剪开缠住小鲸的鬼网（剪 ${typeof WG_CUTS !== 'undefined' ? WG_CUTS : 5} 下）；再去「${zname('coastal')}」或「${zname('tropical')}」潜水，用相机拍 ${BUB.photosNeed} 种小鱼给她看，她就会教你「泡泡网」Lv1。用泡泡带回 ${BUB.lv2At} 条鱼升到 Lv2；带回 ${BUB.lv3At} 条后再去找她，学会 Lv3「泡泡螺旋」。（${zname('ocean')}${V7G.lockText('ocean', Game.state).replace(/（现在 \d+）| · .*$/g, '')}）`,
     progress: gs => {
       const b = BubbleSkill.st(gs);
       if (b.stage === 'master') return { label: `Lv3「泡泡螺旋」· 已带回 ${b.catches} 条`, cur: 3, max: 3 };
@@ -651,11 +656,11 @@ const UnlockGuide = {
       if (b.stage === 'show') return { label: '照片拍齐了！拿给鲸婆婆看', cur: 2, max: 3 };
       if (b.stage === 'photos') return { label: `给鲸婆婆的小鱼照片 ${b.photos.length}/${BUB.photosNeed}`, cur: b.photos.length, max: BUB.photosNeed };
       if (has(gs, 'ocean')) return { label: `${zname('ocean')}已开放：去那里潜水，找到被困住的小鲸`, cur: 0, max: 3 };
-      return { label: `${zname('ocean')}：探索分 ${score(gs)}/${zscore('ocean')}`, cur: score(gs), max: zscore('ocean') };
+      return { label: `${zname('ocean')}：${V7G.lockShort('ocean', gs)} · 探索分 ${score(gs)}/${zscore('ocean')}`, cur: score(gs), max: zscore('ocean') }; // V7-G
     },
     next: gs => {
       const b = BubbleSkill.st(gs);
-      if (!has(gs, 'ocean') && b.stage === 'none') return `攒探索分解锁「${zname('ocean')}」（${score(gs)}/${zscore('ocean')}），那里藏着鲸婆婆。`;
+      if (!has(gs, 'ocean') && b.stage === 'none') return `解锁「${zname('ocean')}」${V7G.lockText('ocean', gs)}。那里藏着鲸婆婆。`; // V7-G
       if (!canDive(gs)) return '先完成第一章，才能去潜水。';
       if (b.stage === 'none') return `去码头，在海图的「${zname('ocean')}」点「潜水」，循着鲸歌往右下方游，帮被鬼网缠住的小鲸剪开网。`;
       if (b.stage === 'photos') return `去「${zname('coastal')}」或「${zname('tropical')}」潜水，用相机拍小鱼给鲸婆婆看（${b.photos.length}/${BUB.photosNeed} 种）。`;
@@ -763,13 +768,13 @@ const UnlockGuide = {
   UnlockGuide.add({
     id: 'icefish', order: 120, icon: 'winter', name: '冰钓', rank: 80,
     state: gs => has(gs, 'polar') ? 'done' : 'locked',
-    how: () => `冬天去「${zname('polar')}」钓鱼就是冰钓：先凿个冰洞，蓄力决定下钩有多深，冷水鱼特别爱咬钩。${zname('polar')}要探索分 ${zscore('polar')}${ICE ? `；冬季${ICE.name}（冬 ${ICE.from}–${ICE.to} 日）期间，没解锁也能坐节日船去` : ''}。`,
+    how: () => `冬天去「${zname('polar')}」钓鱼就是冰钓：先凿个冰洞，蓄力决定下钩有多深，冷水鱼特别爱咬钩。${zname('polar')}${V7G.lockText('polar', Game.state).replace(/（现在 \d+）| · .*$/g, '')}${ICE ? `；冬季${ICE.name}（冬 ${ICE.from}–${ICE.to} 日）期间，没解锁也能坐节日船去` : ''}。`,
     progress: gs => {
       const se = getCurrentSeason(), sn = SEASON_CONFIG[se] ? SEASON_CONFIG[se].name : se;
-      if (!has(gs, 'polar')) return { label: `${zname('polar')}：探索分 ${score(gs)}/${zscore('polar')}`, cur: score(gs), max: zscore('polar') };
+      if (!has(gs, 'polar')) return { label: `${zname('polar')}：${V7G.lockShort('polar', gs)} · 探索分 ${score(gs)}/${zscore('polar')}`, cur: score(gs), max: zscore('polar') }; // V7-G
       return { label: se === 'winter' ? '现在是冬天，极地冰川结冰了，可以冰钓！' : `冬天才会结冰（现在是${sn}季）` };
     },
-    next: gs => `攒探索分解锁「${zname('polar')}」（${score(gs)}/${zscore('polar')}），冬天去那里冰钓。`,
+    next: gs => `解锁「${zname('polar')}」${V7G.lockText('polar', gs)}，冬天去那里冰钓。`, // V7-G
   });
 
   UnlockGuide.add({

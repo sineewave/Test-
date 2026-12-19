@@ -184,9 +184,9 @@ async function t3(p, K) {
   let st = await domStates(p);
   ok(!diff(st, FRESH).length, `${K} 3: fresh game states match (${diff(st, FRESH).join(' ') || 'all ' + Object.keys(st).length}）`);
   const fx = await E(p, () => { const n = UnlockGuide.pick(); return { id: n && n.id, text: document.querySelector('#panel-quest .ug-next')?.textContent || '' }; });
-  ok(fx.id === 'zones' && /浅海滩涂/.test(fx.text) && /下一步做什么/.test(fx.text), `${K} 3: fresh 「下一步做什么」 → 攒探索分解锁浅海滩涂 (${fx.id})`);
+  ok(fx.id === 'zones' && /浅海滩涂/.test(fx.text) && /修好小鲸号（第三章）/.test(fx.text) && /下一步做什么/.test(fx.text), `${K} 3: fresh 「下一步做什么」 → 浅海滩涂 needs 小鲸号 (chapter 3) (${fx.id})`); // V7-G
   const txt = await E(p, () => document.getElementById('panel-quest').textContent);
-  ok(/剪 5 下/.test(txt) && /5 种小鱼/.test(txt) && /开放海洋要探索分 800/.test(txt), `${K} 3: 泡泡网's row spells out the real conditions (ghost net ×5, 5 reef photos, ocean 800)`);
+  ok(/剪 5 下/.test(txt) && /5 种小鱼/.test(txt) && /开放海洋需要：修好小鲸号（第三章）\+ 探索分 800）/.test(txt), `${K} 3: 泡泡网's row spells out the real conditions (ghost net ×5, 5 reef photos, ocean = 小鲸号 + 800)`); // V7-G
   ok(/修船费 800 金币/.test(txt) && /5 块漂流木/.test(txt) && /每周六 08:00–16:00/.test(txt) && /5 心/.test(txt), `${K} 3: boat / market / invite rows use the data tables' numbers`);
   ok(await E(p, () => [...document.querySelectorAll('#panel-quest .ug-row')].every(r => r.querySelector('.ug-ic svg') && r.querySelector('.ug-st') && r.querySelector('.ug-how').textContent.length > 10)), `${K} 3: every row has an icon, a state chip and an unlock condition`);
   await W(p, 200);

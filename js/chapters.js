@@ -194,10 +194,7 @@ const StoryChapters = {
   /** Locked zone tap on the sea chart (story route or score route). */
   lockedZone(id) {
     const z = FISHING_ZONES.find(x => x.id === id), gs = Game.state; if (!z || !gs) return;
-    if (CH3_REPAIR.unlockZones.includes(id) && !Chapter3.done()) {
-      const how = Chapter3.active() ? '修好小鲸号就能出发' : '修好外公的小鲸号就能出发（船长会来找你）';
-      Game.notify(`${z.name}：${how}，或探索分达到 ${z.unlockScore}（现在 ${gs.score}）`, 'warning');
-    } else Game.notify(`${z.name}：探索分达到 ${z.unlockScore} 解锁（现在 ${gs.score}）`, 'warning');
+    Game.notify(`${z.name} ${V7G.lockText(id, gs)}`, 'warning'); // V7-G: story step + score, never either/or
   },
   /** Chapter banner (phase-5 #story-banner) + fanfare. */
   banner(kicker, title, sub, rewards) {
@@ -210,7 +207,7 @@ const StoryChapters = {
    CHAPTER 3 「远洋」 — repair grandpa's boat 小鲸号
    Trigger: chapter 2 done + 3 game days, or the exploration score first reaches 200 (after chapter 1).
    The captain sends word → talk at the dock / bounty board → 3 parts → back at the dock: launch,
-   banner, 浅海滩涂 + 红树林 unlock (the exploration-score route keeps working on its own).
+   banner, 浅海滩涂 + 红树林 unlock (V7-G: the only way to open them; js/v7g_gates.js).
    ========================================================================== */
 const Chapter3 = {
   get s() { return StoryChapters.st()?.ch3 || null; },
@@ -816,7 +813,7 @@ const QuestCard = {
         if (!g || !g.classList.contains('zone-blob-locked')) continue;
         g.setAttribute('onclick', `StoryChapters.lockedZone('${id}')`);
         const sub = g.querySelector('.zc-sub'), z = FISHING_ZONES.find(x => x.id === id);
-        if (sub && z) sub.textContent = `修好小鲸号 · 或探索分 ${z.unlockScore}`;
+        if (sub && z) sub.textContent = V7G.lockShort(id, gs); // V7-G
       }
     } catch (e) { console.warn('ch3 chart', e); }
     QuestCard.update(true);
