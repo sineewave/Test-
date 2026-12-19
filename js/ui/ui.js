@@ -1315,8 +1315,8 @@ const UIManager = {
       const unlocked=!z.locked&&gs.unlockedZones.includes(z.id), cur=unlocked&&z.id===gs.currentZone;
       const rt=this._zoneRoute(z.id,mode);
       routes.push(`<path class="zc-route${unlocked?'':' lk'}" d="${rt.d}"/>`);
-      const onclick=unlocked?`Game.goToZone('${z.id}')`:`Game.notify('${_esc(z.name)}：探索分达到 ${z.unlockScore} 解锁（现在 ${gs.score}）','warning')`;
-      const sub=unlocked?z.sub:`探索分 ${z.unlockScore} 解锁`;
+      const onclick=unlocked?`Game.goToZone('${z.id}')`:`V7G.lockedTap('${z.id}')`; // V7-G: story step + score
+      const sub=unlocked?z.sub:(typeof V7G!=='undefined'?V7G.lockShort(z.id,gs):`探索分 ${z.unlockScore} 解锁`);
       const sc=mode==='port'?1.05:0.95;
       zones.push(`<g class="zone-blob chart-zone${unlocked?'':' zone-blob-locked'}${cur?' zone-blob-current':''}" data-zone="${z.id}" onclick="${onclick}" role="button" tabindex="0" aria-label="${_esc(z.name)}${unlocked?'':'（未解锁）'}" transform="translate(${p.x} ${p.y})">
         <g class="zc-hit"><circle r="62" fill="transparent"/></g>

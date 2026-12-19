@@ -843,7 +843,7 @@ class Trolling {
     if (!d.tips || typeof d.tips !== 'object') d.tips = {};
     return d;
   }
-  /** Score route is FISHING_ZONES.unlockScore; the boat route: 开放海洋 unlocked + 小鲸号 repaired. */
+  /** The only route (V7-G): 开放海洋 unlocked + 小鲸号 repaired (chapter 3). */
   static checkUnlock(gs, quiet) {
     if (!gs || !Array.isArray(gs.unlockedZones) || gs.unlockedZones.includes(TROLL_ZONE)) return false;
     const boat = typeof Chapter3 !== 'undefined' && Chapter3.done && Chapter3.done();
@@ -856,7 +856,7 @@ class Trolling {
   static closed() { try { return typeof GameEvents !== 'undefined' && GameEvents.zoneClosed ? GameEvents.zoneClosed(TROLL_ZONE) : null; } catch (e) { return null; } }
   static lockedTap() {
     const z = FISHING_ZONES.find(x => x.id === TROLL_ZONE), gs = Game.state;
-    Game.notify(`${z.name}：探索分达到 ${z.unlockScore}（现在 ${gs.score}），或者解锁「开放海洋」并修好小鲸号`, 'warning');
+    Game.notify(`${z.name} ${V7G.lockText(TROLL_ZONE, gs)}`, 'warning'); // V7-G: the boat route only
   }
 }
 
