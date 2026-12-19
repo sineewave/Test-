@@ -493,7 +493,7 @@ const Bloodline = {
       if (f.fleeTimer > 0 || f._chasing) continue;
       let tgt = null;
       if (f._v5goto) { f._v5goto.t -= dt; tgt = f._v5goto; if (f._v5goto.t <= 0 || Math.hypot(tgt.x - f.x, tgt.y - f.y) < 14) f._v5goto = null; }
-      else if (live && (f.tameness || 0) >= 75) tgt = P;
+      // V6.1: tame fish no longer all chase the finger (they clumped into one ugly heap); only a fish you tapped comes over
       if (!tgt) continue;
       bnd = bnd || scene._fishBounds();
       const cruise = f.def.speed * 0.4, dx = tgt.x - f.x;
@@ -927,6 +927,21 @@ const Bloodline = {
     if (p.clientX < r.left || p.clientX > r.right || p.clientY < r.top || p.clientY > r.bottom) return;
     if (e.target !== c) return; // over the HUD / a panel
     Bloodline.ptr = { scene: Game.tank, x: p.clientX - r.left, y: p.clientY - r.top, t: performance.now() };
+    // V6.1: a tap on the water (not feeding) startles the fish nearby — they dart away and settle back on their own
+    if (e.type === 'pointerdown' && !(typeof UIManager !== 'undefined' && UIManager._p7Tool === 'feed')) {
+      try {
+        const sc = Game.tank, x = Bloodline.ptr.x, y = Bloodline.ptr.y, gs = sc.gs; if (!gs) return;
+        const hit = gs.tankFish.find(f => Math.hypot(f.x - x, f.y - y) < Math.max(26, (f.def.size.w || 60) * 0.45));
+        if (hit) return; // tapping a fish is its own interaction (tankTap: pet / follow / trick)
+        for (const f of gs.tankFish) {
+          const dx = f.x - x, dy = f.y - y, d = Math.hypot(dx, dy); if (d > 150) continue;
+          const k = 1 - d / 150, dir = dx >= 0 ? 1 : -1;
+          f.vx = dir * f.def.speed * (1.6 + 2.2 * k); f.fleeTimer = 0.6 + 0.8 * k; f._v5goto = null;
+          f.baseY = Math.max(sc._fishBounds().minY, Math.min(sc._fishBounds().maxY, f.baseY + (dy >= 0 ? 1 : -1) * 30 * k));
+          sc._setFacing && sc._setFacing(f, dir);
+        }
+      } catch (err) { /* decoration only */ }
+    }
   };
   window.addEventListener('pointermove', onPtr, { passive: true });
   window.addEventListener('pointerdown', onPtr, { passive: true });

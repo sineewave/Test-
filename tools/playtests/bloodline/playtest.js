@@ -334,7 +334,8 @@ async function run(b, phone) {
   const d0 = await p.evaluate(([x, y]) => { const r = Game.tank.canvas.getBoundingClientRect(); return Math.abs(_blF.x - (x - r.left)); }, [tx, ty]);
   for (let i = 0; i < 20; i++) { await p.mouse.move(tx + (i % 2) * 3, ty); await W(p, 180); }
   const fol = await p.evaluate(([x, y]) => { const r = Game.tank.canvas.getBoundingClientRect(); return { f: Math.abs(_blF.x - (x - r.left)), g: Math.abs(_blG.x - (x - r.left)), ptr: !!Bloodline.ptr }; }, [tx, ty]);
-  ok(fol.ptr && fol.f < d0 * 0.6, `${tag}: a tame fish follows the ${phone ? 'finger' : 'cursor'} (${d0.toFixed(0)} → ${fol.f.toFixed(0)} px)`);
+  // V6.1: the player asked for calm tanks — fish no longer chase the pointer (only a tapped tame fish comes over, checked above)
+  ok(fol.ptr && fol.f > d0 * 0.6, `${tag}: fish don't crowd after the ${phone ? 'finger' : 'cursor'} any more (${d0.toFixed(0)} → ${fol.f.toFixed(0)} px)`);
 
   // home: tame fish crowd the glass when 团子 is near the archway tank
   const glass = await p.evaluate(async () => {
