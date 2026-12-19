@@ -317,7 +317,7 @@ async function t7(p, K) {
   await W(p, 1400);
   ok(await E(p, () => Game.scene === 'fishing' && Game.state.currentZone === 'river'), `${K} 7: 回去钓鱼 → back on the boat`);
   // stamina / zone rules
-  await E(p, () => { Game.state.stamina = 5; }); await W(p, 1100);
+  await E(p, () => { Game.state.stamina = 2; /* V7-A: a dive costs 5 now */ }); await W(p, 1100);
   await tap(p, '#v6u1-dive-btn'); await W(p, 900);
   ok(await E(p, () => Game.scene === 'fishing' && document.getElementById('v6u1-dive-btn').classList.contains('v6u1-dim')), `${K} 7: not enough stamina → stays fishing (button dimmed)`);
   await E(p, () => { Game.state.stamina = 100; Game.state.currentZone = TROLL_ZONE; V6U1.tick(); });

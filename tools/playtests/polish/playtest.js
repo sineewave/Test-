@@ -191,7 +191,7 @@ async function run(b, kind) {
   await E(p, s => Game.loadSave(s), h0.slot); await W(p, 2000);
   const h1 = await E(p, () => ({ coins: Game.state.coins, toast: [...document.querySelectorAll('.notification')].some(n => /冷藏舱的 2 条鱼/.test(n.textContent)), key: !!JSON.parse(localStorage.getItem('aquaworld_saves'))[Game.slotId].data.trollHold, runs: (Game.state.boat.routes.offshore || {}).runs || 0 }));
   ok(h1.toast, `${K} 10: after the reload the captain sells the hold and says so`);
-  ok(h1.coins - h0.coins === h0.val + h0.bonus, `${K} 10: coins +${h1.coins - h0.coins} (= hold ${h0.val} + co-op bonus ${h0.bonus})`);
+  ok(Math.abs((h1.coins - h0.coins) - (h0.val + h0.bonus)) <= 2 /* per-fish rounding */, `${K} 10: coins +${h1.coins - h0.coins} (= hold ${h0.val} + co-op bonus ${h0.bonus})`);
   ok(!h1.key, `${K} 10: the hold is cleared from the save once sold (no double sale on the next reload)`);
   await p.screenshot({ path: OUT + K + '_10_hold.png' });
   await fresh(p);
