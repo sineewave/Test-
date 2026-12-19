@@ -25,6 +25,7 @@ async function setup(page, { zone = 'river', tod = 'noon', weather = 'sunny', sp
     Game.state.unlockedZones = FISHING_ZONES.map(z => z.id); Game.state.currentZone = zone;
     if (Game.scene !== 'fishing') Game.switchScene('fishing');
     Game.fishing.debugSpecies = species;
+    if (window.V7Fish) { V7Fish.hotspotsOn = false; Game.fishing._v7hot = null; } // V7-B: no shoal doubles in these basket counts (fish7 tests them)
     Game.state.stamina = 100;
   }, { zone, tod, weather, species });
   await page.waitForTimeout(400);

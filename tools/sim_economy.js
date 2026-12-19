@@ -191,6 +191,9 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff, 
     return best;
   }
   const stats = { casts: 0, hooks: 0, lands: 0, lost: 0, byRarity: {}, boss: { fights: 0, won: 0 }, troll: { runs: 0, strikes: 0, lands: 0, coins: 0, stamina: 0, mins: 0 }, dock: { coins: 0, stamina: 0 } };
+  // V7-B: tallies for the fishing-feel numbers (快速收线 / real fights, casts into a 鱼群点, doubles, bonus coins)
+  const v7sim = { quick: 0, fights: 0, hot: 0, doubles: 0, combo: 0, harvest: 0 };
+  const V7_HOT_SHARE = 0.25; // a shoal boils ~40 % of fishing time; the player gets a cast into it ~60 % of then
   /** One cast-to-result cycle. Returns the landed fish or null. */
   function oneCatch(zoneId) { // dock fishing tally for the trolling comparison
     const s0 = gs.stamina, f = oneCatchRaw(zoneId);
@@ -209,10 +212,21 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff, 
     const comp = typeof Harbor !== 'undefined' ? Harbor.companion(gs) : null, tip = t => !!(gs.harbor && Array.isArray(gs.harbor.tips) && gs.harbor.tips.includes(t));
     const hr = minute() / 60;
     const waitK = (comp === 'hb_ye' ? 0.8 : 1) * (tip('birds') && hr < 11 ? 0.85 : 1) * (tip('gulls') && hr >= 6 && hr < 18 ? 0.9 : 1);
-    const waitOnce = () => ((R() < 0.14 ? U(9, 15) : U(0.8, 3.4)) * gear.biteSpeed / Math.sqrt(zone.spawnFactor)) * waitK + 2.2;
+    // V7-B: snappier bites (V7Fish.baseWait), a close-by approach (~0.8 s), and a cast into a 鱼群点 now and then
+    const V7 = typeof V7Fish !== 'undefined' ? V7Fish : null, V7C = V7 && V7.C;
+    const v7t = V7 && (stats.v7trip || (stats.v7trip = { n: 0, last: -1e9, catches: 0, harvest: false }));
+    const hot = V7 && R() < V7_HOT_SHARE; // share of casts that land in a shoal (it boils ~40 % of the time; the player aims at it)
+    const waitOnce = () => V7 ? (hot ? U(V7C.HOT.bite[0], V7C.HOT.bite[1]) : V7.baseWait() * gear.biteSpeed / Math.sqrt(zone.spawnFactor) * waitK) + V7C.BITE.approach
+      : ((R() < 0.14 ? U(9, 15) : U(0.8, 3.4)) * gear.biteSpeed / Math.sqrt(zone.spawnFactor)) * waitK + 2.2;
     mins += waitOnce();
     const fsc = fakeScene(zone);
     let def = FishingScene.prototype._pickSpecies.call(fsc, df); // V5-H 小帆 / 潮汐表 / 水色辨鱼 act inside (the wrap reads fsc.gs)
+    let shoal = false;
+    if (hot) { // V7-B: the shoal's species (a common / uncommon this water gives) bites HOT.shoal of the time
+      const sd = v7t.shoal && v7t.shoalZone === zoneId ? FISH_TYPES[v7t.shoal] : null;
+      if (!sd || R() < 0.15) { for (let i = 0; i < 8; i++) { const d2 = FishingScene.prototype._pickSpecies.call(fsc, 0.5); if (d2 && (d2.rarity === 'common' || d2.rarity === 'uncommon')) { v7t.shoal = d2.id; v7t.shoalZone = zoneId; break; } } }
+      if (v7t.shoal && (def.rarity === 'common' || def.rarity === 'uncommon') && R() < V7C.HOT.shoal) { def = FISH_TYPES[v7t.shoal]; shoal = true; }
+    }
     // V5-O shiny sightings: one swims by every SHINY.every s of fishing time (~10–16 casts); the player casts at it
     // (near ~70 % of the time) and SHINY.lure of those bites are that rare species
     if (!NOSHINY && typeof SHINY !== 'undefined' && FishingScene.prototype._shinyPool) {
@@ -226,24 +240,30 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff, 
     }
     try { const L = typeof Chapter8 !== 'undefined' && Chapter8.legendBite(zoneId); if (L) def = L; } catch (e) { /* */ }
     const prof = fishFightProfile(def);
-    mins += prof.nibbles * 0.7;
+    const nibS = V7 ? (shoal ? 0 : (V7C.BITE.nibbles[def.rarity] || [1, 1]).reduce((a, b) => a + b) / 2 * 0.68 * V7C.BITE.nibK) : prof.nibbles * 0.7; // V7-B: fewer, shorter nibbles
+    mins += nibS;
     // hook: a human hits most bites; a better window (hook / glow bait) helps (V5-H 颜颜: the window ×1.25)
-    const pHit = Math.min(0.97, 0.8 * Math.pow(gear.hookWindow * (comp === 'hb_yan' ? 1.25 : 1), 0.5) * (prof.window / 0.7) ** 0.3);
+    const winK = V7 ? Math.min(Math.max(1, (V7C.WINDOW.max) / prof.window), V7C.WINDOW[def.rarity] || 1) : 1; // V7-B: commons get a wider window
+    const pHit = Math.min(0.97, 0.8 * Math.pow(gear.hookWindow * winK * (comp === 'hb_yan' ? 1.25 : 1), 0.5) * (prof.window / 0.7) ** 0.3);
     if (comp === 'hb_su') { // V5-H 酥饼's snacks: +6 stamina every 3rd cast, 5 a trip
       const T = stats.trip || (stats.trip = { casts: 0, snacks: 0 }); T.casts++;
       if (T.casts % 3 === 0 && T.snacks < 5) { T.snacks++; gs.stamina = Math.min(gs.maxStamina, gs.stamina + 6); v5.snack += 6; }
     }
     let tries = 0;
-    while (R() > pHit && tries < 3) { tries++; mins += 3 + waitOnce() + prof.nibbles * 0.7; }
+    while (R() > pHit && tries < 3) { tries++; mins += (V7 ? 1.2 : 3) + waitOnce() + nibS; }
     if (tries >= 3) { advance(mins); return null; }
     stats.hooks++;
     const grade = R() < 0.35 * Math.min(1.5, gear.hookWindow) ? 'perfect' : 'good';
     const fish = FishingScene.prototype._makeFish.call(fsc, def, df); // V5-I: the scene stand-in, so 浪伯's +10 % size applies
     if (fsc._simShiny) { fish._shiny = true; fish.birthScale = Math.max(0.7, fish.birthScale); }
-    const fo = fightOutcome(prof, gear, grade, fish);
+    // V7-B: commons / most uncommons / shoal fish land with 快速收线 (the real V7QuickFight, held until it lands)
+    let fo;
+    const quick = V7 && !fish._shiny && fish.birthScale < 0.9 && (shoal && def.rarity !== 'rare' && def.rarity !== 'legendary' || def.rarity === 'common' || (def.rarity === 'uncommon' && R() < V7C.QUICK.uncommon)) && !(typeof BossFight !== 'undefined' && BossFight.isBoss && BossFight.isBoss(def, fish));
+    if (quick) { const Q = new V7QuickFight(prof, gear, grade, fish); let res = null; while (!res && Q.t < 20) res = Q.update(1 / 60, R() > 0.05); fo = { res, t: Q.t + 0.25, boss: false }; }
+    else fo = fightOutcome(prof, gear, grade, fish);
     mins += fo.t;
     const rk = def.rarity; const br = stats.byRarity[rk] || (stats.byRarity[rk] = { hooked: 0, landed: 0, t: 0 }); br.hooked++; br.t += fo.t;
-    if (fo.res !== 'land') { spendK('lost', 4); stats.lost++; advance(mins + 2); return null; }
+    if (fo.res !== 'land') { spendK('lost', 4); stats.lost++; if (v7t) v7t.n = 0; advance(mins + 2); return null; }
     br.landed++; stats.lands++;
     if (fish._shiny) stats.shiny.landed++;
     spendK('land', 3 + 5 * Math.min(1, (fish.birthScale - 0.35) / 0.55), sizeOf(fish));
@@ -252,8 +272,26 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff, 
     // V6-T: 鲤鱼 / 鳕鱼 are real fish now; a full basket of plain commons is quick-sold (js/scenes/fishing.js)
     if (gs.basket.length >= 8 && typeof Keep !== 'undefined' && Keep.quickSellable(fish)) sellFish(fish, 'fishing');
     else { if (gs.basket.length >= 8) emptyBasket(); fish.scene = 'basket'; fish.age = 0; gs.basket.push(fish); }
-    mins += 4.5; // leap, reveal card, decide
+    // V7-B: a known common / uncommon gets the compact card (≈1 s: leap + a glance); a new / rare one the full card
+    const compact = V7 && (def.rarity === 'common' || def.rarity === 'uncommon') && (gs.collection[def.id] || 0) > 1;
+    mins += compact ? (quick ? 0.6 : 0.85) + 0.4 : 4.5; // leap, reveal card, decide
     if (fo.boss) mins += 6; // the 巨物 show
+    if (V7) { // V7-B: double catch from the shoal, the 连钓 bonus and 大丰收 (paid through the game's own V7Fish.award)
+      let extra = null;
+      if (shoal && quick && R() < V7C.HOT.double) {
+        extra = FishingScene.prototype._makeFish.call(fsc, def, 0.5);
+        FishingScene.prototype._commitCatch.call(sc, extra); stats.lands++; br.landed++; v7sim.doubles++;
+        if (gs.basket.length >= 8) emptyBasket(); extra.scene = 'basket'; extra.age = 0; gs.basket.push(extra);
+      }
+      const now = minute() + mins;
+      v7t.n = now - v7t.last <= V7C.COMBO.gap && v7t.n > 0 ? v7t.n + (extra ? 2 : 1) : (extra ? 2 : 1); v7t.last = now;
+      const mult = V7.comboMult(v7t.n);
+      if (mult > 1) as('fishing', () => { v7sim.combo += V7.award(Math.max(1, Math.round((getSellPrice(fish) + (extra ? getSellPrice(extra) : 0)) * (mult - 1))), gs); });
+      v7t.catches += extra ? 2 : 1;
+      if (!v7t.harvest && v7t.catches >= V7C.HARVEST.at) { v7t.harvest = true; as('fishing', () => { v7sim.harvest += V7.award(V7C.HARVEST.coins, gs); }); }
+      if (quick) v7sim.quick++; else v7sim.fights++;
+      if (hot) v7sim.hot++;
+    }
     econ.zone[zoneId] = 0.9 * (econ.zone[zoneId] || 0) + 0.1 * getSellPrice(fish) / landCost(fish); // V7-A
     advance(mins);
     if (!day.firstFishMin) day.firstFishMin = minute();
@@ -1124,6 +1162,7 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff, 
       const c9 = gs.story?.ch9, ch9Aurora = c9 && c9.stage === 'quest' && !c9.prog.aurora, ch9Night = trips === 1 && c9 && c9.stage === 'quest' && c9.prog.otter && !c9.prog.song;
       if (ch9Night) { advance(Math.max(0, 1150 - minute())); day.night = true; }
       stats.trip = null; // V5-H: 酥饼's snacks count per trip
+      stats.v7trip = null; // V7-B: the 连钓 streak and 大丰收 count per visit
       advance(P5_TRAVEL_MIN);
       if (c8 && c8.stage === 'quest' && nightTrip && !c8.prog.nightdive) { dive('deep'); chapters(); }
       else if (isDiveDay && (trips === 1 || style === 'diver')) { dive(); if (style === 'diver') dive(); } // V7-G: the diver dives twice a trip
@@ -1240,7 +1279,7 @@ function simulate({ days, seed, bench, ch6By, routesOnly, noShiny, noNew, diff, 
   v5.awakeFirst = gs.bloodline ? Math.min(999, ...Object.values(gs.bloodline.awakened || {}).map(a => a.day || 999)) : 999;
   v5.awakeSeen = gs.bloodline ? (gs.bloodline.seen || []).length : 0;
   if (typeof Keep !== 'undefined') { const k = Keep.ensure(gs); Object.assign(v6t, { lvl: Object.keys(KEEP_TANKS).map(id => k.tanks[id].lvl).join('-'), inBig: Keep.bigFish(gs).length, inPool: k.pool.length, score: Keep.bigScore(gs).total, bredSpecies: Object.keys(k.bred).length }); }
-  return { rows, stats, diveStats, firsts, v5, v6t, exploits: exploitChecks() };
+  return { rows, stats, diveStats, firsts, v5, v6t, v7sim, exploits: exploitChecks() };
 
 /** Money-loop checks on the real formulas: aqua-market flips, drops, invaders, bounties, the pass-out fine. */
 function exploitChecks() {
@@ -1447,6 +1486,7 @@ async function main() {
   const st = all[0].stats;
   console.log('\nfight stats (seed 0):', Object.entries(st.byRarity).map(([k, v]) => `${k} ${v.landed}/${v.hooked} landed, avg ${(v.t / v.hooked).toFixed(1)}s`).join(' · '));
   console.log('  casts', st.casts, 'lands', st.lands, 'lost', st.lost, '| dives', all[0].diveStats.dives, 'chests', all[0].diveStats.chests);
+  if (all[0].v7sim && (all[0].v7sim.quick || all[0].v7sim.fights)) { const v = all[0].v7sim; console.log(`  V7-B (seed 1): 快速收线 ${v.quick} / real fights ${v.fights} · casts into a 鱼群点 ${v.hot} · doubles ${v.doubles} · 连钓 bonus ${v.combo} coins · 大丰收 ${v.harvest} coins`); }
   console.log('\nfishing coins per stamina (seed 0) d1/d7/d14/d21/d30:', [0, 6, 13, 20, 29].map(d => all[0].rows[d] && all[0].rows[d].perStamina).join(' / '),
     '| energy bars eaten (avg/day, last week):', (all.reduce((s, r) => s + r.rows.slice(-7).reduce((a, x) => a + x.bars, 0), 0) / all.length / 7).toFixed(1));
   console.log('exploit checks:', JSON.stringify(all[0].exploits));
